@@ -1,0 +1,13 @@
+{
+  "name": "terra-odyssey",
+  "version": "1.1.0",
+  "description": "寰宇旅人 · Terra Odyssey — 3D 开放世界人文旅游与卢浮宫数字孪生 Web 应用（支持多人实时联机、真人语音导览、3D 地球环球飞行）",
+  "scripts": {
+    "build": "cd backend && npm install --omit=dev && cd ../frontend && npm install --include=dev && npm run build",
+    "start": "node backend/src/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

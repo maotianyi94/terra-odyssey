@@ -1,0 +1,2465 @@
+import { RenderBudget } from './engine/RenderBudget';
+import {locationAt,metres,floorAt} from './data/paris';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  Armchair,
+  ArrowUpFromLine,
+  Bike,
+  Camera,
+  ChevronDown,
+  Cloud,
+  Compass,
+  Eye,
+  EyeOff,
+  Flower2,
+  Globe,
+  Hand,
+  Leaf,
+  MapPin,
+  MessageCircle,
+  Moon,
+  MousePointer,
+  Navigation,
+  Plane,
+  Ship,
+  SlidersHorizontal,
+  Snowflake,
+  Sparkles,
+  Star,
+  Sun,
+  Sunrise,
+  Sunset,
+  User,
+  Users,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
+import { WORLD_DESTINATIONS, createWildernessDestination } from './data/worldDestinations';
+import {
+  ArtworkDetail,
+  AvatarConfig,
+  CulturalHotspot,
+  DestinationConfig,
+  FlightTelemetry,
+  FootprintItem,
+  MultiplayerChatItem,
+  PeerTraveler,
+  RoomEnvSyncState,
+  SeasonId,
+  TravelerPose,
+} from './types';
+import { EarthFlightController } from './engine/EarthFlightScene';
+import { LouvreFloorTag } from './engine/LouvreAuthenticReplica';
+import { OpenWorldController, prepareOtherWorlds, type ParisWeather } from './engine/OpenWorldScene';
+import { AmbientAudioEngine } from './engine/ambientAudio';
+import { CulturalGuideOverlay } from './components/CulturalGuideOverlay';
+import { LouvreFloorMapWidget } from './components/LouvreFloorMapWidget';
+import { ScenicRadarMapWidget } from './components/ScenicRadarMapWidget';
+import { WorldDestinationModal } from './components/WorldDestinationModal';
+import { JoystickVector, VirtualJoystick } from './components/VirtualJoystick';
+
+const INITIAL_AVATAR: AvatarConfig = {
+  nickname: '寰宇旅人',
+  title: '追光漫游者',
+  bodyModel: 'female',
+  skinColor: '#f3cfb6',
+  hairStyle: 'natural',
+  hairColor: '#2c221e',
+  hatColor: '#9e2a2b',
+  outfitStyle: 'parisian',
+  primaryColor: '#1d3557',
+  accentColor: '#e9c46a',
+  accessory: 'none',
+};
+
+const LOCAL_SEED_FOOTPRINTS: FootprintItem[] = [
+  {
+    id: 101,
+    authorName: 'Camille · 艺术史旅人',
+    landmarkId: 'louvre',
+    ...locationAt(-26,9.5),
+    posX: -26,
+    posZ: 9.5,
+    season: 'autumn',
+    timeOfDay: 18.4,
+    message: '日落时分站在拿破仑广场喷泉边，贝聿铭的玻璃金字塔把暮色切成无数片琥珀光，古典与现代在此刻和解。',
+    mood: '赞叹',
+    likes: 28,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 102,
+    authorName: 'Henri · 园林漫步者',
+    landmarkId: 'versailles',
+    lat: 48.8049,
+    lng: 2.1204,
+    posX: -6.0,
+    posZ: 16.5,
+    season: 'spring',
+    timeOfDay: 17.8,
+    message: '从镜厅的拱窗望向阿波罗喷泉与大运河，夕阳正好沿着勒诺特尔设计的几何轴线铺满整座宫殿。',
+    mood: '沉醉',
+    likes: 34,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 103,
+    authorName: 'Astrid · 追极光的人',
+    landmarkId: 'tromso',
+    lat: 69.6492,
+    lng: 18.9553,
+    posX: 4.5,
+    posZ: 15.0,
+    season: 'winter',
+    timeOfDay: 23.2,
+    message: '坐在特罗姆瑟峡湾篝火旁等到了557.7nm翠绿极光爆发！海面像一面流动的翡翠镜子，抬头就是北斗七星。',
+    mood: '治愈',
+    likes: 52,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 104,
+    authorName: 'Elena · 爱琴海来信',
+    landmarkId: 'santorini',
+    lat: 36.4618,
+    lng: 25.3753,
+    posX: -6.5,
+    posZ: 11.0,
+    season: 'summer',
+    timeOfDay: 6.1,
+    message: '在伊亚蓝顶教堂的悬崖露台坐着看日出，爱琴海从深邃靛蓝慢慢染成玫瑰金，海浪声让人忘掉一切疲惫。',
+    mood: '宁静',
+    likes: 41,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 105,
+    authorName: 'Sora · 四季巡礼',
+    landmarkId: 'fuji',
+    lat: 35.5012,
+    lng: 138.8013,
+    posX: 6.0,
+    posZ: 14.0,
+    season: 'spring',
+    timeOfDay: 6.3,
+    message: '切换到春天清晨六点，漫天樱花花瓣飘过朱红五重塔，远处的雪顶刚好被朝阳染成北斋笔下的赤富士！',
+    mood: '浪漫',
+    likes: 39,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 106,
+    authorName: 'Tariq · 观星行者',
+    landmarkId: 'giza',
+    lat: 29.9792,
+    lng: 31.1342,
+    posX: 9.0,
+    posZ: 20.0,
+    season: 'autumn',
+    timeOfDay: 22.0,
+    message: '深夜十点的吉萨高原，猎户座腰带三星正悬在三座金字塔顶端，四千五百年的凝望。',
+    mood: '敬畏',
+    likes: 46,
+    createdAt: new Date().toISOString(),
+  },
+];
+
+const SEASON_SHORT: Record<SeasonId, string> = {
+  spring: '春',
+  summer: '夏',
+  autumn: '秋',
+  winter: '冬',
+};
+
+function getRegionalWeatherOptions(
+  biome: DestinationConfig['biomeType']
+): ReadonlyArray<readonly [ParisWeather, string]> {
+  switch (biome) {
+    case 'parisian_plaza':
+      return [
+        ['clear', '晴天'],
+        ['overcast', '阴天'],
+        ['rain', '巴黎小雨'],
+      ];
+    case 'royal_garden':
+      return [
+        ['clear', '晴昼'],
+        ['overcast', '柔云'],
+        ['rain', '春霖微雨'],
+      ];
+    case 'arctic_fjord':
+      return [
+        ['clear', '极夜澄澈'],
+        ['overcast', '冰海薄雾'],
+        ['rain', '北极风雪'],
+      ];
+    case 'fuji_lake':
+      return [
+        ['clear', '快晴望岳'],
+        ['overcast', '河口湖朝雾'],
+        ['rain', '漫天樱吹雪'],
+      ];
+    case 'aegean_cliff':
+      return [
+        ['clear', '爱琴晴空'],
+        ['overcast', '海风柔云'],
+        ['rain', '玫瑰海雾'],
+      ];
+    case 'desert_oasis':
+      return [
+        ['clear', '大漠澄澈'],
+        ['overcast', '荒原薄霭'],
+        ['rain', '金色沙尘雾'],
+      ];
+    default:
+      return [
+        ['clear', '碧海晴空'],
+        ['overcast', '海天云幕'],
+        ['rain', '远洋海雾'],
+      ];
+  }
+}
+
+function formatSolarClock(timeOfDay: number): { clock: string; phase: string } {
+  const norm = ((timeOfDay % 24) + 24) % 24;
+  const h = Math.floor(norm);
+  const m = Math.floor((norm % 1) * 60);
+  const clock = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  let phase = '白昼';
+  if (norm >= 5 && norm < 7.2) phase = '日出';
+  else if (norm >= 7.2 && norm < 16.8) phase = '白昼';
+  else if (norm >= 16.8 && norm < 19.5) phase = '日落';
+  else phase = '星夜';
+  return { clock, phase };
+}
+
+function getInitialRoomFromUrl(): { code: string; fromInviteUrl: boolean } {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('room');
+    if (raw) {
+      const clean = raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
+      if (clean && clean !== 'WORLD') {
+        return { code: clean, fromInviteUrl: true };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { code: 'WORLD', fromInviteUrl: false };
+}
+
+interface CloudStayPayload {
+  id?: string;
+  lat?: number;
+  lng?: number;
+  view?: OpenWorldController['viewpoint'];
+}
+
+function parseCloudStay(raw: CloudStayPayload | null | undefined) {
+  try {
+    const { id, lat, lng, view } = raw || {};
+    if (
+      !id ||
+      !view ||
+      ![lat, lng, view.x, view.y, view.z, view.yaw, view.pitch, view.heading, view.zoom].every(
+        (n) => typeof n === 'number' && Number.isFinite(n)
+      ) ||
+      Math.abs(lat!) > 90 ||
+      Math.abs(lng!) > 180 ||
+      Math.abs(view.y) > 50
+    ) {
+      return undefined;
+    }
+    const place =
+      WORLD_DESTINATIONS.find((d) => d.id === id) ??
+      (id.startsWith('wild_') ? createWildernessDestination(lat!, lng!) : undefined);
+    if (
+      !place ||
+      (id === 'louvre'
+        ? view.x < -3560 || view.x > 395 || view.z < -520 || view.z > 1500
+        : Math.abs(view.x) > 54 || Math.abs(view.z) > 50)
+    ) {
+      return undefined;
+    }
+    return { place, view: view as OpenWorldController['viewpoint'] };
+  } catch {
+    return undefined;
+  }
+}
+
+export default function App() {
+  return <Journey />;
+}
+
+function Journey() {
+  const initialRoomInfo = useMemo(() => getInitialRoomFromUrl(), []);
+  const origin = WORLD_DESTINATIONS[0];
+  const cloudStayAppliedRef = useRef(false);
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const performanceRef = useRef({ first: 0, fps: 0, tier: 2 });
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const envTexRef = useRef<THREE.Texture | null>(null);
+  const earthCtrlRef = useRef<EarthFlightController | null>(null);
+  const worldCtrlRef = useRef<OpenWorldController | null>(null);
+  const audioRef = useRef<AmbientAudioEngine>(new AmbientAudioEngine());
+  const keysRef = useRef<Set<string>>(new Set());
+  const joystickRef = useRef<JoystickVector>({ x: 0, y: 0, active: false });
+  const tabIdRef = useRef<string>(`tab_${Math.random().toString(36).slice(2, 9)}`);
+  const liveMotionRef = useRef({
+    x: origin.spawnPoint[0],
+    y: origin.spawnPoint[1],
+    z: origin.spawnPoint[2],
+    rotY: origin.spawnHeading,
+    speed: 0,
+    pose: 'idle' as TravelerPose,
+  });
+  const wsRef = useRef<WebSocket | null>(null);
+  const lastChatIdRef = useRef<number>(0);
+  const lastEnvSeqRef = useRef<number>(0);
+  const autoTeleportedInviteRef = useRef<boolean>(!initialRoomInfo.fromInviteUrl);
+
+  // Core Universe State
+  const [mode, setMode] = useState<'world' | 'earth'>('world');
+  const [destination, setDestination] = useState<DestinationConfig>(origin);
+  const [timeOfDay, setTimeOfDayState] = useState<number>(origin.recommendedTime);
+  // 游戏时钟的真相源：由 rAF 循环拥有并每帧推进；React state 只是节流后的 UI 镜像。
+  // 不能在每次渲染时用 state 回写 stateRef，否则任何中间渲染都会把时间拉回上次提交值。
+  const timeOfDayRef = useRef<number>(origin.recommendedTime);
+  const [timeSpeed, setTimeSpeed] = useState<number>(1);
+  const [weather,setWeather]=useState<ParisWeather>('overcast');
+  const [season, setSeason] = useState<SeasonId>(origin.recommendedSeason);
+  const [forceAurora, setForceAurora] = useState<boolean>(false);
+  const [showConstellations, setShowConstellations] = useState<boolean>(true);
+  const [soundOn, setSoundOn] = useState<boolean>(false);
+  const [celestialMenuOpen, setCelestialMenuOpen] = useState<boolean>(false);
+  const [pureView, setPureView] = useState<boolean>(false);
+  const [moveSpeedMult, setMoveSpeedMult] = useState<number>(1);
+
+  // Traveler Profile & Social State
+  const [avatar, setAvatar] = useState<AvatarConfig>(INITIAL_AVATAR);
+  const avatarSaved = useRef(false);
+  const [visitedIds, setVisitedIds] = useState<string[]>(['louvre']);
+  const [flightKm, setFlightKm] = useState<number>(0);
+  const [pose, setPose] = useState<TravelerPose>('idle');
+  const [currentFloor, setCurrentFloor] = useState<LouvreFloorTag>(floorAt(liveMotionRef.current.y));
+  const [playerCoords, setPlayerCoords] = useState<[number, number, number]>(() => { const {x,y,z}=liveMotionRef.current; return [x,y,z]; });
+  const coordinates=destination.id==='louvre'?locationAt(playerCoords[0],playerCoords[2]):{lat:destination.lat,lng:destination.lng};
+  const [playerRotY, setPlayerRotY] = useState<number>(liveMotionRef.current.rotY);
+  const [activeHotspot, setActiveHotspot] = useState<CulturalHotspot | null>(null);
+  const [directInspectArt, setDirectInspectArt] = useState<ArtworkDetail | null>(null);
+  const [hoveredArtTitle, setHoveredArtTitle] = useState<string | null>(null);
+  const [isIndoors, setIsIndoors] = useState<boolean>(false);
+  const [ridingBike, setRidingBike] = useState<boolean>(false);
+  const [aboardBoat, setAboardBoat] = useState<boolean>(false);
+  const [isFirstPerson, setIsFirstPerson] = useState<boolean>(false);
+  const [cloudTransition, setCloudTransition] = useState<{
+    dir: 'climbing' | 'diving';
+    label: string;
+  } | null>(null);
+  const cloudTimersRef = useRef<number[]>([]);
+  const [nearbyFootprint, setNearbyFootprint] = useState<FootprintItem | null>(null);
+  const [footprints, setFootprints] = useState<FootprintItem[]>([]);
+  const [telemetry, setTelemetry] = useState<FlightTelemetry | null>(null);
+
+  // Modals, Drawers & Real-Time Multiplayer State
+  const [destModalOpen, setDestModalOpen] = useState(false);
+  const [pointerLocked, setPointerLocked] = useState(false);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraFov, setCameraFov] = useState(52);
+  const [hidePlayerInPhoto, setHidePlayerInPhoto] = useState(false);
+  const [tripod,setTripod]=useState(1.62);
+  const framing=useRef(false);
+  framing.current=cameraOpen;
+  useEffect(()=>{
+    const ctrl=worldCtrlRef.current;
+    if(!cameraOpen || !ctrl) return;
+    const original=ctrl.camera.fov;
+    const pitch=ctrl.viewpoint.pitch;
+    ctrl.takingPhoto=true;
+    ctrl.setCameraFov(55);
+    setCameraFov(55);
+    setTripod(1.62);
+    setHidePlayerInPhoto(false);
+    return ()=>{
+      ctrl.takingPhoto=false;
+      ctrl.tripod=null;
+      ctrl.setPlayerVisible(true);
+      ctrl.setCameraFov(original);
+      ctrl.restorePhotoPitch(pitch);
+    };
+  },[cameraOpen]);
+  useEffect(()=>{
+    const ctrl=worldCtrlRef.current;
+    if(!ctrl || !cameraOpen) return;
+    ctrl.tripod=hidePlayerInPhoto?tripod:null;
+    ctrl.setPlayerVisible(!hidePlayerInPhoto);
+    if(!hidePlayerInPhoto) ctrl.restorePhotoPitch(ctrl.viewpoint.pitch);
+  },[cameraOpen,hidePlayerInPhoto,tripod]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'guide' | 'footprints'>('guide');
+  const [mpOpen, setMpOpen] = useState(false);
+  const [roomCode, setRoomCode] = useState<string>(initialRoomInfo.code);
+  const [selfKey, setSelfKey] = useState<string>('');
+  const [wsConnected, setWsConnected] = useState<boolean>(false);
+  const [onlinePeers, setOnlinePeers] = useState<PeerTraveler[]>([]);
+  const [mpChats, setMpChats] = useState<MultiplayerChatItem[]>([]);
+  const [mpToast, setMpToast] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setMpToast(msg);
+  }, []);
+
+  const ensureEarthCtrl = useCallback((): EarthFlightController => {
+    if (earthCtrlRef.current) return earthCtrlRef.current;
+    const mount = mountRef.current;
+    const w = mount?.clientWidth || window.innerWidth;
+    const h = mount?.clientHeight || window.innerHeight;
+    const ctrl = new EarthFlightController(w / Math.max(1, h), stateRef.current.destination);
+    if (envTexRef.current) {
+      ctrl.scene.environment = envTexRef.current;
+    }
+    earthCtrlRef.current = ctrl;
+    return ctrl;
+  }, []);
+
+  const cycleMoveSpeedMultiplier = useCallback(() => {
+    setMoveSpeedMult((prev) => {
+      const next = prev < 1.3 ? 1.6 : prev < 2.0 ? 2.4 : 1;
+      worldCtrlRef.current?.setSpeedMultiplier(next);
+      const label =
+        next === 1 ? '1x 轻快漫步' : next === 1.6 ? '1.6x 疾跑巡礼' : '2.4x 极速穿梭';
+      showToast(`移动速度已切换至 ${label}（按住 Shift 可双倍冲刺）`);
+      return next;
+    });
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!mpToast) return;
+    const t = window.setTimeout(() => setMpToast(null), 4200);
+    return () => clearTimeout(t);
+  }, [mpToast]);
+
+  const [panels,setPanels]=useState<typeof import('./components/TravelPanels')>();
+  const needsPanels=wardrobeOpen||cameraOpen||drawerOpen||mpOpen;
+  useEffect(()=>{
+    if(panels || !needsPanels)return;
+    let alive=true;
+    import('./components/TravelPanels').then(m=>{if(alive)setPanels(m);}).catch(()=>{
+      if(!alive)return;
+      setWardrobeOpen(false);setCameraOpen(false);setDrawerOpen(false);setMpOpen(false);
+      showToast('面板加载失败，请重新打开');
+    });
+    return ()=>{alive=false;};
+  },[needsPanels,panels]);
+  const anyUiOpen =
+    destModalOpen ||
+    wardrobeOpen ||
+    cameraOpen ||
+    drawerOpen ||
+    mpOpen ||
+    celestialMenuOpen ||
+    Boolean(directInspectArt);
+  const anyUiOpenRef = useRef(anyUiOpen);
+  anyUiOpenRef.current = anyUiOpen;
+
+  useEffect(() => {
+    if ((anyUiOpen || mode === 'earth') && document.pointerLockElement) {
+      try {
+        document.exitPointerLock?.();
+      } catch {
+        // ignore
+      }
+    }
+  }, [anyUiOpen, mode]);
+  const stateRef = useRef({
+    mode,
+    destination,
+    timeOfDay,
+    timeSpeed,
+    season,
+    forceAurora,
+    avatar,
+    roomCode,
+  });
+  stateRef.current = {
+    mode,
+    destination,
+    timeOfDay: timeOfDayRef.current,
+    timeSpeed,
+    season,
+    forceAurora,
+    avatar,
+    roomCode,
+  };
+
+  // 用户操作（滑杆/快捷按钮/落地推荐时刻/房间天象同步）改时间：同时写入循环真相源与 UI state
+  const setTimeOfDay = useCallback((t: number) => {
+    const norm = ((t % 24) + 24) % 24;
+    timeOfDayRef.current = norm;
+    stateRef.current.timeOfDay = norm;
+    setTimeOfDayState(norm);
+  }, []);
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetch('./api/whoami', { signal: request.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!request.signal.aborted && data?.profile) {
+          if (!avatarSaved.current && data.profile.avatar) {
+            setAvatar((prev) => ({ ...prev, ...data.profile.avatar }));
+            worldCtrlRef.current?.updateAvatar({ ...INITIAL_AVATAR, ...data.profile.avatar });
+          }
+          if (Array.isArray(data.profile.visitedLandmarks)) {
+            setVisitedIds((prev) => Array.from(new Set([...data.profile.visitedLandmarks, ...prev])));
+          }
+          if (typeof data.profile.flightKm === 'number') {
+            setFlightKm((km) => Math.max(km, data.profile.flightKm));
+          }
+          if (!cloudStayAppliedRef.current && !initialRoomInfo.fromInviteUrl && data.profile.lastStay) {
+            const parsed = parseCloudStay(data.profile.lastStay);
+            const ctrl = worldCtrlRef.current;
+            // Only auto-restore cloud checkpoint if player hasn't manually walked away from spawn yet
+            if (
+              parsed &&
+              ctrl &&
+              Math.hypot(
+                ctrl.viewpoint.x - origin.spawnPoint[0],
+                ctrl.viewpoint.z - origin.spawnPoint[2]
+              ) < 1.5
+            ) {
+              cloudStayAppliedRef.current = true;
+              void (async () => {
+                if (parsed.place.id !== stateRef.current.destination.id) {
+                  const ok = await landRef.current(parsed.place, 0);
+                  if (!ok) return;
+                }
+                worldCtrlRef.current?.restoreView(parsed.view);
+                setCurrentFloor(floorAt(parsed.view.y));
+                setPlayerCoords([parsed.view.x, parsed.view.y, parsed.view.z]);
+                setPlayerRotY(parsed.view.heading);
+                showToast('已从云端恢复上次漫游位置 · 可在切换地点中回到起点');
+              })();
+            }
+          }
+        }
+      })
+      .catch(() => {
+        // Static CDN fallback (e.g. GitHub Pages): restore locally saved avatar & stay
+        try {
+          const localAv = window.localStorage.getItem('terra_public_avatar');
+          if (localAv && !avatarSaved.current) {
+            const parsedAv = JSON.parse(localAv);
+            setAvatar((prev) => ({ ...prev, ...parsedAv }));
+            worldCtrlRef.current?.updateAvatar({ ...INITIAL_AVATAR, ...parsedAv });
+          }
+          const localStay = window.localStorage.getItem('terra_public_stay');
+          if (localStay && !cloudStayAppliedRef.current && !initialRoomInfo.fromInviteUrl) {
+            const parsed = parseCloudStay(JSON.parse(localStay));
+            if (parsed && worldCtrlRef.current) {
+              cloudStayAppliedRef.current = true;
+              void (async () => {
+                if (parsed.place.id !== stateRef.current.destination.id) {
+                  const ok = await landRef.current(parsed.place, 0);
+                  if (!ok) return;
+                }
+                worldCtrlRef.current?.restoreView(parsed.view);
+                setCurrentFloor(floorAt(parsed.view.y));
+                setPlayerCoords([parsed.view.x, parsed.view.y, parsed.view.z]);
+                setPlayerRotY(parsed.view.heading);
+              })();
+            }
+          }
+        } catch {
+          // ignore
+        }
+      });
+    return () => request.abort();
+  }, [initialRoomInfo.fromInviteUrl, origin.spawnPoint, showToast]);
+
+  // Each destination owns one request. A slow list response may arrive after a post.
+  const footprintVersion = useRef(0);
+  useEffect(() => {
+    const landmarkId = destination.id;
+    const request = new AbortController();
+    footprintVersion.current++;
+    setFootprints([]);
+    setNearbyFootprint(null);
+    async function refresh() {
+      let items = LOCAL_SEED_FOOTPRINTS.filter((f) => f.landmarkId === landmarkId);
+      try {
+        const resp = await fetch('./api/footprints?landmarkId=' + encodeURIComponent(landmarkId),
+          { signal: request.signal });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (Array.isArray(data.items)) items = data.items;
+        }
+      } catch { /* keep the local fallback */ }
+      if (request.signal.aborted) return;
+      setFootprints((current) => {
+        const ids = new Set(current.map(f => f.id));
+        return [...current, ...items.filter(f => !ids.has(f.id))];
+      });
+    }
+    void refresh();
+    return () => request.abort();
+  }, [destination.id]);
+
+  useEffect(() => {
+    worldCtrlRef.current?.setFootprints(footprints);
+  }, [footprints]);
+
+  const persistProfile = useCallback(
+    async (patch: { avatar: Partial<AvatarConfig> } | { visitedLandmarks: string[]; addFlightKm: number }) => {
+      const request = new AbortController();
+      const timeout = window.setTimeout(() => request.abort(), 12000);
+      const applyStaticAvatarFallback = () => {
+        if ('avatar' in patch) {
+          avatarSaved.current = true;
+          setAvatar((prev) => {
+            const next = { ...prev, ...patch.avatar };
+            worldCtrlRef.current?.updateAvatar(next);
+            try {
+              window.localStorage.setItem('terra_public_avatar', JSON.stringify(next));
+            } catch {
+              // ignore
+            }
+            return next;
+          });
+        }
+        return true;
+      };
+      try {
+        const resp = await fetch('./api/profile', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          signal: request.signal,
+          body: JSON.stringify(patch),
+        });
+        if (!resp.ok) return applyStaticAvatarFallback();
+        const { profile } = await resp.json();
+        if ('avatar' in patch) {
+          if (!profile?.avatar) return false;
+          // Use the merged record and ignore any older whoami response still in flight.
+          avatarSaved.current = true;
+          const next = { ...INITIAL_AVATAR, ...profile.avatar };
+          setAvatar(next);
+          worldCtrlRef.current?.updateAvatar(next);
+        } else if (typeof profile?.flightKm === 'number') {
+          setFlightKm((km) => Math.max(km, profile.flightKm));
+        }
+        return true;
+      } catch {
+        return applyStaticAvatarFallback();
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    },
+    []
+  );
+
+  const landing = useRef(0);
+  useEffect(()=>{
+    // A destination picker or a flight gives us time to warm the chunk.
+    if(destModalOpen || mode==='earth') void prepareOtherWorlds().catch(()=>{});
+  },[destModalOpen,mode]);
+  const landAtDestination = useCallback(
+    async (target: DestinationConfig, addedKm = 0) => {
+      const ticket=++landing.current;
+      let parisPoint: [number, number] | undefined;
+      if (target.id.startsWith('wild_')) {
+        const [x,z] = metres(target.lat,target.lng);
+        if (x >= -3560 && x <= 395 && z >= -520 && z <= 1500) {
+          parisPoint = [x,z];
+          target = WORLD_DESTINATIONS[0];
+        }
+      }
+      if(target.biomeType!=='parisian_plaza'){
+        try { await prepareOtherWorlds(); }
+        catch {
+          if(ticket===landing.current) showToast('地点资源未加载成功，请重试');
+          return false;
+        }
+      }
+      if(ticket!==landing.current || !worldCtrlRef.current) return false;
+      setDestination(target);
+      setTimeOfDay(target.recommendedTime);
+      setSeason(target.recommendedSeason);
+      setForceAurora(target.auroraCapable);
+      const defaultWeather: ParisWeather = target.id === 'louvre' ? 'overcast' : 'clear';
+      setWeather(defaultWeather);
+      if (worldCtrlRef.current) worldCtrlRef.current.weather = defaultWeather;
+      setDirectInspectArt(null);
+      setHoveredArtTitle(null);
+      setRidingBike(false);
+      setAboardBoat(false);
+      setCelestialMenuOpen(false);
+      if (target.id !== stateRef.current.destination.id) worldCtrlRef.current?.loadDestination(target);
+      else if (!parisPoint) worldCtrlRef.current?.teleportToCoords(...target.spawnPoint, target.spawnHeading);
+      if (parisPoint) worldCtrlRef.current?.teleportToCoords(parisPoint[0],0,parisPoint[1],target.spawnHeading);
+      worldCtrlRef.current?.setSeason(target.recommendedSeason);
+      earthCtrlRef.current?.setPositionToDestination(target);
+      setMode('world');
+
+      setVisitedIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
+      if (addedKm > 0) {
+        setFlightKm((km) => Math.round((km + addedKm) * 10) / 10);
+      }
+      void persistProfile({ visitedLandmarks: [target.id], addFlightKm: addedKm });
+      return true;
+    },
+    [persistProfile,showToast]
+  );
+
+  const clearCloudTimers = useCallback(() => {
+    for (const id of cloudTimersRef.current) window.clearTimeout(id);
+    cloudTimersRef.current = [];
+  }, []);
+
+  useEffect(() => clearCloudTimers, [clearCloudTimers]);
+
+  const runWithCloudTransition = useCallback(
+    (dir: 'climbing' | 'diving', label: string, onPeakCover: () => void) => {
+      clearCloudTimers();
+      setCloudTransition({ dir, label });
+      const tMid = window.setTimeout(() => {
+        onPeakCover();
+      }, 420);
+      const tEnd = window.setTimeout(() => {
+        setCloudTransition(null);
+      }, 1120);
+      cloudTimersRef.current = [tMid, tEnd];
+    },
+    [clearCloudTimers]
+  );
+
+  const depart = useCallback(() => {
+    ++landing.current;
+    const ec = ensureEarthCtrl();
+    const place = stateRef.current.destination;
+    if (stateRef.current.mode === 'world') {
+      const v = worldCtrlRef.current!.viewpoint;
+      ec.setPositionToDestination(place.id === 'louvre' ? {...place,...locationAt(v.x,v.z)} : place);
+    }
+    return ec;
+  }, [ensureEarthCtrl]);
+
+  const climbToEarthFlight = useCallback(
+    (afterClimb?: (ec: EarthFlightController) => void, routeLabel?: string) => {
+      const ec = depart();
+      runWithCloudTransition(
+        'climbing',
+        routeLabel || '万米平流层环球航线',
+        () => {
+          setMode('earth');
+          afterClimb?.(ec);
+        }
+      );
+    },
+    [depart, runWithCloudTransition]
+  );
+
+  const landBelow = useCallback(() => {
+    const ec = ensureEarthCtrl();
+    const target = ec.getCurrentLandingDestination();
+    const km = ec.travelledKm;
+    runWithCloudTransition('diving', target.name.split(' · ')[0], () => {
+      void landAtDestination(target, km);
+    });
+  }, [ensureEarthCtrl, landAtDestination, runWithCloudTransition]);
+
+  const handleToggleBicycle = useCallback(() => {
+    const ctrl = worldCtrlRef.current;
+    if (!ctrl || stateRef.current.destination.id !== 'louvre') return;
+    if (!ctrl.ridingBike && stateRef.current.mode === 'world') {
+      const next = ctrl.toggleBicycle();
+      setRidingBike(next);
+      if (next) {
+        showToast('已骑上巴黎复古单车 · 沿香榭丽舍大道直抵凯旋门（按 B 键停靠下车）');
+      } else {
+        showToast('请在卢浮宫馆外广场或街道使用复古单车');
+      }
+      return;
+    }
+    const next = ctrl.toggleBicycle();
+    setRidingBike(next);
+    showToast('已停靠复古单车，恢复步行漫游');
+  }, [showToast]);
+
+  const handleToggleSeineBoat = useCallback(() => {
+    const ctrl = worldCtrlRef.current;
+    if (!ctrl || stateRef.current.destination.id !== 'louvre') return;
+    const next = ctrl.toggleSeineBoat();
+    setAboardBoat(next);
+    if (next) {
+      setRidingBike(false);
+      showToast('已登上塞纳河游船顶层观景甲板 · 可在甲板自由走动赏景');
+    } else {
+      showToast('已下船回到卡鲁塞尔桥塞纳河岸');
+    }
+  }, [showToast]);
+  const landRef = useRef(landAtDestination);
+  landRef.current = landAtDestination;
+
+  // Initialize Three.js WebGL Engine + Multi-touch Orbit & Pinch-Zoom
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+
+    const width = mount.clientWidth || window.innerWidth;
+    const height = mount.clientHeight || window.innerHeight;
+
+    const budget = new RenderBudget(width, navigator);
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
+    });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(budget.ratio(width, height, window.devicePixelRatio || 1));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    mount.innerHTML = '';
+    mount.appendChild(renderer.domElement);
+    rendererRef.current = renderer;
+
+    const aspect = width / height;
+    // Lazy-init EarthFlightController only when entering Earth flight mode (eliminates 1.7MB of 2K globe textures from initial boot!)
+    const worldCtrl = new OpenWorldController(aspect, origin, INITIAL_AVATAR);
+    let previous = '';
+    const remember = () => {
+      if (stateRef.current.mode !== 'world' || initialRoomInfo.fromInviteUrl) return;
+      const { id, lat, lng } = stateRef.current.destination;
+      const vp = worldCtrl.viewpoint;
+      // Quantize hash to 0.5m so idle camera jitter doesn't spam cloud saves
+      const hash = `${id}|${Math.round(vp.x * 2)}|${Math.round(vp.y * 2)}|${Math.round(vp.z * 2)}|${vp.first ? 1 : 0}`;
+      if (previous !== hash) {
+        previous = hash;
+        const stayPayload = { id, lat, lng, view: vp };
+        try {
+          window.localStorage.setItem('terra_public_stay', JSON.stringify(stayPayload));
+        } catch {
+          // ignore
+        }
+        fetch('./api/profile', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
+          body: JSON.stringify({ lastStay: stayPayload }),
+        }).catch(() => {});
+      }
+    };
+    const saveTimer = window.setInterval(() => {
+      if (!document.hidden) remember();
+    }, 9000);
+    const hidden = () => {
+      if (document.hidden) remember();
+    };
+    window.addEventListener('pagehide', remember);
+    document.addEventListener('visibilitychange', hidden);
+
+    // Physically-based IBL environment for lifelike human skin, eyes, fabric & architectural reflections
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnvironment=new RoomEnvironment();
+    const envRT = pmrem.fromScene(roomEnvironment, 0.04);
+    roomEnvironment.dispose();
+    envTexRef.current = envRT.texture;
+    worldCtrl.scene.environment = envRT.texture;
+    pmrem.dispose();
+
+    worldCtrlRef.current = worldCtrl;
+
+    const handleResize = () => {
+      const w = mount.clientWidth || window.innerWidth;
+      const h = mount.clientHeight || window.innerHeight;
+      const ratio = budget.ratio(w,h,window.devicePixelRatio || 1);
+      if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+      renderer.setSize(w, h);
+      if (earthCtrlRef.current) {
+        earthCtrlRef.current.camera.aspect = w / h;
+        earthCtrlRef.current.camera.updateProjectionMatrix();
+      }
+      worldCtrl.camera.aspect = w / h;
+      worldCtrl.camera.updateProjectionMatrix();
+    };
+    window.addEventListener('resize', handleResize);
+
+    // Multi-touch pointer map on canvas (works simultaneously alongside Left Virtual Joystick!)
+    const pointers = new Map<number, { x: number; y: number; startX: number; startY: number }>();
+    let lastPinchDist: number | null = null;
+
+    const onPointerDown = (e: PointerEvent) => {
+      setCelestialMenuOpen(false);
+      pointers.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+        startX: e.clientX,
+        startY: e.clientY,
+      });
+      if (pointers.size === 2) {
+        const pts = Array.from(pointers.values());
+        lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      }
+    };
+
+    let lastHoverCheckAt = 0;
+    const onPointerMove = (e: PointerEvent) => {
+      const rec = pointers.get(e.pointerId);
+      if (!rec) {
+        if (
+          pointers.size === 0 &&
+          e.pointerType === 'mouse' &&
+          stateRef.current.mode === 'world' &&
+          !anyUiOpenRef.current &&
+          document.pointerLockElement !== renderer.domElement
+        ) {
+          const nowMs = performance.now();
+          if (nowMs - lastHoverCheckAt > 85) {
+            lastHoverCheckAt = nowMs;
+            const rect = renderer.domElement.getBoundingClientRect();
+            const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            const hit = worldCtrl.pickArtworkAt(ndcX, ndcY);
+            renderer.domElement.style.cursor = hit ? 'pointer' : '';
+            const nextTitle = hit?.title ?? null;
+            setHoveredArtTitle((prev) => (prev === nextTitle ? prev : nextTitle));
+          }
+        }
+        return;
+      }
+      const dx = e.clientX - rec.x;
+      const dy = e.clientY - rec.y;
+      rec.x = e.clientX;
+      rec.y = e.clientY;
+
+      if (document.pointerLockElement === renderer.domElement) return;
+
+      if (pointers.size === 1) {
+        if (stateRef.current.mode === 'earth') {
+          ensureEarthCtrl().orbitCamera(dx, dy);
+        } else {
+          worldCtrl.orbitCamera(dx, dy);
+        }
+      } else if (pointers.size >= 2) {
+        const pts = Array.from(pointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (lastPinchDist !== null) {
+          const pinchDelta = (lastPinchDist - dist) * 16;
+          if (stateRef.current.mode === 'earth') {
+            ensureEarthCtrl().zoomCamera(pinchDelta);
+          } else {
+            worldCtrl.zoomCamera(pinchDelta);
+          }
+        }
+        lastPinchDist = dist;
+      }
+    };
+
+    // Effortless PC Mouse Free-Look (Pointer Lock): move mouse/trackpad without holding buttons!
+    const onFreeLookMouseMove = (e: MouseEvent) => {
+      if (document.pointerLockElement !== renderer.domElement) return;
+      if (stateRef.current.mode === 'world') {
+        worldCtrl.orbitCamera(e.movementX, e.movementY);
+      } else {
+        ensureEarthCtrl().orbitCamera(e.movementX, e.movementY);
+      }
+    };
+
+    const onPointerLockChange = () => {
+      setPointerLocked(document.pointerLockElement === renderer.domElement);
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const rec = pointers.get(e.pointerId);
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) lastPinchDist = null;
+
+      if (rec && pointers.size === 0) {
+        const moved = Math.hypot(e.clientX - rec.startX, e.clientY - rec.startY);
+        if (moved < 8 && stateRef.current.mode === 'earth') {
+          const ec = ensureEarthCtrl();
+          const rect = renderer.domElement.getBoundingClientRect();
+          const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          const picked = ec.pickEarthPoint(ndcX, ndcY);
+          if (picked) {
+            ec.startAutopilotFlight(picked.destination, (arrived, distKm) => {
+              landRef.current(arrived, distKm);
+            });
+          }
+        } else if (
+          moved < 8 &&
+          stateRef.current.mode === 'world' &&
+          !anyUiOpenRef.current &&
+          (e.pointerType !== 'mouse' || e.button === 0)
+        ) {
+          const isLocked = document.pointerLockElement === renderer.domElement;
+          const rect = renderer.domElement.getBoundingClientRect();
+          const ndcX = isLocked ? 0 : ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          const ndcY = isLocked ? 0 : -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          const hitArt = worldCtrl.pickArtworkAt(ndcX, ndcY);
+          if (hitArt) {
+            if (isLocked) {
+              try {
+                document.exitPointerLock?.();
+              } catch {
+                // ignore
+              }
+            }
+            renderer.domElement.style.cursor = '';
+            setHoveredArtTitle(null);
+            setDirectInspectArt(hitArt);
+            return;
+          }
+          if (e.pointerType === 'mouse' && e.button === 0 && !isLocked) {
+            try {
+              const p = renderer.domElement.requestPointerLock?.() as unknown as
+                | Promise<void>
+                | undefined;
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch {
+              // graceful fallback to drag or Q/E keyboard camera
+            }
+          }
+        }
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (stateRef.current.mode === 'earth') {
+        ensureEarthCtrl().zoomCamera(e.deltaY);
+      } else {
+        worldCtrl.zoomCamera(e.deltaY);
+      }
+    };
+
+    const dom = renderer.domElement;
+    dom.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('mousemove', onFreeLookMouseMove);
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    dom.addEventListener('wheel', onWheel, { passive: true });
+
+    let rafId = 0;
+    let prevTime = performance.now();
+    let elapsed = 0;
+    let uiSyncAccum = 0;
+
+    const stats = performanceRef.current;
+    let submitted = false;
+    worldCtrl.economy = budget.tier === 0;
+    stats.tier = budget.tier;
+    const animate = (now: number) => {
+      rafId = requestAnimationFrame(animate);
+      if (submitted && !stats.first && !document.hidden) {
+        stats.first = Math.round(performance.now());
+        performance.mark('terra-first-world-frame');
+      }
+      if (budget.sample(now - prevTime, document.hidden)) {
+        stats.fps = budget.fps;
+        if (budget.tier !== stats.tier) {
+          stats.tier = budget.tier;
+          worldCtrl.economy = budget.tier === 0;
+          handleResize();
+        }
+      }
+      const dt = Math.min(0.05, Math.max(0, now - prevTime) / 1000);
+      prevTime = now;
+      elapsed += dt;
+
+      const st = stateRef.current;
+      const hoursDelta = (dt * st.timeSpeed) / 240;
+      const nextTime = (st.timeOfDay + hoursDelta) % 24;
+      timeOfDayRef.current = nextTime;
+      stateRef.current.timeOfDay = nextTime;
+
+      if (st.mode === 'earth') {
+        const ec = ensureEarthCtrl();
+        const tel = ec.update(
+          dt,
+          elapsed,
+          keysRef.current,
+          nextTime,
+          st.season,
+          joystickRef.current
+        );
+        renderer.render(ec.scene, ec.camera);
+        audioRef.current.updateSpatialMix(st.destination.biomeType, 40, st.season, true);
+
+        uiSyncAccum += dt;
+        if (uiSyncAccum > 0.14) {
+          uiSyncAccum = 0;
+          setTimeOfDayState(nextTime);
+          setTelemetry(tel);
+        }
+      } else {
+        const frame = worldCtrl.update(
+          dt,
+          elapsed,
+          keysRef.current,
+          nextTime,
+          st.forceAurora,
+          joystickRef.current
+        );
+        liveMotionRef.current = {
+          x: Number(frame.playerPos[0].toFixed(3)),
+          y: Number(frame.playerPos[1].toFixed(3)),
+          z: Number(frame.playerPos[2].toFixed(3)),
+          rotY: Number(frame.playerRotY.toFixed(3)),
+          speed: Number(frame.playerSpeed.toFixed(2)),
+          pose: frame.pose,
+        };
+        renderer.render(worldCtrl.scene, worldCtrl.camera);
+        submitted = true;
+        if (frame.stepTriggered) {
+          audioRef.current.playFootstep(frame.pose === 'run');
+        }
+        audioRef.current.updateSpatialMix(
+          st.destination.biomeType,
+          frame.distanceToWater,
+          st.season,
+          false,
+          st.destination.id==='louvre' ? worldCtrl : undefined, frame.isIndoors
+        );
+
+        uiSyncAccum += dt;
+        if (uiSyncAccum > 0.14) {
+          uiSyncAccum = 0;
+          setTimeOfDayState(nextTime);
+          setPose(frame.pose);
+          setCurrentFloor(frame.floorTag);
+          setPlayerCoords(frame.playerPos);
+          setPlayerRotY(frame.playerRotY);
+          setIsIndoors(frame.isIndoors);
+          setRidingBike(frame.ridingBike);
+          setAboardBoat(frame.aboardSeineBoat);
+          setIsFirstPerson(frame.firstPerson);
+          setActiveHotspot((prev) =>
+            prev?.id === frame.activeHotspot?.id ? prev : frame.activeHotspot
+          );
+          setNearbyFootprint((prev) =>
+            prev?.id === frame.nearbyFootprint?.id ? prev : frame.nearbyFootprint
+          );
+        }
+      }
+    };
+
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      ++landing.current;
+      clearInterval(saveTimer);
+      window.removeEventListener('pagehide',remember);
+      document.removeEventListener('visibilitychange',hidden);
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+      dom.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('mousemove', onFreeLookMouseMove);
+      document.removeEventListener('pointerlockchange', onPointerLockChange);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      dom.removeEventListener('wheel', onWheel);
+      audioRef.current.stop();
+      worldCtrl.dispose();envRT.dispose();
+      renderer.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    const isTyping = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName.toLowerCase();
+      return tag === 'input' || tag === 'textarea' || el.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTyping(e.target) || e.isComposing || e.defaultPrevented) return;
+      if (framing.current && (e.code==='Escape' || e.code==='KeyC')) {
+        if(!e.repeat) setCameraOpen(false);
+        return;
+      }
+      if (framing.current && ['KeyG','KeyV','KeyM','Tab'].includes(e.code)) return;
+      if (e.repeat && e.code==='KeyC') return;
+      if (e.code === 'Space') {
+        if (anyUiOpenRef.current || document.querySelector('.modal-backdrop, .louvre-floor-panel')) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        if (stateRef.current.mode === 'earth') {
+          landBelow();
+        } else {
+          worldCtrlRef.current?.requestJump();
+        }
+        return;
+      }
+      if (e.repeat && (e.code === 'KeyG' || e.code === 'Enter')) return;
+      keysRef.current.add(e.code);
+
+      if(e.code==='KeyV'&&!e.repeat&&stateRef.current.mode==='world'){
+        const ctrl=worldCtrlRef.current;
+        ctrl?.togglePerspective();
+        setIsFirstPerson(Boolean(ctrl?.isFirstPerson()));
+        if(ctrl?.viewpoint.first)showToast('第一人称 · 滚轮或双指缩放查看细节');
+      } else if (
+        e.code === 'KeyB' &&
+        !e.repeat &&
+        stateRef.current.mode === 'world' &&
+        stateRef.current.destination.id === 'louvre'
+      ) {
+        handleToggleBicycle();
+      } else if (e.code === 'KeyF' && stateRef.current.mode === 'world') {
+        worldCtrlRef.current?.triggerPose('sit');
+      } else if (e.code === 'KeyH' && stateRef.current.mode === 'world') {
+        worldCtrlRef.current?.triggerPose('wave');
+      } else if (e.code === 'KeyR' && stateRef.current.mode === 'world') {
+        cycleMoveSpeedMultiplier();
+      } else if (e.code === 'KeyC' && stateRef.current.mode === 'world') {
+        setCameraOpen((v) => !v);
+      } else if (e.code === 'KeyM' || e.code === 'Tab') {
+        if (e.code === 'Tab') e.preventDefault();
+        setCelestialMenuOpen(false);
+        setDestModalOpen((v) => !v);
+      } else if (e.code === 'KeyG') {
+        if (stateRef.current.mode === 'world') {
+          setDestModalOpen(false);
+          climbToEarthFlight();
+        } else {
+          landBelow();
+        }
+      } else if (
+        e.code === 'Enter' &&
+        stateRef.current.mode === 'earth' &&
+        !anyUiOpenRef.current
+      ) {
+        e.preventDefault();
+        landBelow();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.code);
+    };
+    const onBlur = () => keysRef.current.clear();
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [climbToEarthFlight, cycleMoveSpeedMultiplier, handleToggleBicycle, landBelow, showToast]);
+
+  const syncUrlRoomParam = useCallback((nextCode: string) => {
+    try {
+      const url = new URL(window.location.href);
+      if (nextCode && nextCode !== 'WORLD') {
+        url.searchParams.set('room', nextCode);
+      } else {
+        url.searchParams.delete('room');
+      }
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleTeleportToPeer = useCallback(
+    async (peer: PeerTraveler) => {
+      const curDest = stateRef.current.destination;
+      if (peer.landmarkId !== curDest.id || stateRef.current.mode !== 'world') {
+        const known = WORLD_DESTINATIONS.find((d) => d.id === peer.landmarkId);
+        const targetDest =
+          known || createWildernessDestination(peer.lat || 0, peer.lng || 0);
+        if(!await landRef.current(targetDest, 0)) return;
+      }
+      worldCtrlRef.current?.teleportNearPeer(peer);
+      setMpOpen(false);
+      showToast(`已传送至好友 ${peer.name} 身边`);
+    },
+    [showToast]
+  );
+
+  const applyIncomingRoomEnv = useCallback(
+    (env: RoomEnvSyncState | null | undefined) => {
+      if (!env || env.seq <= lastEnvSeqRef.current) return;
+      lastEnvSeqRef.current = env.seq;
+      setTimeOfDay(env.timeOfDay);
+      setSeason(env.season);
+      setForceAurora(env.forceAurora);
+      worldCtrlRef.current?.setSeason(env.season);
+    },
+    []
+  );
+
+  // Real-Time WebSocket Channel (low-latency <20ms peer motion & chat broadcast)
+  useEffect(() => {
+    let closed = false;
+    let reconnectTimer = 0;
+
+    const connectWs = () => {
+      if (closed) return;
+      try {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const basePath = window.location.pathname.endsWith('/')
+          ? window.location.pathname
+          : `${window.location.pathname}/`;
+        const ws = new WebSocket(`${proto}//${window.location.host}${basePath}ws`);
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          if (closed) return;
+          setWsConnected(true);
+          ws.send(
+            JSON.stringify({
+              type: 'join',
+              tabId: tabIdRef.current,
+              roomCode: stateRef.current.roomCode,
+            })
+          );
+        };
+
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(String(ev.data));
+            if (msg.type === 'peer_move' && msg.peer) {
+              const p = msg.peer as PeerTraveler;
+              if (p.key.endsWith(':' + tabIdRef.current)) return;
+              worldCtrlRef.current?.upsertSinglePeer(p);
+              setOnlinePeers((prev) => {
+                const idx = prev.findIndex((item) => item.key === p.key);
+                if (idx === -1) return [...prev, p];
+                const copy = prev.slice();
+                copy[idx] = p;
+                return copy;
+              });
+            } else if (msg.type === 'peer_leave' && msg.key) {
+              const leftKey = String(msg.key);
+              setOnlinePeers((prev) => {
+                if (!prev.some((item) => item.key === leftKey)) return prev;
+                const next = prev.filter((item) => item.key !== leftKey);
+                worldCtrlRef.current?.syncPeers(next);
+                return next;
+              });
+            } else if (msg.type === 'chat' && msg.chat) {
+              const chat = msg.chat as MultiplayerChatItem;
+              if (chat.id > lastChatIdRef.current) {
+                lastChatIdRef.current = chat.id;
+                setMpChats((prev) => [...prev.slice(-39), chat]);
+                worldCtrlRef.current?.showPeerChatBubble(chat.clientKey, chat.message);
+                showToast(`${chat.authorName}：${chat.message}`);
+              }
+            } else if (msg.type === 'env_sync' && msg.roomEnv) {
+              applyIncomingRoomEnv(msg.roomEnv);
+              showToast(`${msg.roomEnv.updatedBy} 同步了全队时间与季节天象`);
+            }
+          } catch {
+            // ignore
+          }
+        };
+
+        ws.onclose = () => {
+          setWsConnected(false);
+          wsRef.current = null;
+          if (!closed) {
+            reconnectTimer = window.setTimeout(connectWs, 4000);
+          }
+        };
+
+        ws.onerror = () => {
+          ws.close();
+        };
+      } catch {
+        setWsConnected(false);
+      }
+    };
+
+    connectWs();
+
+    // Stream 10Hz WebSocket motion frames while moving or changing pose
+    let lastSentHash = '';
+    let lastSentAvatar: AvatarConfig | undefined;
+    const streamTimer = window.setInterval(() => {
+      const ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      const st = stateRef.current;
+      const m = liveMotionRef.current;
+      const hash = `${st.roomCode}|${st.mode}|${st.destination.id}|${m.x.toFixed(2)}|${m.y.toFixed(2)}|${m.z.toFixed(2)}|${m.rotY.toFixed(2)}|${m.pose}`;
+      if (hash === lastSentHash && lastSentAvatar === st.avatar) return;
+      lastSentAvatar = st.avatar;
+      lastSentHash = hash;
+      ws.send(
+        JSON.stringify({
+          type: 'move',
+          tabId: tabIdRef.current,
+          roomCode: st.roomCode,
+          nickname: st.avatar.nickname,
+          avatar: st.avatar,
+          mode: st.mode,
+          landmarkId: st.destination.id,
+          landmarkName: st.destination.name,
+          x: m.x,
+          y: m.y,
+          z: m.z,
+          rotY: m.rotY,
+          speed: m.speed,
+          pose: m.pose,
+          ...(st.destination.id==='louvre'?locationAt(m.x,m.z):{lat:st.destination.lat,lng:st.destination.lng}),
+        })
+      );
+    }, 105);
+
+    return () => {
+      closed = true;
+      clearTimeout(reconnectTimer);
+      clearInterval(streamTimer);
+      wsRef.current?.close();
+    };
+  }, [applyIncomingRoomEnv, showToast]);
+
+  // Update WebSocket room subscription whenever roomCode changes
+  useEffect(() => {
+    syncUrlRoomParam(roomCode);
+    setOnlinePeers([]);
+    setMpChats([]);
+    lastChatIdRef.current = 0;
+    worldCtrlRef.current?.syncPeers([]);
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'join',
+          tabId: tabIdRef.current,
+          roomCode,
+        })
+      );
+    }
+  }, [roomCode, syncUrlRoomParam]);
+
+  // Resilient High-Frequency HTTP Sync Fallback (400ms active / 1400ms solo — works through ALL proxies!)
+  const runHttpMultiplayerSync = useCallback(
+    async (pushEnv = false) => {
+      const st = stateRef.current;
+      const m = liveMotionRef.current;
+      try {
+        const resp = await fetch('./api/multiplayer/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tabId: tabIdRef.current,
+            roomCode: st.roomCode,
+            nickname: st.avatar.nickname,
+            avatar: st.avatar,
+            mode: st.mode,
+            landmarkId: st.destination.id,
+            landmarkName: st.destination.name,
+            x: m.x,
+            y: m.y,
+            z: m.z,
+            rotY: m.rotY,
+            speed: m.speed,
+            pose: m.pose,
+            ...(st.destination.id==='louvre'?locationAt(m.x,m.z):{lat:st.destination.lat,lng:st.destination.lng}),
+            timeOfDay: st.timeOfDay,
+            season: st.season,
+            forceAurora: st.forceAurora,
+            syncEnv: pushEnv,
+            sinceChatId: lastChatIdRef.current,
+          }),
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data.selfKey) setSelfKey(data.selfKey);
+
+        if (Array.isArray(data.peers)) {
+          const peers = data.peers.filter((p: PeerTraveler) => p.key !== data.selfKey);
+          setOnlinePeers(peers);
+          worldCtrlRef.current?.syncPeers(peers);
+
+          // If user opened a friend's ?room=XXXXXX invite link, auto-teleport beside friend on join!
+          if (!autoTeleportedInviteRef.current && peers.length > 0) {
+            autoTeleportedInviteRef.current = true;
+            handleTeleportToPeer(peers[0]);
+          }
+        }
+
+        if (Array.isArray(data.chats) && data.chats.length > 0) {
+          const fresh = (data.chats as MultiplayerChatItem[]).filter(
+            (c) => c.id > lastChatIdRef.current
+          );
+          if (fresh.length > 0) {
+            lastChatIdRef.current = fresh[fresh.length - 1].id;
+            setMpChats((prev) => [...prev.slice(-39), ...fresh]);
+            for (const c of fresh) {
+              if (c.clientKey !== data.selfKey) {
+                worldCtrlRef.current?.showPeerChatBubble(c.clientKey, c.message);
+                showToast(`${c.authorName}：${c.message}`);
+              }
+            }
+          }
+        }
+
+        if (data.roomEnv && st.roomCode !== 'WORLD' && !pushEnv) {
+          applyIncomingRoomEnv(data.roomEnv);
+        }
+      } catch {
+        // silent network retry
+      }
+    },
+    [applyIncomingRoomEnv, handleTeleportToPeer, showToast]
+  );
+
+  useEffect(() => {
+    runHttpMultiplayerSync(false);
+    const intervalMs = roomCode !== 'WORLD' || onlinePeers.length > 0 ? 380 : 1400;
+    const timer = window.setInterval(() => {
+      runHttpMultiplayerSync(false);
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [roomCode, onlinePeers.length > 0, runHttpMultiplayerSync]);
+
+  const handleCreateFriendRoom = useCallback(async () => {
+    const st = stateRef.current;
+    try {
+      const resp = await fetch('./api/multiplayer/room/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nickname: st.avatar.nickname,
+          landmarkId: st.destination.id,
+          timeOfDay: st.timeOfDay,
+          season: st.season,
+          forceAurora: st.forceAurora,
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.roomCode) {
+          if (data.roomEnv) lastEnvSeqRef.current = data.roomEnv.seq;
+          autoTeleportedInviteRef.current = true;
+          setRoomCode(data.roomCode);
+          showToast(`已创建好友联机房间 #${data.roomCode}`);
+        }
+      }
+    } catch {
+      // fallback local code
+      const fallback = Math.random().toString(36).slice(2, 8).toUpperCase();
+      setRoomCode(fallback);
+    }
+  }, [showToast]);
+
+  const handleJoinFriendRoom = useCallback(
+    (code: string) => {
+      autoTeleportedInviteRef.current = false;
+      setRoomCode(code);
+      showToast(`已加入好友联机房间 #${code}`);
+    },
+    [showToast]
+  );
+
+  const handleSendMultiplayerChat = useCallback(
+    async (text: string) => {
+      const clean = text.trim().slice(0, 100);
+      if (!clean) return;
+      worldCtrlRef.current?.showLocalChatBubble(clean);
+      const st = stateRef.current;
+      try {
+        const resp = await fetch('./api/multiplayer/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tabId: tabIdRef.current,
+            roomCode: st.roomCode,
+            nickname: st.avatar.nickname,
+            landmarkId: st.destination.id,
+            message: clean,
+          }),
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.chat && data.chat.id > lastChatIdRef.current) {
+            lastChatIdRef.current = data.chat.id;
+            setMpChats((prev) => [...prev.slice(-39), data.chat]);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    },
+    []
+  );
+
+  const handleChangeSeason = (next: SeasonId) => {
+    setSeason(next);
+    worldCtrlRef.current?.setSeason(next);
+  };
+
+  const handleToggleConstellations = () => {
+    setShowConstellations((prev) => {
+      const next = !prev;
+      worldCtrlRef.current?.setConstellationsVisible(next);
+      return next;
+    });
+  };
+
+  const handleToggleSound = () => {
+    const active = audioRef.current.toggle();
+    setSoundOn(active);
+  };
+
+  const handleApplyHotspotTime = (hs: CulturalHotspot) => {
+    const match = hs.bestTimeHint.match(/(\d{1,2}):(\d{2})/);
+    if (match) {
+      const h = Number(match[1]) + Number(match[2]) / 60;
+      setTimeOfDay(h);
+    } else {
+      setTimeOfDay(destination.recommendedTime);
+    }
+  };
+
+  const handleAskGuide = async (question: string): Promise<string> => {
+    try {
+      const resp = await fetch('./api/guide/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question,
+          landmarkId: destination.id,
+          landmarkTitle: destination.name,
+          hotspotTitle: activeHotspot?.title || '',
+          season,
+          timeOfDay,
+          ...coordinates,
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && data.answer) return data.answer;
+      }
+    } catch {
+      // fallback
+    }
+    return activeHotspot
+      ? `${activeHotspot.narration}（建议观察提示：${activeHotspot.bestTimeHint}）`
+      : `${destination.intro} 推动左下角虚拟摇杆走向水岸，点右下角「坐下」即可静看日出、海浪与漫天繁星。`;
+  };
+
+  const handleCreateFootprint = async (message: string, mood: string) => {
+    const version = footprintVersion.current;
+    const active = () => version === footprintVersion.current &&
+      stateRef.current.destination.id === destination.id;
+    function insert(item: FootprintItem) {
+      if (active()) setFootprints(prev => [item, ...prev.filter(fp => fp.id !== item.id)]);
+    }
+    const v = worldCtrlRef.current!.viewpoint;
+    const payload = {
+      landmarkId: destination.id,
+      ...(destination.id === 'louvre' ? locationAt(v.x,v.z) : coordinates),
+      posX: Number(v.x.toFixed(2)),
+      posY: Number(v.y.toFixed(3)),
+      posZ: Number(v.z.toFixed(2)),
+      season,
+      timeOfDay,
+      message,
+      mood,
+    };
+
+    try {
+      const resp = await fetch('./api/footprints', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.item) {
+          insert(data.item);
+          return;
+        }
+      }
+    } catch {
+      // fallback
+    }
+
+    if (!active()) return;
+    showToast('网络异常，星标仅在当前场景可见');
+    const localItem: FootprintItem = {
+      id: Date.now(),
+      authorName: `${avatar.nickname} · ${avatar.title}`,
+      authorAvatar: avatar,
+      ...payload,
+      likes: 1,
+      createdAt: new Date().toISOString(),
+    };
+    insert(localItem);
+  };
+
+  const handleLikeFootprint = async (id: number) => {
+    setFootprints((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, likes: f.likes + 1 } : f))
+    );
+    try {
+      await fetch(`./api/footprints/${id}/like`, { method: 'POST' });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCaptureCanvas = (): string | null => {
+    audioRef.current.playShutterClick();
+    if (!hidePlayerInPhoto) worldCtrlRef.current?.triggerPose('photo');
+    const renderer = rendererRef.current;
+    const ctrl = stateRef.current.mode === 'earth' ? earthCtrlRef.current : worldCtrlRef.current;
+    if (!renderer || !ctrl) return null;
+    // Only the shutter needs the back buffer, read it in the same task.
+    renderer.render(ctrl.scene, ctrl.camera);
+    return renderer.domElement.toDataURL('image/png');
+  };
+
+  const solarInfo = useMemo(() => formatSolarClock(timeOfDay), [timeOfDay]);
+
+  return (
+    <div className="terra-viewport">
+      <div ref={mountRef} className="webgl-mount" />
+
+      {/* Always-available Analog Virtual Thumbstick (Left Thumb — Zero Screen Clutter!) */}
+      {!cameraOpen && (
+        <VirtualJoystick
+          vectorRef={joystickRef}
+          label={mode === 'earth' ? '飞行操控摇杆' : '人物漫步摇杆'}
+        />
+      )}
+
+      {/* Pure Immersive View Restore Button */}
+      {pureView && !cameraOpen && (
+        <button
+          type="button"
+          className="hud-glass pure-restore-btn"
+          onClick={() => setPureView(false)}
+          title="显示界面工具"
+        >
+          <Eye size={16} />
+        </button>
+      )}
+
+      {/* Ultra-Slim Non-Blocking Top Bar (Single Row on Mobile & Desktop!) */}
+      {!pureView && !cameraOpen && (
+        <header className="top-slim-bar">
+          {/* Left: Location & Celestial Trigger Pill + Explicit Direct Destination Switcher */}
+          <div className="top-left-group">
+            <button
+              type="button"
+              className={`hud-glass location-time-pill ${celestialMenuOpen ? 'active' : ''}`}
+              onClick={() => {
+                setDestModalOpen(false);
+                setCelestialMenuOpen((v) => !v);
+              }}
+              title="调节24小时日照、四季与极光天象"
+            >
+              {mode === 'earth' ? (
+                <Globe size={15} className="sky-icon" />
+              ) : timeOfDay >= 6 && timeOfDay < 18.5 ? (
+                <Sun size={15} color="#fbbf24" />
+              ) : (
+                <Moon size={15} color="#93c5fd" />
+              )}
+              <span className="loc-pill-name">
+                {mode === 'earth'
+                  ? telemetry?.autopilotTarget
+                    ? `飞往 ${telemetry.autopilotTarget.name.split(' · ')[0]}`
+                    : telemetry?.regionLabel.split(' · ')[0] || '环球飞行'
+                  : destination.name.split(' · ')[0]}
+              </span>
+              <span className="loc-pill-divider">·</span>
+              <span className="loc-pill-clock">
+                {solarInfo.clock} {SEASON_SHORT[season]}
+              </span>
+              <SlidersHorizontal size={13} className="muted-icon" />
+              <ChevronDown size={13} className="muted-icon" />
+            </button>
+
+            <button
+              type="button"
+              className={`hud-glass switch-dest-top-pill ${destModalOpen ? 'active' : ''}`}
+              onClick={() => {
+                setCelestialMenuOpen(false);
+                setWardrobeOpen(false);
+                setDrawerOpen(false);
+                setMpOpen(false);
+                setDestModalOpen((v) => !v);
+              }}
+              title="直接切换世界奇观地点或开启3D飞机航线 (M)"
+            >
+              <MapPin size={14} className="sky-icon" />
+              <span>切换地点</span>
+            </button>
+
+            {mode === 'world' && (
+              <button
+                type="button"
+                className={`hud-glass speed-boost-top-pill ${moveSpeedMult > 1 ? 'active' : ''}`}
+                onClick={cycleMoveSpeedMultiplier}
+                title="切换人物移动倍速 (快捷键 R · 按住 Shift 双倍冲刺)"
+              >
+                <Zap size={13} className="speed-zap-icon" />
+                <span>移速 {moveSpeedMult}x</span>
+              </button>
+            )}
+          </div>
+
+          {/* Right: Live Multiplayer Friends Pill, Sound, Pure-View & Flight/Land CTA */}
+          <div className="top-right-group">
+            <button
+              type="button"
+              className={`hud-glass mp-top-pill ${mpOpen || roomCode !== 'WORLD' ? 'active' : ''}`}
+              onClick={() => {
+                setCelestialMenuOpen(false);
+                setWardrobeOpen(false);
+                setDrawerOpen(false);
+                setMpOpen((v) => !v);
+              }}
+              title="与真实好友联机同游、实时语音气泡与传送汇合"
+            >
+              <span className="mp-pill-dot" />
+              <Users size={14} />
+              <span>
+                {roomCode !== 'WORLD'
+                  ? `#${roomCode} (${onlinePeers.length + 1})`
+                  : onlinePeers.length > 0
+                  ? `联机 · ${onlinePeers.length + 1}`
+                  : '联机'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`hud-glass circle-icon-btn ${soundOn ? 'active' : ''}`}
+              onClick={handleToggleSound}
+              title={soundOn ? '关闭环境音' : '开启空间环境音'}
+              aria-label="环境音开关"
+            >
+              {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            </button>
+
+            <button
+              type="button"
+              className="hud-glass circle-icon-btn"
+              onClick={() => {
+                setCelestialMenuOpen(false);
+                setWardrobeOpen(false);
+                setDrawerOpen(false);
+                setMpOpen(false);
+                setPureView(true);
+              }}
+              title="纯净无遮挡视野"
+              aria-label="隐藏界面纯享风景"
+            >
+              <EyeOff size={16} />
+            </button>
+
+            {mode === 'world' ? (
+              <button
+                type="button"
+                className="hud-btn warm-cta compact-cta"
+                onClick={() => {
+                  setCelestialMenuOpen(false);
+                  setDestModalOpen(false);
+                  setWardrobeOpen(false);
+                  setDrawerOpen(false);
+                  climbToEarthFlight();
+                }}
+                title="升空驾驶3D飞机环游地球 (G)"
+              >
+                <Plane size={14} />
+                <span>开飞机</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="hud-btn warm-cta compact-cta"
+                onClick={() => {
+                  landBelow();
+                }}
+                title="在当前位置降落 (Space / G)"
+              >
+                <Navigation size={14} />
+                <span>立即降落</span>
+              </button>
+            )}
+          </div>
+        </header>
+      )}
+
+      {/* Non-Blocking Live Multiplayer Toast Whisper */}
+      {!pureView && mpToast && (
+        <div className="hud-glass mp-toast-pill" role="status">
+          <Users size={13} className="sky-icon" />
+          <span>{mpToast}</span>
+        </div>
+      )}
+
+      {needsPanels && !panels && <div role="status" className="hud-glass mp-toast-pill">正在打开…</div>}
+      {/* Friend Multiplayer Party, Teleport & 3D Chat Bubble Drawer */}
+      {panels && <panels.MultiplayerDrawer
+        open={mpOpen && !pureView && !cameraOpen}
+        roomCode={roomCode}
+        wsConnected={wsConnected}
+        selfKey={selfKey}
+        currentLandmarkId={destination.id}
+        playerCoords={playerCoords}
+        peers={onlinePeers}
+        chats={mpChats}
+        onCreateRoom={handleCreateFriendRoom}
+        onJoinRoom={handleJoinFriendRoom}
+        onLeaveToPublic={() => {
+          setRoomCode('WORLD');
+          showToast('已返回全球公共联机大厅');
+        }}
+        onSyncEnvToRoom={() => {
+          runHttpMultiplayerSync(true);
+          showToast('已将你的当前时间与四季天象同步给全队好友');
+        }}
+        onTeleportToPeer={handleTeleportToPeer}
+        onSendChat={handleSendMultiplayerChat}
+        onClose={() => setMpOpen(false)}
+      />}
+
+      {/* Collapsible Celestial Time, Speed & Four-Seasons Popover (Opens Only on Tap!) */}
+      {!pureView && !cameraOpen && celestialMenuOpen && (
+        <section className="hud-glass celestial-popover" aria-label="时间流速与四季天象调节">
+          <div className="popover-row" aria-label="渲染性能">
+            <span className="popover-label">自动画质 · {['流畅','均衡','高清'][performanceRef.current.tier]}</span>
+            <span className="popover-sub">{performanceRef.current.fps || '–'} FPS · 首帧 {performanceRef.current.first || '–'} ms</span>
+          </div>
+          <div className="popover-row">
+            <span className="popover-label">
+              当地时刻 <strong>{solarInfo.clock} · {solarInfo.phase}</strong>
+            </span>
+            <span className="popover-sub">
+              {Math.abs(coordinates.lat).toFixed(4)}°{destination.lat >= 0 ? 'N' : 'S'},{' '}
+              {Math.abs(coordinates.lng).toFixed(4)}°{destination.lng >= 0 ? 'E' : 'W'}
+            </span>
+          </div>
+
+          <input
+            type="range"
+            min={0}
+            max={23.95}
+            step={0.05}
+            value={timeOfDay}
+            onChange={(e) => setTimeOfDay(parseFloat(e.target.value))}
+            className="time-slider full"
+            aria-label="24小时时间轴"
+          />
+
+          <div className="popover-chips">
+            <button type="button" className="mini-pill" onClick={() => setTimeOfDay(6.15)}>
+              <Sunrise size={13} /> 日出
+            </button>
+            <button type="button" className="mini-pill" onClick={() => setTimeOfDay(12.5)}>
+              <Sun size={13} /> 正午
+            </button>
+            <button type="button" className="mini-pill" onClick={() => setTimeOfDay(18.25)}>
+              <Sunset size={13} /> 日落
+            </button>
+            <button type="button" className="mini-pill" onClick={() => setTimeOfDay(22.6)}>
+              <Star size={13} /> 观星
+            </button>
+          </div>
+
+          <div className="popover-split">
+            <div>
+              <span className="popover-micro">时间流速</span>
+              <div className="speed-pills">
+                {[
+                  { s: 1, label: '1x' },
+                  { s: 60, label: '60x' },
+                  { s: 300, label: '300x' },
+                ].map((sp) => (
+                  <button
+                    key={sp.s}
+                    type="button"
+                    className={`mini-pill ${timeSpeed === sp.s ? 'active' : ''}`}
+                    onClick={() => setTimeSpeed(sp.s)}
+                  >
+                    {sp.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <span className="popover-micro">四季流转</span>
+              <div className="season-pills">
+                {(
+                  [
+                    { id: 'spring', label: '春', icon: <Flower2 size={12} /> },
+                    { id: 'summer', label: '夏', icon: <Sun size={12} /> },
+                    { id: 'autumn', label: '秋', icon: <Leaf size={12} /> },
+                    { id: 'winter', label: '冬', icon: <Snowflake size={12} /> },
+                  ] as const
+                ).map((sn) => (
+                  <button
+                    key={sn.id}
+                    type="button"
+                    className={`mini-pill ${season === sn.id ? 'active' : ''}`}
+                    onClick={() => handleChangeSeason(sn.id)}
+                  >
+                    {sn.icon}
+                    {sn.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {mode === 'world' && (
+            <div className="popover-row" role="group" aria-label="当地天象气候">
+              <span className="popover-label">当地气候</span>
+              <div className="season-pills">
+                {getRegionalWeatherOptions(destination.biomeType).map(([id, label]) => (
+                  <button
+                    type="button"
+                    key={id}
+                    aria-pressed={weather === id}
+                    className={`mini-pill ${weather === id ? 'active' : ''}`}
+                    onClick={() => {
+                      setWeather(id);
+                      if (worldCtrlRef.current) worldCtrlRef.current.weather = id;
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="popover-chips">
+            <button
+              type="button"
+              className={`mini-pill ${forceAurora ? 'aurora-active' : ''}`}
+              onClick={() => {
+                const next = !forceAurora;
+                setForceAurora(next);
+                if (next && timeOfDay > 7 && timeOfDay < 19.5) setTimeOfDay(22.8);
+              }}
+            >
+              <Sparkles size={13} /> 极光帷幕
+            </button>
+            <button
+              type="button"
+              className={`mini-pill ${showConstellations ? 'active' : ''}`}
+              onClick={handleToggleConstellations}
+            >
+              <Compass size={13} /> 星座连线
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* World Destination Direct-Switch & 3D Flight Route Modal */}
+      <WorldDestinationModal
+        open={destModalOpen && !cameraOpen}
+        currentDestination={destination}
+        visitedIds={visitedIds}
+        onDirectTeleport={(target) => {
+          setDestModalOpen(false);
+          landAtDestination(target, 0);
+          showToast(`已直接切换至 ${target.name}`);
+        }}
+        onFlyByAirplane={(target) => {
+          setDestModalOpen(false);
+          climbToEarthFlight((ec) => {
+            setTelemetry({
+              ...coordinates,
+              altitudeKm: 10.5,
+              speedKmh: 940,
+              headingDeg: 0,
+              nearestDestination: destination,
+              nearestDistanceKm: 0,
+              autopilotTarget: target,
+              autopilotProgress: 0,
+              regionLabel: destination.country,
+            });
+            ec.startAutopilotFlight(target, (arrived, km) => {
+              runWithCloudTransition('diving', arrived.name.split(' · ')[0], () => {
+                void landAtDestination(arrived, km);
+                showToast(`航班已穿云降落至 ${arrived.name}`);
+              });
+            });
+          }, `执飞前往 ${target.name.split(' · ')[0]}`);
+        }}
+        onEnterFreeEarthFlight={() => {
+          setDestModalOpen(false);
+          climbToEarthFlight();
+        }}
+        onClose={() => setDestModalOpen(false)}
+      />
+
+      {/* LAYER 1: EARTH FLIGHT — Slim Non-Blocking Destination Strip (Next to Left Flight Joystick!) */}
+      {mode === 'earth' && !pureView && (
+        <footer className="earth-slim-strip" aria-label="世界奇观航线">
+          {telemetry?.autopilotTarget ? (
+            <div className="hud-glass earth-autopilot-bar">
+              <Plane size={14} className="sky-icon" />
+              <span>
+                正在飞往 <strong>{telemetry.autopilotTarget.name}</strong> ·{' '}
+                {Math.round(telemetry.autopilotProgress * 100)}%
+              </span>
+              <div className="autopilot-track">
+                <div
+                  className="autopilot-fill"
+                  style={{ width: `${Math.round(telemetry.autopilotProgress * 100)}%` }}
+                />
+              </div>
+              <button
+                type="button"
+                className="autopilot-skip-btn"
+                onClick={() => earthCtrlRef.current?.skipAutopilotAndArrive()}
+              >
+                <Zap size={12} />
+                <span>跳过飞行直达</span>
+              </button>
+            </div>
+          ) : (
+            <div className="earth-flight-hint">
+              {telemetry
+                ? `${Math.abs(telemetry.lat).toFixed(1)}°${telemetry.lat >= 0 ? 'N' : 'S'}, ${Math.abs(telemetry.lng).toFixed(1)}°${telemetry.lng >= 0 ? 'E' : 'W'} · ${telemetry.speedKmh} km/h · 时间加速飞行 · WASD/左摇杆自由驾驶，点击地球城市路标自动飞往，按空格随时降落`
+                : 'WASD/左摇杆操控航向 · 点击地球城市信标自动执飞 · 按空格或右上角「立即降落」落地'}
+            </div>
+          )}
+          <div className="earth-pills-scroll">
+            <button
+              type="button"
+              className="hud-glass dest-chip highlight-switch"
+              onClick={() => setDestModalOpen(true)}
+            >
+              <span className="dest-chip-country">秒切 / 坐标</span>
+              <strong>全部地点面板</strong>
+            </button>
+            {WORLD_DESTINATIONS.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                className={`hud-glass dest-chip ${destination.id === d.id ? 'active' : ''}`}
+                onClick={() => {
+                  earthCtrlRef.current?.startAutopilotFlight(d, (arrived, km) => {
+                    runWithCloudTransition('diving', arrived.name.split(' · ')[0], () => {
+                      void landAtDestination(arrived, km);
+                    });
+                  });
+                }}
+              >
+                <span className="dest-chip-country">{d.country.split(' · ')[0]} · 执飞</span>
+                <strong>{d.name.split(' · ')[0]}</strong>
+              </button>
+            ))}
+          </div>
+        </footer>
+      )}
+
+      {/* LAYER 2: GROUND OPEN WORLD — Louvre 3-Story Map + Cultural Pill + Right-Corner Icon Cluster */}
+      {mode === 'world' && (
+        <>
+          {destination.id === 'louvre' ? (
+            <LouvreFloorMapWidget
+              hidden={pureView || cameraOpen || drawerOpen || mpOpen || wardrobeOpen || destModalOpen}
+              controller={worldCtrlRef.current}
+              onPerspective={() => {
+                worldCtrlRef.current?.togglePerspective();
+                setIsFirstPerson(Boolean(worldCtrlRef.current?.isFirstPerson()));
+              }}
+              currentFloor={currentFloor}
+              playerCoords={playerCoords}
+              playerRotY={playerRotY}
+              onTeleport={(x, y, z, heading, label) => {
+                worldCtrlRef.current?.teleportToCoords(x, y, z, heading);
+                setPlayerCoords([x, y, z]);
+                if (typeof heading === 'number') setPlayerRotY(heading);
+                setCurrentFloor(floorAt(y));
+                if (label) showToast(`已到达：${label}`);
+              }}
+            />
+          ) : (
+            <ScenicRadarMapWidget
+              destination={destination}
+              hidden={pureView || cameraOpen || drawerOpen || mpOpen || wardrobeOpen || destModalOpen}
+              playerCoords={playerCoords}
+              playerRotY={playerRotY}
+              isFirstPerson={isFirstPerson}
+              onTogglePerspective={() => {
+                worldCtrlRef.current?.togglePerspective();
+                setIsFirstPerson(Boolean(worldCtrlRef.current?.isFirstPerson()));
+              }}
+              onTeleport={(x, y, z, heading, label) => {
+                worldCtrlRef.current?.teleportToCoords(x, y, z, heading);
+                setPlayerCoords([x, y, z]);
+                if (typeof heading === 'number') setPlayerRotY(heading);
+                if (label) showToast(`已到达：${label}`);
+              }}
+            />
+          )}
+
+          {/* Paris 3.3km Axis Vintage Bicycle & Seine River Cruise Boarding Bar (Outdoors in Paris!) */}
+          {destination.id === 'louvre' && !isIndoors && !pureView && !cameraOpen && !anyUiOpen && (
+            <div className="paris-mobility-bar" role="group" aria-label="巴黎户外骑行与游船">
+              <button
+                type="button"
+                className={`hud-glass mobility-chip ${ridingBike ? 'active' : ''}`}
+                onClick={handleToggleBicycle}
+                title="骑乘巴黎复古单车，高速巡游杜乐丽花园、协和广场、香榭丽舍大道与大凯旋门 (快捷键 B)"
+              >
+                <Bike size={14} />
+                <span>{ridingBike ? '下复古单车' : '骑单车游凯旋门'}</span>
+              </button>
+              <button
+                type="button"
+                className={`hud-glass mobility-chip ${aboardBoat ? 'active' : ''}`}
+                onClick={handleToggleSeineBoat}
+                title="登上塞纳河观光游船顶层甲板，随船欣赏卢浮宫南翼与埃菲尔铁塔"
+              >
+                <Ship size={14} />
+                <span>{aboardBoat ? '下船回河岸' : '登塞纳河游船'}</span>
+              </button>
+            </div>
+          )}
+
+          {/* 3D Raycast Hover Artwork Tooltip */}
+          {!pureView && !cameraOpen && !anyUiOpen && hoveredArtTitle && (
+            <div className="hud-glass artwork-hover-badge" role="status">
+              <Eye size={13} className="accent-icon" />
+              <span>点击直接鉴赏《{hoveredArtTitle}》</span>
+            </div>
+          )}
+
+          {/* Desktop-Only Compact PC Free-Look & Keybind Guide Pill (Hidden on Mobile!) */}
+          {!pureView && !cameraOpen && !anyUiOpen && (
+            <div className={`hud-glass pc-control-hint-pill ${pointerLocked ? 'is-locked' : ''}`}>
+              <MousePointer size={12} className="sky-icon" />
+              {pointerLocked ? (
+                <span>
+                  鼠标自由视角已开启（移鼠标看四周 · 按 <strong>ESC</strong> 释放鼠标） ·{' '}
+                  <strong>WASD</strong>快速移动 · <strong>空格</strong>跳跃 · <strong>Shift</strong>冲刺 · <strong>R</strong>切换倍速({moveSpeedMult}x)
+                </span>
+              ) : (
+                <span>
+                  点击3D画面开启<strong>鼠标自由视角</strong> · <strong>WASD</strong>移动 ·{' '}
+                  <strong>空格</strong>跳跃 · <strong>Shift</strong>冲刺 · <strong>R</strong>倍速({moveSpeedMult}x) · <strong>M</strong>切换地点 ·{' '}
+                  <strong>V</strong>第一人称 · <strong>G</strong>开飞机
+                </span>
+              )}
+            </div>
+          )}
+          {!pureView && !cameraOpen && (
+            <CulturalGuideOverlay
+              hotspot={activeHotspot}
+              directArtwork={directInspectArt}
+              onCloseDirectArtwork={() => setDirectInspectArt(null)}
+              onApplyRecommendedTime={handleApplyHotspotTime}
+              onAskAiAboutHotspot={() => {
+                setWardrobeOpen(false);
+                setDrawerTab('guide');
+                setDrawerOpen(true);
+              }}
+            />
+          )}
+
+          {/* Slim Non-Blocking Footprint Whisper Chip when standing next to a bottle */}
+          {!pureView && !cameraOpen && nearbyFootprint && !drawerOpen && !wardrobeOpen && (
+            <button
+              type="button"
+              className="hud-glass footprint-whisper-pill"
+              onClick={() => {
+                setDrawerTab('footprints');
+                setDrawerOpen(true);
+              }}
+            >
+              <MapPin size={13} className="accent-icon" />
+              <span>
+                {nearbyFootprint.authorName.split(' · ')[0]}：“{nearbyFootprint.message.slice(0, 20)}…”
+              </span>
+            </button>
+          )}
+
+          {/* Compact Bottom-Right Circular Icon Cluster (Zero Obstruction of Center Character!) */}
+          {!pureView && !cameraOpen && (
+            <nav className="right-action-cluster" aria-label="人物互动快捷按钮">
+              <button
+                type="button"
+                className={`hud-glass fab-btn ${isFirstPerson ? 'active' : ''}`}
+                onClick={() => {
+                  const ctrl = worldCtrlRef.current;
+                  ctrl?.togglePerspective();
+                  const fp = Boolean(ctrl?.isFirstPerson());
+                  setIsFirstPerson(fp);
+                  if (fp) showToast('第一人称展厅视角 · 双指或滚轮缩放查看细节');
+                }}
+                title="切换第一人称 / 第三人称视角 (V)"
+              >
+                <Eye size={18} />
+                <span>{isFirstPerson ? '第三人' : '第一人'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="hud-glass fab-btn"
+                onClick={() => worldCtrlRef.current?.requestJump()}
+                title="人物跳跃 (空格)"
+              >
+                <ArrowUpFromLine size={18} />
+                <span>跳跃</span>
+              </button>
+
+              <button
+                type="button"
+                className={`hud-glass fab-btn ${pose === 'sit' ? 'active' : ''}`}
+                onClick={() => worldCtrlRef.current?.triggerPose('sit')}
+                title="坐下看海/看日出/观星 (F)"
+              >
+                <Armchair size={18} />
+                <span>{pose === 'sit' ? '起身' : '坐下'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="hud-glass fab-btn"
+                onClick={() => worldCtrlRef.current?.triggerPose('wave')}
+                title="挥手致意 (H)"
+              >
+                <Hand size={18} />
+                <span>挥手</span>
+              </button>
+
+              <button
+                type="button"
+                className="hud-glass fab-btn"
+                onClick={() => {
+                  setCelestialMenuOpen(false);
+                  setWardrobeOpen(false);
+                  setDrawerOpen(false);
+                  setCameraOpen(true);
+                }}
+                title="旅行相机与明信片 (C)"
+              >
+                <Camera size={18} />
+                <span>拍照</span>
+              </button>
+
+              <button
+                type="button"
+                className={`hud-glass fab-btn ${wardrobeOpen ? 'active' : ''}`}
+                onClick={() => {
+                  setCelestialMenuOpen(false);
+                  setDrawerOpen(false);
+                  setWardrobeOpen((v) => !v);
+                }}
+                title="打扮真实人物形象"
+              >
+                <User size={18} />
+                <span>换装</span>
+              </button>
+
+              <button
+                type="button"
+                className={`hud-glass fab-btn ${drawerOpen && drawerTab === 'guide' ? 'active' : ''}`}
+                onClick={() => {
+                  setCelestialMenuOpen(false);
+                  setWardrobeOpen(false);
+                  setDrawerTab('guide');
+                  setDrawerOpen((v) => (drawerTab === 'guide' ? !v : true));
+                }}
+                title="AI 随行人文导游"
+              >
+                <MessageCircle size={18} />
+                <span>导游</span>
+              </button>
+
+              <button
+                type="button"
+                className={`hud-glass fab-btn ${drawerOpen && drawerTab === 'footprints' ? 'active' : ''}`}
+                onClick={() => {
+                  setCelestialMenuOpen(false);
+                  setWardrobeOpen(false);
+                  setDrawerTab('footprints');
+                  setDrawerOpen((v) => (drawerTab === 'footprints' ? !v : true));
+                }}
+                title="世界足迹漂流瓶"
+              >
+                <MapPin size={18} />
+                <span>足迹</span>
+              </button>
+            </nav>
+          )}
+
+          {wardrobeOpen && panels && (
+            <panels.AvatarWardrobeModal
+              avatar={avatar}
+              onClose={() => setWardrobeOpen(false)}
+              onSave={(changes) => persistProfile({ avatar: changes })}
+            />
+          )}
+
+          {panels && cameraOpen && <panels.PostcardCameraModal
+            open={cameraOpen}
+            destination={{...destination,...coordinates}}
+            timeOfDay={timeOfDay}
+            season={season}
+            avatar={avatar}
+            hidePlayer={hidePlayerInPhoto}
+            fov={cameraFov}
+            tripod={tripod}
+            onHeight={setTripod}
+            onToggleHidePlayer={setHidePlayerInPhoto}
+            onChangeFov={(nextFov) => {
+              setCameraFov(nextFov);
+              worldCtrlRef.current?.setCameraFov(nextFov);
+            }}
+            onCaptureCanvasDataUrl={handleCaptureCanvas}
+            onClose={() => setCameraOpen(false)}
+          />}
+
+          {panels && <panels.AiGuideAndFootprintsDrawer
+            open={drawerOpen}
+            initialTab={drawerTab}
+            destination={destination}
+            activeHotspot={activeHotspot}
+            season={season}
+            timeOfDay={timeOfDay}
+            footprints={footprints}
+            onAskGuide={handleAskGuide}
+            onCreateFootprint={handleCreateFootprint}
+            onLikeFootprint={handleLikeFootprint}
+            onTeleportFootprint={(fp) => { worldCtrlRef.current?.teleportToFootprint(fp); setDrawerOpen(false); }}
+            onClose={() => setDrawerOpen(false)}
+          />}
+        </>
+      )}
+
+      {/* Cinematic Atmospheric Cloud-Climb / Cloud-Dive Transition Layer */}
+      {cloudTransition && (
+        <div
+          className={`cloud-transition-veil is-${cloudTransition.dir}`}
+          aria-live="polite"
+        >
+          <div className="cloud-wisp-layer layer-a" />
+          <div className="cloud-wisp-layer layer-b" />
+          <div className="hud-glass cloud-flight-badge">
+            <Cloud size={16} className="sky-icon" />
+            <span>
+              {cloudTransition.dir === 'climbing'
+                ? `正在穿云爬升至平流层 · ${cloudTransition.label}`
+                : `正在穿过云海降落 · ${cloudTransition.label}`}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

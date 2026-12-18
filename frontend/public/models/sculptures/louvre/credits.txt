@@ -1,0 +1,128 @@
+Terra Odyssey · 卢浮宫三维展品
+
+以下为数字复原和比例模型，不代表卢浮宫提供或认证的原作扫描。模型按场景需要做了简化、尺度校准、材质重建、环境遮蔽烘焙和 Meshopt 压缩。下列 CC BY 素材通过 Objaverse 1.0 取得，原作者保留署名。
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Objaverse  https://huggingface.co/datasets/allenai/objaverse
+
+338 · 塔尼斯大斯芬克斯 / tanis.mo.glb
+以 artfletch 的 Crystal Palace Sphinx（CC BY，伦敦水晶宫复制像摄影测量）为基础，调整比例、基石、前爪残损和粉红花岗岩颜色。伦敦复制像与原作的面部、题刻和破损细节有差异。
+https://zenodo.org/records/10231505
+https://sketchfab.com/models/d8993c32fab9429ab76a0ece0c16d3ed
+原作 A 23  https://collections.louvre.fr/ark:/53355/cl010010062
+
+102 · 马利骏马 / marly.mo.glb
+Benjamin Bardou, Marly - Louvre Museum (Low Definition), CC BY
+https://sketchfab.com/models/864497a206024c8e832b5127e9e23f2f
+https://collections.louvre.fr/ark:/53355/cl010091993
+
+403 · 爱神之吻唤醒普赛克 / psyche.mo.glb
+3DLadnik, 3D Printable Psyche Revived By Cupid (remix), CC BY
+https://sketchfab.com/models/63c85f72410a4306bfe73978fca8c1b5
+https://collections.louvre.fr/ark:/53355/cl010091976
+
+403 · 垂死的奴隶 / slave.mo.glb
+lil_bentley, dying slave, CC BY
+https://sketchfab.com/models/281c1010678b429eb53cb00f065421d9
+https://collections.louvre.fr/ark:/53355/cl010091872
+
+703 · 萨莫色雷斯的胜利女神 / samothrace.mo.glb
+sgki, Winged Victory of Samothrace, CC BY. Reworked base for the ship.
+https://sketchfab.com/models/e638978bc8e2494a9b5aa513312f70f7
+https://collections.louvre.fr/ark:/53355/cl010252531
+
+345 · 米洛的维纳斯 / milo.mo.glb
+由工程原有 venus_de_milo.glb 简化和重新着色。
+
+635 · 书吏坐像 / scribe.mo.glb
+根据原作外形、尺寸和工程馆藏照片重建的彩绘模型。
+https://collections.louvre.fr/ark:/53355/cl010006582
+
+227 · 汉谟拉比法典 / stele.mo.glb
+根据馆藏尺寸与工程照片重建的石碑和浅浮雕，未逐字复刻碑文。
+https://collections.louvre.fr/ark:/53355/cl010174436
+
+各 *.far.glb 为同名 *.mo.glb 的远景简化模型，沿用原署名与许可。使用 gltfpack 0.23 -si 0.12 -se 0.017 -cc 制作。
+
+348 / 410 · 同类作品示意（非卢浮宫对应原件扫描，非现展记录）
+Sketchfab via Objaverse. Meshes simplified, normalized, re-shaded with baked occlusion, compressed with meshoptimizer. Shared instances.
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+maiden.mo.glb · Facial relief and drapery adapted for the scene.
+Modelo 3D Cariátide Erecteion LV · Luis Varas
+https://sketchfab.com/models/ba3366a85c1043d4b316cbe45df56d6b
+sar.mo.glb · Sarcophagus Fitzwilliam Museum
+https://sketchfab.com/models/6ae90150f27240d09ce2c171569128d9
+female.mo.glb · Portrait of a Woman Abby Gancz
+https://sketchfab.com/models/989a827c570048438492f3d1f75d556e
+torso.mo.glb · Glyptothek Satyr kemcclin
+https://sketchfab.com/models/ed0be6c5e8be42868000c997f3ad71e0
+priest.mo.glb · Head of a Priestess kemcclin
+https://sketchfab.com/models/dc8675557181447dabd382816d5426e7
+tomb.mo.glb · Sarcophagus cachgill
+https://sketchfab.com/models/531efc3b27034ac69061403205459444
+
+Additional scan studies, retrieved via Objaverse. Decimated, normals and occlusion baked, Meshopt encoded. Display groups are interpretive.
+
+344c5cd0.mo.glb | La Marne - Louvre Museum | Benjamin Bardou
+https://sketchfab.com/models/344c5cd0c6764d06a3da0d2735d0bf1a
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+40b46675.mo.glb | La Seine - Louvre Museum | Benjamin Bardou
+https://sketchfab.com/models/40b466750d0e47f29bdc6a9e8132f4c0
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+556f5c70.mo.glb | La Renommée - Louvre Museum (Low Definition) | Benjamin Bardou
+https://sketchfab.com/models/556f5c7010844d8ea7b5bc16feb59d08
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+b1cd021c.mo.glb | Mercure monté sur Pégase - Louvre Museum | Benjamin Bardou
+https://sketchfab.com/models/b1cd021ccf804ffc902aa3bcdd6b8079
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+e091d1ff.mo.glb | Neptune - Louvre Museum | Benjamin Bardou
+https://sketchfab.com/models/e091d1ff1d2b44fd88d113fccb5623aa
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+f7d231fd.mo.glb | Amphitrite - Louvre Museum (Low Definition) | Benjamin Bardou
+https://sketchfab.com/models/f7d231fd7e19452c8671f0b024646deb
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+fe0be7c5.mo.glb | Aréthuse - Louvre Museum | Benjamin Bardou
+https://sketchfab.com/models/fe0be7c52bb943e1bf5ef49b2a2ff116
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+700acde1.mo.glb | Spartacus - Louvre Museum | Benjamin Bardou
+https://sketchfab.com/models/700acde1408247eba79668220b5cf5a1
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+f21d998c.mo.glb | Philopoemen - Louvre Museum | Benjamin Bardou
+https://sketchfab.com/models/f21d998c67774d10855def0003854c08
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+6af179b9.mo.glb | Enée et Anchise - Louvre Museum | Benjamin Bardou
+https://sketchfab.com/models/6af179b9cf604a21a8df7722ce1c8799
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+e5dc1871.mo.glb | Arria et Pætus - Louvre Museum | Benjamin Bardou
+https://sketchfab.com/models/e5dc1871b7654429b883b9e04c8418c4
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+406f98c4.mo.glb | Chasseur - Louvre Museum (Low Definition) | Benjamin Bardou
+https://sketchfab.com/models/406f98c4b92040728ddbb21387cc0245
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+da84d976.mo.glb | Diane I - Louvre Museum (Low Definition) | Benjamin Bardou
+https://sketchfab.com/models/da84d976429f46b0ab4d2bfd9b6704e6
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+e0440050.mo.glb | Méléagre - Louvre Museum (Low Definition) | Benjamin Bardou
+https://sketchfab.com/models/e0440050957b41738dccb58c80dd898e
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+660fb742.mo.glb | Vase - Louvre Museum (Low Definition) | Benjamin Bardou
+https://sketchfab.com/models/660fb742a5ff4580862cf5f9eb690d92
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+cf5d9dd9.mo.glb | Louvre Demosthenes (PhotoScan) | ryanfb
+https://sketchfab.com/models/cf5d9dd9bf4a457c95dc76e17848727b
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/

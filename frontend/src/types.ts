@@ -1,0 +1,156 @@
+export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export type HumanBodyModel = 'female' | 'male';
+export type FaceShape = 'natural' | 'round' | 'angular' | 'heart' | 'long';
+export type HairCut = 'original' | 'short' | 'swept' | 'wavy';
+export type TopStyle = 'plain' | 'stripe' | 'varsity' | 'vest';
+export type TrouserFit = 'straight' | 'wide' | 'taper';
+export type HairStyleId = 'natural' | 'beret' | 'explorerHat';
+export type OutfitStyleId = 'parisian' | 'arctic' | 'resort' | 'royal';
+export type AccessoryId = 'camera' | 'backpack' | 'scarf' | 'none';
+export type TravelerPose = 'idle' | 'walk' | 'run' | 'sit' | 'wave' | 'photo';
+
+export interface AvatarConfig {
+  nickname: string;
+  title: string;
+  bodyModel?: HumanBodyModel;
+  portrait?: 'lin' | 'chen' | 'arya' | 'classic';
+  faceShape?: FaceShape;
+  hairCut?: HairCut;
+  facialHair?: 'full' | 'light';
+  topStyle?: TopStyle;
+  trouserFit?: TrouserFit;
+  trouserColor?: string;
+  shoeColor?: string;
+  skinColor: string;
+  hairStyle: HairStyleId | string;
+  hairColor: string;
+  hatColor: string;
+  outfitStyle: OutfitStyleId;
+  primaryColor: string;
+  accentColor: string;
+  accessory: AccessoryId;
+}
+
+export interface ArtworkDetail {
+  catalogueUrl?: string;
+  id: string;
+  title: string;
+  subtitle: string;
+  artist: string;
+  year: string;
+  medium: string;
+  photoUrl?: string;
+  sculpture?: import('./data/sculptures').SculptureId | {asset:string; title:string; yaw:number};
+  canvasStyle: 'mona_lisa' | 'winged_victory' | 'hall_of_mirrors' | 'red_fuji' | 'aurora_physics' | 'khufu_stars';
+  description: string;
+  highlights: string[];
+}
+
+export interface CulturalHotspot {
+  id: string;
+  title: string;
+  era: string;
+  category: '建筑奇迹' | '馆藏真迹' | '皇家园林' | '自然天象' | '远古文明';
+  position: [number, number, number];
+  triggerRadius: number;
+  summary: string;
+  narration: string;
+  bestTimeHint: string;
+  artwork?: ArtworkDetail;
+}
+
+export interface DestinationConfig {
+  id: string;
+  name: string;
+  englishName: string;
+  country: string;
+  regionTag: string;
+  lat: number;
+  lng: number;
+  timezoneOffset: number;
+  recommendedTime: number;
+  recommendedSeason: SeasonId;
+  auroraCapable: boolean;
+  waterLevel: number;
+  spawnPoint: [number, number, number];
+  spawnHeading: number;
+  tagline: string;
+  intro: string;
+  biomeType: 'parisian_plaza' | 'royal_garden' | 'arctic_fjord' | 'aegean_cliff' | 'fuji_lake' | 'desert_oasis' | 'wilderness_coast';
+  accentHex: string;
+  hotspots: CulturalHotspot[];
+}
+
+export interface FootprintItem {
+  id: number;
+  ssoId?: string;
+  authorName: string;
+  authorAvatar?: Partial<AvatarConfig>;
+  landmarkId: string;
+  lat: number;
+  lng: number;
+  posX: number;
+  posY?: number | null;
+  posZ: number;
+  season: SeasonId | string;
+  timeOfDay: number;
+  message: string;
+  mood: string;
+  likes: number;
+  createdAt: string;
+}
+
+export interface PeerTraveler {
+  key: string;
+  userId: string;
+  name: string;
+  avatar: AvatarConfig;
+  roomCode?: string;
+  mode: 'earth' | 'world';
+  landmarkId: string;
+  landmarkName?: string;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+  speed?: number;
+  pose: TravelerPose;
+  lat: number;
+  lng: number;
+  chatText?: string;
+}
+
+export interface MultiplayerChatItem {
+  id: number;
+  clientKey: string;
+  userId: string;
+  authorName: string;
+  roomCode: string;
+  landmarkId: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface RoomEnvSyncState {
+  seq: number;
+  timeOfDay: number;
+  season: SeasonId;
+  forceAurora: boolean;
+  landmarkId: string;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+export interface FlightTelemetry {
+  lat: number;
+  lng: number;
+  altitudeKm: number;
+  speedKmh: number;
+  headingDeg: number;
+  nearestDestination: DestinationConfig;
+  nearestDistanceKm: number;
+  autopilotTarget: DestinationConfig | null;
+  autopilotProgress: number;
+  regionLabel: string;
+}
