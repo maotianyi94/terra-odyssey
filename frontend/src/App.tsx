@@ -886,8 +886,7 @@ function Journey() {
         earthCtrlRef.current.camera.aspect = w / h;
         earthCtrlRef.current.camera.updateProjectionMatrix();
       }
-      worldCtrl.camera.aspect = w / h;
-      worldCtrl.camera.updateProjectionMatrix();
+      worldCtrl.syncCameraProjection(w / h);
     };
     window.addEventListener('resize', handleResize);
 

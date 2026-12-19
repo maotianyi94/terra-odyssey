@@ -223,24 +223,23 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
             {tab === 0 && (
               <>
                 {choices('体型', 'bodyModel', ['female', 'male'], ['女性', '男性'])}
-                {choices('面孔', 'portrait', portraits, [
-                  '东亚 · 清朗',
-                  '东亚 · 沉静',
-                  '南亚 · 明澈',
-                  '经典',
+                {choices('神态', 'portrait', portraits, [
+                  '温婉 · 微笑',
+                  '沉静 · 清冷',
+                  '明朗 · 活力',
+                  '典雅 · 从容',
                 ])}
-                {choices('脸型', 'faceShape', faceShapes, ['自然', '圆脸', '方脸', '心形', '长脸'])}
+                {choices('脸型', 'faceShape', faceShapes, ['自然', '圆润', '立体', '鹅蛋', '修长'])}
                 {swatches('肤色', 'skinColor', skin)}
                 {choices(
                   '发型',
                   'hairCut',
                   cuts,
                   female
-                    ? ['长卷发', '齐颌短发', '侧分中长发', '蓬松波浪']
-                    : ['自然短发', '贴头短发', '侧分背头', '蓬松卷发']
+                    ? ['浪漫卷发', '法式短波波', '高扎丸子头', '蓬松微卷']
+                    : ['清爽侧分', '利落短寸', '自然纹理', '随性微卷']
                 )}
                 {swatches('发色', 'hairColor', hair)}
-                {!female && choices('胡须', 'facialHair', ['light', 'full'], ['淡胡茬', '络腮胡'])}
               </>
             )}
             {tab === 1 && (

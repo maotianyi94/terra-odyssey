@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as T from 'three';
 import { Rotate3D } from 'lucide-react';
 import { buildTravelerRig, disposeTravelerRig } from '../engine/AvatarBuilder';
-import { hasPortrait } from '../engine/Portrait';
 import type { AvatarConfig } from '../types';
 
 function createStudio(host: HTMLDivElement, status: (message: string) => void) {
@@ -26,10 +25,11 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
   function draw() {
     if (!current || !host.clientHeight || !host.clientWidth) return;
     const female = current.bodyModel === 'female';
-    const y = close ? (female ? 1.69 : 1.63) : 0.94;
-    const distance = close ? 1.14 : 4.57;
+    const y = close ? (female ? 1.6 : 1.67) : 0.94;
+    const distance = close ? 1.18 : 4.45;
     camera.aspect = host.clientWidth / host.clientHeight;
-    camera.position.set(0, y, Math.max(distance, (close ? 0.74 : 1.74) / camera.aspect));
+    camera.position.set(0, y, Math.max(distance, (close ? 0.72 : 1.72) / camera.aspect));
+    camera.lookAt(0, close ? y - 0.02 : 0.92, 0);
     camera.updateProjectionMatrix();
     current.root.rotation.y = yaw;
     renderer.render(scene, camera);
@@ -46,7 +46,7 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
   }
   return {
     show(config: AvatarConfig, onReady: (avatar: AvatarConfig) => void) {
-      if (current?.bodyModel !== config.bodyModel || !hasPortrait(config)) status('正在加载模型…');
+      if (current?.bodyModel !== config.bodyModel) status('正在加载模型…');
       discardPending();
       const next = (pending = buildTravelerRig(config));
       const renderReady = () => {
@@ -56,10 +56,6 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
         }
         if (!next.ready) {
           frame = requestAnimationFrame(renderReady);
-          return;
-        }
-        if (!hasPortrait(config)) {
-          status('面孔加载失败，请重新选择面孔');
           return;
         }
         next.mixer?.setTime(next.bodyModel === 'female' ? 0.63 : 1.55);

@@ -448,9 +448,17 @@ export class OpenWorldController {
   private emoteTimer = 0;
 
   private camYaw = 0;
-  private camPitch = 0.24;
-  private camDistance = 4.6;
-  private liveCamDist = 4.6;
+  private camPitch = 0.21;
+  private camDistance = 4.9;
+  private liveCamDist = 4.9;
+
+  public syncCameraProjection(aspect: number): void {
+    const safeAspect = Math.max(0.35, aspect || 1);
+    this.camera.aspect = safeAspect;
+    const portraitFactor = THREE.MathUtils.clamp((1.0 - safeAspect) / 0.55, 0, 1);
+    this.camera.fov = THREE.MathUtils.lerp(50, 61, portraitFactor);
+    this.camera.updateProjectionMatrix();
+  }
   private lastManualOrbitAt = 0;
   private localChatTimer = 0;
 
@@ -469,7 +477,8 @@ export class OpenWorldController {
     // Realistic atmospheric distance haze supporting 34km real DEM mountains (Mount Fuji, Tromso Fjords!)
     this.scene.fog = new THREE.FogExp2('#9ec5e8', 0.000055);
 
-    this.camera = new THREE.PerspectiveCamera(52, aspect, 0.15, 45000);
+    this.camera = new THREE.PerspectiveCamera(50, aspect, 0.15, 45000);
+    this.syncCameraProjection(aspect);
 
     // 1. Real 360° Photographic Equirectangular Sky Dome (PolyHaven Pure-Sky + ESO Milky Way) + Aurora + Stars
     // Start texture requests on the first frame that can see the sky.
@@ -1647,7 +1656,10 @@ export class OpenWorldController {
     this.updatePeersFrame(dt, elapsed);
 
     this.builtBiome.visit?.(this.playerPos.x, groundY, this.playerPos.z, this.economy);
-    const lookHeight = this.pose === 'sit' ? 1.05 : 1.44;
+    const isPortrait = this.camera.aspect < 0.85;
+    const closeZoomT = THREE.MathUtils.clamp((3.8 - this.liveCamDist) / 1.8, 0, 1);
+    const standingFocusY = THREE.MathUtils.lerp(isPortrait ? 1.08 : 1.22, 1.44, closeZoomT);
+    const lookHeight = this.pose === 'sit' ? 0.98 : this.firstPerson ? 1.48 : standingFocusY;
     const focusPoint = new THREE.Vector3(
       this.playerPos.x,
       this.playerPos.y + lookHeight - (this.firstPerson ? 0 : 0.65 * Math.min(0.84, this.airHeight)),
