@@ -1,4 +1,5 @@
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -17,6 +18,7 @@ export interface TravelerRig {
   modelRoot: THREE.Group | null;
   contactShadow: THREE.Mesh;
   bodyModel: HumanBodyModel;
+  isCC4: boolean;
   naturalWalkSpeed: number;
   naturalRunSpeed: number;
   mixer: THREE.AnimationMixer | null;
@@ -50,9 +52,40 @@ interface LoadedHumanAsset {
   naturalRunSpeed: number;
 }
 
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('./draco/');
 const gltfLoader = new GLTFLoader();
+gltfLoader.setDRACOLoader(dracoLoader);
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+
 const visitorCache: Partial<Record<HumanBodyModel, Promise<LoadedHumanAsset>>> = {};
 const assetCache: Partial<Record<HumanBodyModel, Promise<LoadedHumanAsset>>> = {};
+
+// Maps Character Creator 4 (`CC_Base_*`) bone names to our unified humanoid bone keys
+const CC4_BONE_ALIASES: Record<string, string> = {
+  cc_base_hip: 'Hips',
+  cc_base_waist: 'Spine',
+  cc_base_spine01: 'Spine1',
+  cc_base_spine02: 'Spine2',
+  cc_base_necktwist01: 'Neck',
+  cc_base_head: 'Head',
+  cc_base_l_clavicle: 'LeftShoulder',
+  cc_base_l_upperarm: 'LeftArm',
+  cc_base_l_forearm: 'LeftForeArm',
+  cc_base_l_hand: 'LeftHand',
+  cc_base_r_clavicle: 'RightShoulder',
+  cc_base_r_upperarm: 'RightArm',
+  cc_base_r_forearm: 'RightForeArm',
+  cc_base_r_hand: 'RightHand',
+  cc_base_l_thigh: 'LeftUpLeg',
+  cc_base_l_calf: 'LeftLeg',
+  cc_base_l_foot: 'LeftFoot',
+  cc_base_l_toebase: 'LeftToeBase',
+  cc_base_r_thigh: 'RightUpLeg',
+  cc_base_r_calf: 'RightLeg',
+  cc_base_r_foot: 'RightFoot',
+  cc_base_r_toebase: 'RightToeBase',
+};
 
 let cachedContactShadowTex: THREE.CanvasTexture | null = null;
 export function getContactShadowTexture(): THREE.CanvasTexture {
@@ -73,18 +106,17 @@ export function getContactShadowTexture(): THREE.CanvasTexture {
 
 /**
  * Loads human assets:
- * - `visitor === true` is reserved for `MonaCrowd.ts`'s static instanced gallery audience UV atlases (`visitor_*.mo.glb`).
- * - Player, online peers, 3D Wardrobe preview, and walking NPCs load our sculpted Ready Player Me `traveler_female.glb` / `traveler_male.glb`.
+ * - `visitor === true` is reserved for `MonaCrowd.ts`'s instanced gallery audience UV atlases (`visitor_*.mo.glb`).
+ * - Player, online peers, 3D Wardrobe Studio, and walking NPCs load our Character Creator 4 photorealistic `traveler_female.glb` / `traveler_male.glb`.
  */
 export function loadHumanAsset(modelType: HumanBodyModel, visitor = false): Promise<LoadedHumanAsset> {
   const cache = visitor ? visitorCache : assetCache;
   if (cache[modelType]) return cache[modelType]!;
 
   const promise = (async (): Promise<LoadedHumanAsset> => {
-    const loader = gltfLoader.setMeshoptDecoder(MeshoptDecoder);
     const gltf = visitor
-      ? await loader.loadAsync('./models/visitor_' + modelType + '.mo.glb')
-      : await loader.loadAsync(
+      ? await gltfLoader.loadAsync('./models/visitor_' + modelType + '.mo.glb')
+      : await gltfLoader.loadAsync(
           modelType === 'male' ? './models/traveler_male.glb' : './models/traveler_female.glb'
         );
     const clips: Record<string, THREE.AnimationClip> = {};
@@ -95,8 +127,8 @@ export function loadHumanAsset(modelType: HumanBodyModel, visitor = false): Prom
     return {
       scene: gltf.scene,
       clips,
-      naturalWalkSpeed: modelType === 'male' ? 1.67 : 1.41,
-      naturalRunSpeed: modelType === 'male' ? 3.59 : 3.58,
+      naturalWalkSpeed: 1.45,
+      naturalRunSpeed: 3.58,
     };
   })();
 
@@ -210,9 +242,6 @@ export function setRigChatBubble(rig: TravelerRig, message: string | null): void
   rig.chatText = clean;
 }
 
-/**
- * Resolves default outfit palette when individual fields are omitted.
- */
 function resolveOutfitColors(config: AvatarConfig) {
   const styleDefaults: Record<
     string,
@@ -232,10 +261,6 @@ function resolveOutfitColors(config: AvatarConfig) {
   };
 }
 
-/**
- * Applies optional two-tone or Breton-stripe styling on `Wolf3D_Outfit_Top`
- * in bind-pose object coordinates so patterns move seamlessly with cloth deformation.
- */
 function applyTopPattern(
   mat: THREE.MeshStandardMaterial,
   topStyle: TopStyle | undefined,
@@ -249,7 +274,7 @@ function applyTopPattern(
   }
   const accent = new THREE.Color(accentHex);
   mat.color.set('#ffffff');
-  mat.customProgramCacheKey = () => 'rpm-top-pattern-' + topStyle;
+  mat.customProgramCacheKey = () => 'cc4-top-pattern-' + topStyle;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uPrimaryCol = { value: primary };
     shader.uniforms.uAccentCol = { value: accent };
@@ -258,15 +283,11 @@ function applyTopPattern(
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBindPos = position;');
     let mixExpr = '0.0';
     if (topStyle === 'stripe') {
-      // Crisp French marinière horizontal stripes across chest & sleeves (solid collar/hood above y=1.42)
-      mixExpr =
-        '(1.0 - smoothstep(1.39, 1.43, vBindPos.y)) * smoothstep(0.15, 0.25, sin(vBindPos.y * 108.0))';
+      mixExpr = 'smoothstep(0.15, 0.25, sin(vBindPos.y * 112.0))';
     } else if (topStyle === 'varsity') {
-      // Sporty raglan contrast sleeves + hood trim
-      mixExpr = 'max(smoothstep(0.155, 0.175, abs(vBindPos.x)), smoothstep(1.44, 1.48, vBindPos.y))';
+      mixExpr = 'smoothstep(0.16, 0.185, abs(vBindPos.x))';
     } else if (topStyle === 'vest') {
-      // Layered travel gilet over contrast long-sleeve inner shirt
-      mixExpr = 'max(smoothstep(0.148, 0.168, abs(vBindPos.x)), smoothstep(1.42, 1.46, vBindPos.y))';
+      mixExpr = 'smoothstep(0.15, 0.175, abs(vBindPos.x))';
     }
     shader.fragmentShader =
       'uniform vec3 uPrimaryCol;\nuniform vec3 uAccentCol;\nvarying vec3 vBindPos;\n' +
@@ -280,17 +301,43 @@ function applyTopPattern(
 }
 
 /**
- * Builds finely crafted, anatomically fitted 3D headwear and travel gear
- * calibrated directly to the Ready Player Me female & male bind skeletons.
+ * Aligns an accessory group attached to `bone` so that inside `group`,
+ * `(0, 0, 0)` equals `anchorWorldPos` (in meters) and local `+X, +Y, +Z` match
+ * world Right, Up, Forward (1 meter scale) — invariant to CC4's `0.01` Armature scale or bone twist!
  */
-function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
+function alignGroupToWorldAnchor(
+  bone: THREE.Object3D,
+  group: THREE.Group,
+  anchorWorldPos: THREE.Vector3
+): void {
+  bone.updateMatrixWorld(true);
+  const invBone = bone.matrixWorld.clone().invert();
+  const targetWorld = new THREE.Matrix4().makeTranslation(
+    anchorWorldPos.x,
+    anchorWorldPos.y,
+    anchorWorldPos.z
+  );
+  const localMat = invBone.multiply(targetWorld);
+  localMat.decompose(group.position, group.quaternion, group.scale);
+}
+
+/**
+ * Builds sculpted 3D headwear and travel gear calibrated in 1:1 world-meter space
+ * directly from the measured head & torso bounding boxes of the neutral upright pose.
+ */
+function attachBoneAccessories(
+  rig: TravelerRig,
+  config: AvatarConfig,
+  headBox: THREE.Box3,
+  torsoBox: THREE.Box3
+): void {
   rig.headAccessoryGroup.clear();
   rig.accessoryGroup.clear();
 
   const female = rig.bodyModel === 'female';
   const hatMat = new THREE.MeshStandardMaterial({
     color: config.hatColor || '#9e2a2b',
-    roughness: 0.82,
+    roughness: 0.8,
     metalness: 0.02,
   });
   const accentMat = new THREE.MeshStandardMaterial({
@@ -300,7 +347,7 @@ function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
   });
   const leatherMat = new THREE.MeshStandardMaterial({
     color: '#4a2e1b',
-    roughness: 0.58,
+    roughness: 0.56,
     metalness: 0.08,
   });
   const brassMat = new THREE.MeshStandardMaterial({
@@ -309,88 +356,88 @@ function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
     metalness: 0.82,
   });
 
-  // 1. Headwear fitted to skull crown (`Head` bone)
+  // 1. Headwear seated snugly onto the skull crown (`Head` / `CC_Base_Head`)
   const headBone = rig.bones['Head'];
-  if (headBone) {
-    // Counter-rotate Head bone's rest pitch (+0.14 on female, +0.007 on male) so hats sit level and snug
-    rig.headAccessoryGroup.rotation.set(female ? -0.14 : -0.01, 0, 0);
-    rig.headAccessoryGroup.position.set(0, female ? 0.146 : 0.148, female ? 0.012 : 0.015);
+  if (headBone && !headBox.isEmpty()) {
+    const headCenter = new THREE.Vector3();
+    headBox.getCenter(headCenter);
+    // Crown seat ~5.5cm below skull apex so beret/hat hugs the forehead & hair naturally with zero floating gap
+    const crownAnchor = new THREE.Vector3(
+      headCenter.x,
+      headBox.max.y - (female ? 0.056 : 0.053),
+      headCenter.z + 0.008
+    );
+    alignGroupToWorldAnchor(headBone, rig.headAccessoryGroup, crownAnchor);
 
     if (config.hairStyle === 'beret') {
       const beretWrap = new THREE.Group();
-      // Classic Parisian side-tilt seated snugly on the crown
-      beretWrap.rotation.set(-0.05, 0.05, -0.17);
-      beretWrap.position.set(0.012, 0.002, -0.004);
+      beretWrap.rotation.set(-0.04, 0.04, -0.13);
+      beretWrap.position.set(0.008, 0, 0);
 
-      // Subtle fitted inner wool headband rim
+      // Tucked inner wool rim hidden inside the beret fold (no protruding black cylinder pedestal)
       const band = new THREE.Mesh(
         new THREE.CylinderGeometry(
-          female ? 0.114 : 0.106,
-          female ? 0.112 : 0.104,
-          0.01,
+          female ? 0.088 : 0.092,
+          female ? 0.086 : 0.09,
+          0.005,
           32
         ),
-        new THREE.MeshStandardMaterial({ color: '#232730', roughness: 0.78 })
+        new THREE.MeshStandardMaterial({ color: '#1f232b', roughness: 0.85 })
       );
-      band.position.y = 0.003;
+      band.position.y = 0.004;
       beretWrap.add(band);
 
-      // Sculpted Lathe wool beret drape profile (snug base flaring smoothly into soft flat crown)
-      const rScale = female ? 1.05 : 0.99;
+      const rScale = female ? 0.91 : 0.95;
       const profile = [
-        new THREE.Vector2(0.108 * rScale, 0.003),
-        new THREE.Vector2(0.132 * rScale, 0.016),
-        new THREE.Vector2(0.138 * rScale, 0.03),
-        new THREE.Vector2(0.118 * rScale, 0.045),
-        new THREE.Vector2(0.072 * rScale, 0.054),
-        new THREE.Vector2(0.0, 0.057),
+        new THREE.Vector2(0.094 * rScale, 0.001),
+        new THREE.Vector2(0.128 * rScale, 0.013),
+        new THREE.Vector2(0.134 * rScale, 0.026),
+        new THREE.Vector2(0.114 * rScale, 0.041),
+        new THREE.Vector2(0.068 * rScale, 0.05),
+        new THREE.Vector2(0.0, 0.053),
       ];
       const crown = new THREE.Mesh(new THREE.LatheGeometry(profile, 36), hatMat);
-      crown.position.set(0.01, 0, 0.003);
-      crown.scale.set(1.04, 1.0, 1.07);
+      crown.position.set(0.008, 0, 0.003);
+      crown.scale.set(1.02, 1.0, 1.06);
       crown.castShadow = true;
       beretWrap.add(crown);
 
-      // Authentic French beret top wool stem ("cabillou")
-      const pip = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0045, 0.014, 10), hatMat);
-      pip.position.set(0.01, 0.06, 0.003);
-      pip.rotation.z = -0.15;
+      const pip = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0042, 0.012, 10), hatMat);
+      pip.position.set(0.008, 0.054, 0.003);
+      pip.rotation.z = -0.14;
       beretWrap.add(pip);
 
       rig.headAccessoryGroup.add(beretWrap);
     } else if (config.hairStyle === 'explorerHat') {
       const hatWrap = new THREE.Group();
       hatWrap.rotation.x = -0.04;
-      hatWrap.position.y = -0.004;
+      hatWrap.position.y = -0.005;
 
-      // Sculpted curved traveler fedora brim
       const brimProfile = [
-        new THREE.Vector2(0.098, 0.006),
+        new THREE.Vector2(0.096, 0.006),
         new THREE.Vector2(0.145, 0.002),
         new THREE.Vector2(0.186, 0.008),
         new THREE.Vector2(0.194, 0.014),
       ];
       const brim = new THREE.Mesh(new THREE.LatheGeometry(brimProfile, 36), hatMat);
-      brim.scale.set(1.0, 1.0, 1.09);
+      brim.scale.set(1.0, 1.0, 1.1);
       brim.castShadow = true;
       hatWrap.add(brim);
 
-      // Tapered crown
       const crownProfile = [
-        new THREE.Vector2(0.106, 0.004),
-        new THREE.Vector2(0.101, 0.045),
-        new THREE.Vector2(0.091, 0.078),
+        new THREE.Vector2(0.104, 0.004),
+        new THREE.Vector2(0.099, 0.045),
+        new THREE.Vector2(0.089, 0.078),
         new THREE.Vector2(0.055, 0.084),
         new THREE.Vector2(0.0, 0.081),
       ];
       const crown = new THREE.Mesh(new THREE.LatheGeometry(crownProfile, 32), hatMat);
-      crown.scale.set(0.98, 1.0, 1.08);
+      crown.scale.set(0.98, 1.0, 1.09);
       crown.castShadow = true;
       hatWrap.add(crown);
 
-      // Grosgrain ribbon band
-      const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.107, 0.019, 32), accentMat);
-      ribbon.scale.set(0.99, 1.0, 1.085);
+      const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.102, 0.105, 0.019, 32), accentMat);
+      ribbon.scale.set(0.99, 1.0, 1.095);
       ribbon.position.y = 0.015;
       hatWrap.add(ribbon);
 
@@ -398,41 +445,53 @@ function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
     }
   }
 
-  // 2. Torso Travel Gear (`Spine2` bone: female wp=[0,1.344,0.007], male wp=[0,1.368,-0.021])
+  // 2. Torso Travel Gear (`Spine2` / `CC_Base_Spine02`) anchored to exact anatomical `Neck` & `Spine2` bones
   const spineBone = rig.bones['Spine2'] || rig.bones['Spine1'];
-  if (spineBone) {
-    rig.accessoryGroup.rotation.set(female ? 0.033 : 0.075, 0, 0);
+  const neckBone = rig.bones['Neck'] || headBone;
+  if (spineBone && !torsoBox.isEmpty()) {
+    const spinePos = new THREE.Vector3();
+    spineBone.getWorldPosition(spinePos);
+    const neckPos = new THREE.Vector3();
+    if (neckBone) neckBone.getWorldPosition(neckPos);
+    else neckPos.set(spinePos.x, torsoBox.max.y - 0.02, spinePos.z);
+
+    // Anchor at mid-sternum (~14cm below anatomical neck base)
+    const chestAnchor = new THREE.Vector3(spinePos.x, neckPos.y - 0.14, spinePos.z);
+    alignGroupToWorldAnchor(spineBone, rig.accessoryGroup, chestAnchor);
+
+    // Anatomical chest & back thickness relative to spine centerline (unaffected by swinging arms!)
+    const frontZ = female ? 0.128 : 0.132;
+    const backZ = female ? -0.105 : -0.118;
+    const neckRelY = neckPos.y - chestAnchor.y;
+    const neckRelZ = neckPos.z - chestAnchor.z;
 
     if (config.accessory === 'camera') {
-      // Vintage Leica M Rangefinder Camera resting naturally at lower sternum/ribcage WITH leather neck straps!
-      const camZ = female ? 0.184 : 0.168;
-      const camY = -0.145;
+      const camZ = frontZ + 0.022;
+      const camY = -0.078;
       const camGroup = new THREE.Group();
       camGroup.position.set(0, camY, camZ);
-      camGroup.rotation.x = 0.07;
+      camGroup.rotation.x = 0.05;
 
       const silverAlloy = new THREE.MeshStandardMaterial({
         color: '#dce2ec',
-        roughness: 0.26,
-        metalness: 0.82,
+        roughness: 0.25,
+        metalness: 0.84,
       });
       const blackVulcanite = new THREE.MeshStandardMaterial({
         color: '#1b1f26',
-        roughness: 0.62,
+        roughness: 0.6,
         metalness: 0.18,
       });
       const lensGlass = new THREE.MeshStandardMaterial({
         color: '#0b1324',
-        roughness: 0.08,
+        roughness: 0.06,
         metalness: 0.92,
       });
 
-      // Main vulcanite leatherette body
       const bodyMid = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.052, 0.034), blackVulcanite);
       bodyMid.castShadow = true;
       camGroup.add(bodyMid);
 
-      // Brushed silver top rangefinder plate & bottom baseplate
       const topPlate = new THREE.Mesh(new THREE.BoxGeometry(0.114, 0.017, 0.035), silverAlloy);
       topPlate.position.y = 0.033;
       camGroup.add(topPlate);
@@ -441,7 +500,6 @@ function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
       botPlate.position.y = -0.029;
       camGroup.add(botPlate);
 
-      // Shutter speed dial, release button & rangefinder glass windows
       const shutterDial = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.008, 16), silverAlloy);
       shutterDial.position.set(-0.034, 0.044, 0.002);
       camGroup.add(shutterDial);
@@ -450,7 +508,6 @@ function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
       vfWin.position.set(0.036, 0.033, 0.0175);
       camGroup.add(vfWin);
 
-      // Classic red dot emblem
       const redDot = new THREE.Mesh(
         new THREE.CylinderGeometry(0.0045, 0.0045, 0.002, 12),
         new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.35 })
@@ -459,7 +516,6 @@ function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
       redDot.position.set(-0.018, 0.033, 0.018);
       camGroup.add(redDot);
 
-      // Stepped Summicron 35mm lens barrel + dark multi-coated optical front glass
       const mountRing = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.027, 0.012, 24), silverAlloy);
       mountRing.rotation.x = Math.PI / 2;
       mountRing.position.set(0.004, -0.002, 0.022);
@@ -483,7 +539,6 @@ function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
       frontOptic.position.set(0.004, -0.002, 0.049);
       camGroup.add(frontOptic);
 
-      // Brass side strap eyelets
       for (const s of [-1, 1]) {
         const lug = new THREE.Mesh(new THREE.TorusGeometry(0.005, 0.0016, 8, 14), brassMat);
         lug.position.set(s * 0.059, 0.022, 0);
@@ -491,42 +546,36 @@ function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
       }
       rig.accessoryGroup.add(camGroup);
 
-      // Continuous saddle-leather neck strap curving cleanly outside chest fabric up over collar & behind neck!
-      const chestZ = female ? 0.212 : 0.178;
-      const upperChestZ = female ? 0.192 : 0.158;
-      const collarSideX = female ? 0.086 : 0.078;
+      // Continuous saddle-leather neck strap hugging the lapels & anatomical neck base cleanly
       const strapPts = [
-        new THREE.Vector3(-0.059, camY + 0.024, camZ + 0.002),
-        new THREE.Vector3(-0.074, -0.045, chestZ),
-        new THREE.Vector3(-collarSideX, 0.065, upperChestZ),
-        new THREE.Vector3(-0.078, 0.142, female ? 0.055 : 0.042),
-        new THREE.Vector3(0, 0.156, female ? -0.068 : -0.048),
-        new THREE.Vector3(0.078, 0.142, female ? 0.055 : 0.042),
-        new THREE.Vector3(collarSideX, 0.065, upperChestZ),
-        new THREE.Vector3(0.074, -0.045, chestZ),
-        new THREE.Vector3(0.059, camY + 0.024, camZ + 0.002),
+        new THREE.Vector3(-0.059, camY + 0.022, camZ + 0.001),
+        new THREE.Vector3(-0.06, camY + 0.09, frontZ + 0.008),
+        new THREE.Vector3(-0.056, neckRelY - 0.018, neckRelZ + 0.042),
+        new THREE.Vector3(-0.052, neckRelY + 0.008, neckRelZ - 0.008),
+        new THREE.Vector3(0, neckRelY + 0.014, neckRelZ - 0.056),
+        new THREE.Vector3(0.052, neckRelY + 0.008, neckRelZ - 0.008),
+        new THREE.Vector3(0.056, neckRelY - 0.018, neckRelZ + 0.042),
+        new THREE.Vector3(0.06, camY + 0.09, frontZ + 0.008),
+        new THREE.Vector3(0.059, camY + 0.022, camZ + 0.001),
       ];
       const strapCurve = new THREE.CatmullRomCurve3(strapPts);
-      const strapGeo = new THREE.TubeGeometry(strapCurve, 44, 0.0058, 8, false);
-      const strapMesh = new THREE.Mesh(strapGeo, leatherMat);
+      const strapMesh = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 44, 0.0054, 8, false), leatherMat);
       strapMesh.scale.z = 0.72;
       rig.accessoryGroup.add(strapMesh);
     } else if (config.accessory === 'backpack') {
-      // Heritage Canvas & Leather Daypack with curved top flap, brass buckles & padded shoulder straps
-      const packZ = female ? -0.178 : -0.148;
+      const packZ = backZ - 0.048;
       const canvasMat = new THREE.MeshStandardMaterial({
         color: '#6b4c35',
         roughness: 0.78,
         metalness: 0.03,
       });
       const packGroup = new THREE.Group();
-      packGroup.position.set(0, -0.05, packZ);
+      packGroup.position.set(0, -0.04, packZ);
 
       const mainBag = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.31, 0.115), canvasMat);
       mainBag.castShadow = true;
       packGroup.add(mainBag);
 
-      // Rounded top roll/flap
       const topFlap = new THREE.Mesh(
         new THREE.CylinderGeometry(0.058, 0.058, 0.242, 18, 1, false, 0, Math.PI),
         leatherMat
@@ -536,12 +585,10 @@ function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
       topFlap.castShadow = true;
       packGroup.add(topFlap);
 
-      // Lower front utility pocket
       const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.125, 0.032), canvasMat);
       pocket.position.set(0, -0.068, -0.068);
       packGroup.add(pocket);
 
-      // Twin vertical saddle-leather buckle straps
       for (const s of [-0.062, 0.062]) {
         const lStrap = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.25, 0.008), leatherMat);
         lStrap.position.set(s, 0.02, -0.064);
@@ -552,56 +599,202 @@ function attachBoneAccessories(rig: TravelerRig, config: AvatarConfig): void {
       }
       rig.accessoryGroup.add(packGroup);
 
-      // Left & right shoulder straps wrapping over shoulders
       for (const s of [-1, 1]) {
         const shCurve = new THREE.CatmullRomCurve3([
           new THREE.Vector3(s * 0.085, 0.09, packZ + 0.05),
-          new THREE.Vector3(s * 0.115, 0.148, female ? 0.0 : 0.02),
-          new THREE.Vector3(s * 0.132, 0.05, female ? 0.152 : 0.145),
-          new THREE.Vector3(s * 0.122, -0.11, female ? 0.12 : 0.11),
-          new THREE.Vector3(s * 0.105, -0.16, packZ + 0.05),
+          new THREE.Vector3(s * 0.112, 0.155, 0.01),
+          new THREE.Vector3(s * 0.128, 0.05, frontZ + 0.012),
+          new THREE.Vector3(s * 0.118, -0.11, frontZ - 0.01),
+          new THREE.Vector3(s * 0.102, -0.16, packZ + 0.05),
         ]);
-        const shMesh = new THREE.Mesh(new THREE.TubeGeometry(shCurve, 24, 0.011, 8, false), leatherMat);
+        const shMesh = new THREE.Mesh(new THREE.TubeGeometry(shCurve, 24, 0.0105, 8, false), leatherMat);
         rig.accessoryGroup.add(shMesh);
       }
     } else if (config.accessory === 'scarf') {
-      // Cozy layered Parisian knit collar wrap + twin asymmetric draped tails
       const scarfMat = new THREE.MeshStandardMaterial({
         color: config.accentColor || '#e9c46a',
         roughness: 0.86,
         metalness: 0.02,
       });
-      const collarY = female ? 0.128 : 0.142;
-      const collarZ = female ? 0.018 : 0.028;
-
-      const loop1 = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.026, 14, 28), scarfMat);
+      const scY = 0.142;
+      const loop1 = new THREE.Mesh(new THREE.TorusGeometry(0.094, 0.025, 14, 28), scarfMat);
       loop1.rotation.x = Math.PI / 2 + 0.14;
       loop1.scale.set(1.02, 1.12, 0.95);
-      loop1.position.set(0, collarY, collarZ);
+      loop1.position.set(0, scY, 0.015);
       loop1.castShadow = true;
       rig.accessoryGroup.add(loop1);
 
-      const loop2 = new THREE.Mesh(new THREE.TorusGeometry(0.106, 0.022, 12, 28), scarfMat);
+      const loop2 = new THREE.Mesh(new THREE.TorusGeometry(0.102, 0.021, 12, 28), scarfMat);
       loop2.rotation.x = Math.PI / 2 + 0.2;
       loop2.rotation.z = 0.18;
-      loop2.position.set(0.004, collarY - 0.024, collarZ + 0.012);
+      loop2.position.set(0.004, scY - 0.024, 0.025);
       rig.accessoryGroup.add(loop2);
 
-      // Asymmetric draped front tails
-      const frontZ = female ? 0.172 : 0.162;
-      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.21, 0.014), scarfMat);
-      tailL.position.set(-0.032, collarY - 0.125, frontZ);
+      const tailZ = frontZ + 0.016;
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.21, 0.014), scarfMat);
+      tailL.position.set(-0.032, scY - 0.125, tailZ);
       tailL.rotation.set(-0.09, 0.08, 0.05);
       tailL.castShadow = true;
       rig.accessoryGroup.add(tailL);
 
-      const tailR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.165, 0.014), scarfMat);
-      tailR.position.set(0.034, collarY - 0.102, frontZ - 0.005);
+      const tailR = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.165, 0.014), scarfMat);
+      tailR.position.set(0.034, scY - 0.102, tailZ - 0.005);
       tailR.rotation.set(-0.08, -0.08, -0.06);
       tailR.castShadow = true;
       rig.accessoryGroup.add(tailR);
     }
   }
+}
+
+/**
+ * Configures next-gen Character Creator 4 (`Std_Skin_*`, `Std_Cornea_*`, `Std_Tearline_*`,
+ * `Hair_Transparency*`, `Std_Eyelash*`) & standard PBR materials with `MeshPhysicalMaterial`
+ * dermal subsurface scattering, wet corneal clearcoat, and MSAA `alphaToCoverage` hair wisps.
+ */
+function upgradeCharacterMaterial(
+  origMat: THREE.Material,
+  meshName: string,
+  skinTint: THREE.Color,
+  eyeTint: THREE.Color,
+  hairColor: string,
+  topColor: string,
+  accentColor: string,
+  trouserColor: string,
+  shoeColor: string,
+  topStyle?: TopStyle
+): THREE.Material {
+  const std = origMat as THREE.MeshStandardMaterial;
+  const mn = (std.name || meshName || '').toLowerCase();
+
+  // 1. CC4 Outer Cornea & Lower-Eyelid Wet Tearline Meniscus
+  if (mn.includes('cornea') || mn.includes('tearline')) {
+    return new THREE.MeshPhysicalMaterial({
+      name: std.name,
+      color: mn.includes('tearline') ? 0xfff5f2 : 0xffffff,
+      transparent: true,
+      opacity: mn.includes('tearline') ? 0.14 : 0.06,
+      roughness: 0.02,
+      metalness: 0.0,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      depthWrite: false,
+    });
+  }
+
+  // 2. CC4 Upper/Lower Eyelid Contact Ambient Occlusion Shell (never render opaque/white texture over iris!)
+  if (mn.includes('eye_occlusion') || mn.includes('eyeao')) {
+    return new THREE.MeshBasicMaterial({
+      name: std.name,
+      color: 0x160c09,
+      transparent: true,
+      opacity: 0.04,
+      depthWrite: false,
+    });
+  }
+
+  // 3. CC4 Multi-Layer Alpha Hair Cards, Scalp & 3D Eyelashes (MSAA alphaToCoverage = razor-sharp wisps, 0 white edge halo!)
+  if (
+    mn.includes('hair_transparency') ||
+    mn.includes('scalp_transparency') ||
+    mn.includes('eyelash') ||
+    mn.includes('brow_transparency') ||
+    mn.startsWith('wolf3d_hair')
+  ) {
+    const hMat = std.clone();
+    const isEyelash = mn.includes('eyelash');
+    const isScalp = mn.includes('scalp');
+    if (mn.includes('transparency') || isEyelash) {
+      hMat.transparent = false;
+      hMat.alphaTest = isScalp ? 0.18 : isEyelash ? 0.15 : 0.25;
+      (hMat as THREE.Material & { alphaToCoverage?: boolean }).alphaToCoverage = true;
+      hMat.depthWrite = true;
+      hMat.side = THREE.DoubleSide;
+    }
+    hMat.color.set(isEyelash ? '#14100e' : hairColor);
+    hMat.roughness = isEyelash ? 0.5 : 0.74;
+    hMat.metalness = 0.0;
+    return hMat;
+  }
+
+  // 4. CC4 & RPM Photorealistic Wet Iris Eyeball
+  if (mn.includes('std_eye_') || meshName === 'EyeLeft' || meshName === 'EyeRight') {
+    return new THREE.MeshPhysicalMaterial({
+      name: std.name,
+      map: std.map,
+      normalMap: std.normalMap,
+      color: eyeTint,
+      transparent: false,
+      depthWrite: true,
+      roughness: 0.1,
+      metalness: 0.0,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+    });
+  }
+
+  // 5. CC4 4-Region Micro-Pore Human Skin (`Std_Skin_Head`, `Std_Skin_Body`, `Std_Skin_Arm`, `Std_Skin_Leg`, `Std_Nails`)
+  if (mn.includes('std_skin') || mn.includes('std_nails') || meshName === 'Wolf3D_Head' || meshName === 'Wolf3D_Body') {
+    return new THREE.MeshPhysicalMaterial({
+      name: std.name,
+      map: std.map,
+      normalMap: std.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: std.roughnessMap,
+      color: skinTint,
+      transparent: false,
+      depthWrite: true,
+      roughness: mn.includes('nails') ? 0.32 : 0.58,
+      metalness: 0.0,
+      clearcoat: mn.includes('nails') ? 0.45 : 0.06,
+      clearcoatRoughness: 0.44,
+      sheen: 0.32,
+      sheenRoughness: 0.65,
+      sheenColor: new THREE.Color('#e27d6a'),
+    });
+  }
+
+  // 6. Inner Crisp White Shirt (`Shirt_Material` under Female Blazer)
+  if (mn === 'shirt_material') {
+    const sMat = std.clone();
+    sMat.color.set('#f8fafc');
+    sMat.roughness = 0.78;
+    sMat.metalness = 0.01;
+    return sMat;
+  }
+
+  // 7. Primary Outerwear / Top (`Jacket_Material`, `Fit_shirts`, `Wolf3D_Outfit_Top`)
+  if (mn === 'jacket_material' || mn === 'fit_shirts' || meshName === 'Wolf3D_Outfit_Top') {
+    const tMat = std.clone();
+    tMat.transparent = false;
+    tMat.roughness = 0.76;
+    tMat.metalness = 0.02;
+    applyTopPattern(tMat, topStyle, topColor, accentColor);
+    return tMat;
+  }
+
+  // 8. Tailored Trousers / Denim Jeans (`Pants_Material`, `Slim_Jeans`, `Wolf3D_Outfit_Bottom`)
+  if (mn === 'pants_material' || mn === 'slim_jeans' || meshName === 'Wolf3D_Outfit_Bottom') {
+    const bMat = std.clone();
+    bMat.transparent = false;
+    bMat.color.set(trouserColor);
+    bMat.roughness = 0.82;
+    bMat.metalness = 0.02;
+    return bMat;
+  }
+
+  // 9. Footwear (`High_Heels`, `Sport_sneakers`, `Wolf3D_Outfit_Footwear`)
+  if (mn === 'high_heels' || mn === 'sport_sneakers' || meshName === 'Wolf3D_Outfit_Footwear') {
+    const fMat = std.clone();
+    fMat.transparent = false;
+    fMat.color.set(shoeColor);
+    fMat.roughness = 0.52;
+    fMat.metalness = 0.05;
+    return fMat;
+  }
+
+  const fallback = std.clone();
+  fallback.transparent = false;
+  return fallback;
 }
 
 export function buildTravelerRig(config: AvatarConfig, showLabel = false, visitor = false): TravelerRig {
@@ -622,10 +815,10 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
   root.add(contactShadow);
 
   const smileByPortrait: Record<string, number> = {
-    lin: 0.24,
-    chen: 0.14,
-    arya: 0.32,
-    classic: 0.2,
+    lin: 0.18,
+    chen: 0.08,
+    arya: 0.28,
+    classic: 0.14,
   };
 
   const rig: TravelerRig = {
@@ -633,8 +826,9 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
     modelRoot: null,
     contactShadow,
     bodyModel,
-    naturalWalkSpeed: bodyModel === 'male' ? 1.67 : 1.41,
-    naturalRunSpeed: bodyModel === 'male' ? 3.59 : 3.58,
+    isCC4: false,
+    naturalWalkSpeed: 1.45,
+    naturalRunSpeed: 3.58,
     mixer: null,
     actions: {},
     activeActionName: 'idle',
@@ -642,7 +836,7 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
     accessoryGroup: new THREE.Group(),
     headAccessoryGroup: new THREE.Group(),
     morphMeshes: [],
-    baseSmile: smileByPortrait[config.portrait ?? 'lin'] ?? 0.22,
+    baseSmile: smileByPortrait[config.portrait ?? 'lin'] ?? 0.16,
     blinkSeed: (root.id % 37) * 0.43,
     wasAirborne: false,
     sitBlend: 0,
@@ -655,8 +849,6 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
     root.add(rig.labelSprite);
   }
 
-  // Always load the high-aesthetic Ready Player Me traveler GLB (shared single cache per gender);
-  // `visitor === true` simply disables shadow casting on background walking NPCs.
   loadHumanAsset(bodyModel, false)
     .then((asset) => {
       if (rig.disposed) return;
@@ -665,38 +857,20 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
 
       const cloned = SkeletonUtils.clone(asset.scene) as THREE.Group;
       rig.modelRoot = cloned;
-      cloned.updateMatrixWorld(true);
 
-      // Clean warm PBR skin tint relative to neutral fair-peach base (#f3cfb6)
+      // Warm natural East Asian skin complexion balance relative to default #f3cfb6 swatch
       const targetSkin = new THREE.Color(config.skinColor || '#f3cfb6');
       const baseSkin = new THREE.Color('#f3cfb6');
+      const warmBase = bodyModel === 'female' ? new THREE.Color('#f2ddd1') : new THREE.Color('#f5e5dc');
       const skinTint = new THREE.Color(
-        THREE.MathUtils.clamp(targetSkin.r / baseSkin.r, 0.54, 1.12),
-        THREE.MathUtils.clamp(targetSkin.g / baseSkin.g, 0.52, 1.12),
-        THREE.MathUtils.clamp(targetSkin.b / baseSkin.b, 0.5, 1.14)
+        THREE.MathUtils.clamp((targetSkin.r / baseSkin.r) * warmBase.r, 0.52, 1.08),
+        THREE.MathUtils.clamp((targetSkin.g / baseSkin.g) * warmBase.g, 0.5, 1.08),
+        THREE.MathUtils.clamp((targetSkin.b / baseSkin.b) * warmBase.b, 0.48, 1.08)
       );
 
       const { topColor, accentColor, trouserColor, shoeColor } = resolveOutfitColors(config);
-      const wearingHat = config.hairStyle === 'beret' || config.hairStyle === 'explorerHat';
-      const hairCut = config.hairCut ?? 'original';
+      const hairColor = config.hairColor || '#231b18';
 
-      // Choose active sculpted 3D hair mesh based on gender, cut & headwear (preventing top-bun hat clipping)
-      let activeHairMesh = 'Wolf3D_Hair';
-      if (bodyModel === 'female') {
-        if (hairCut === 'short') {
-          activeHairMesh = 'Wolf3D_Hair'; // Sleek Parisian bob
-        } else if (hairCut === 'swept' && !wearingHat) {
-          activeHairMesh = 'Wolf3D_Hair_Updo'; // Chic high braided bun
-        } else if (wearingHat) {
-          activeHairMesh = hairCut === 'wavy' ? 'Wolf3D_Hair_Waves' : 'Wolf3D_Hair';
-        } else {
-          activeHairMesh = 'Wolf3D_Hair_Waves'; // Romantic shoulder wavy curls
-        }
-      } else {
-        activeHairMesh = hairCut === 'short' || wearingHat ? 'Wolf3D_Hair_Short' : 'Wolf3D_Hair';
-      }
-
-      // Optional subtle iris tint by portrait preset
       const eyeTintByPortrait: Record<string, string> = {
         lin: '#ffffff',
         chen: '#e5e7eb',
@@ -705,104 +879,98 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
       };
       const eyeTint = new THREE.Color(eyeTintByPortrait[config.portrait ?? 'lin'] ?? '#ffffff');
 
+      // Remove any embedded GLB punctual lights
+      const strayLights: THREE.Object3D[] = [];
       cloned.traverse((child) => {
+        if ((child as THREE.Light).isLight) strayLights.push(child);
         if (child.name) {
           const clean = child.name.replace(/^mixamorig:?/, '');
           if (!rig.bones[clean]) rig.bones[clean] = child;
+          const alias = CC4_BONE_ALIASES[clean.toLowerCase()];
+          if (alias) {
+            rig.bones[alias] = child;
+            rig.isCC4 = true;
+          }
         }
+      });
+      for (const l of strayLights) l.removeFromParent();
+
+      cloned.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
           const mesh = child as THREE.Mesh;
-          const mName = mesh.name;
+          const mName = mesh.name || '';
+          if (mName === 'Underwear_Bottoms' || mName === 'Boxers') {
+            mesh.visible = false;
+            return;
+          }
           mesh.castShadow = !visitor;
           mesh.receiveShadow = true;
           mesh.frustumCulled = false;
 
-          // Register ARKit blendshape indices for live blinking & natural warm smile
+          // Register both CC4 (`Eye_Blink_L/R`, `Mouth_Smile_L/R`) and ARKit blendshapes
           if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
             const dict = mesh.morphTargetDictionary;
             const entry: MorphMeshEntry = {
               mesh,
-              blinkL: dict['eyeBlinkLeft'],
-              blinkR: dict['eyeBlinkRight'],
-              smileL: dict['mouthSmileLeft'],
-              smileR: dict['mouthSmileRight'],
+              blinkL: dict['Eye_Blink_L'] ?? dict['eyeBlinkLeft'],
+              blinkR: dict['Eye_Blink_R'] ?? dict['eyeBlinkRight'],
+              smileL: dict['Mouth_Smile_L'] ?? dict['mouthSmileLeft'],
+              smileR: dict['Mouth_Smile_R'] ?? dict['mouthSmileRight'],
             };
             if (entry.smileL !== undefined) mesh.morphTargetInfluences[entry.smileL] = rig.baseSmile;
             if (entry.smileR !== undefined) mesh.morphTargetInfluences[entry.smileR] = rig.baseSmile;
-            rig.morphMeshes.push(entry);
-          }
-
-          if (mName.startsWith('Wolf3D_Hair')) {
-            mesh.visible = mName === activeHairMesh;
-            if (!mesh.visible) return;
-          }
-
-          const origMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-          if (origMat) {
-            const mat = origMat.clone() as THREE.MeshStandardMaterial;
-            if (mName === 'EyeLeft' || mName === 'EyeRight') {
-              mat.color.copy(eyeTint);
-              mat.roughness = 0.16;
-              mat.metalness = 0.0;
-            } else if (mName === 'Wolf3D_Head' || mName === 'Wolf3D_Body') {
-              mat.color.copy(skinTint);
-              mat.roughness = 0.58;
-              mat.metalness = 0.0;
-            } else if (mName === 'Wolf3D_Teeth') {
-              mat.roughness = 0.35;
-              mat.metalness = 0.0;
-            } else if (mName.startsWith('Wolf3D_Hair')) {
-              mat.color.set(config.hairColor || '#2c221e');
-              mat.roughness = 0.64;
-              mat.metalness = 0.04;
-            } else if (mName === 'Wolf3D_Outfit_Top') {
-              mat.roughness = 0.78;
-              mat.metalness = 0.02;
-              applyTopPattern(mat, config.topStyle, topColor, accentColor);
-            } else if (mName === 'Wolf3D_Outfit_Bottom') {
-              mat.color.set(trouserColor);
-              mat.roughness = 0.82;
-              mat.metalness = 0.02;
-            } else if (mName === 'Wolf3D_Outfit_Footwear') {
-              mat.color.set(shoeColor);
-              mat.roughness = 0.56;
-              mat.metalness = 0.05;
+            if (
+              entry.blinkL !== undefined ||
+              entry.blinkR !== undefined ||
+              entry.smileL !== undefined ||
+              entry.smileR !== undefined
+            ) {
+              rig.morphMeshes.push(entry);
             }
-            mesh.material = mat;
+          }
+
+          if (Array.isArray(mesh.material)) {
+            mesh.material = mesh.material.map((m) =>
+              upgradeCharacterMaterial(
+                m,
+                mName,
+                skinTint,
+                eyeTint,
+                hairColor,
+                topColor,
+                accentColor,
+                trouserColor,
+                shoeColor,
+                config.topStyle
+              )
+            );
+          } else if (mesh.material) {
+            const up = upgradeCharacterMaterial(
+              mesh.material,
+              mName,
+              skinTint,
+              eyeTint,
+              hairColor,
+              topColor,
+              accentColor,
+              trouserColor,
+              shoeColor,
+              config.topStyle
+            );
+            // Hair cards & cornea shouldn't cast blocky solid shadows across the face
+            const lowMat = ((mesh.material as THREE.Material).name || '').toLowerCase();
+            if (
+              lowMat.includes('cornea') ||
+              lowMat.includes('tearline') ||
+              lowMat.includes('occlusion') ||
+              lowMat.includes('eyelash')
+            ) {
+              mesh.castShadow = false;
+            }
+            mesh.material = up;
           }
         }
       });
-
-      // Subtle, natural head shape & trouser fit proportions (never uncanny!)
-      const headBone = rig.bones['Head'];
-      if (headBone) {
-        const shapeScales: Record<string, [number, number, number]> = {
-          natural: [1, 1, 1],
-          round: [1.035, 0.98, 1.02],
-          angular: [1.02, 0.99, 1.01],
-          heart: [1.015, 0.995, 1.0],
-          long: [0.975, 1.025, 0.99],
-        };
-        const hs = shapeScales[config.faceShape ?? 'natural'] ?? [1, 1, 1];
-        headBone.scale.set(hs[0], hs[1], hs[2]);
-        headBone.add(rig.headAccessoryGroup);
-      }
-
-      if (config.trouserFit && config.trouserFit !== 'straight') {
-        const legW = config.trouserFit === 'wide' ? 1.07 : 0.95;
-        rig.bones['LeftLeg']?.scale.set(legW, 1, legW);
-        rig.bones['RightLeg']?.scale.set(legW, 1, legW);
-      }
-
-      const spineBone = rig.bones['Spine2'] || rig.bones['Spine1'];
-      if (spineBone) spineBone.add(rig.accessoryGroup);
-
-      attachBoneAccessories(rig, config);
-      if (visitor) {
-        cloned.traverse((n) => {
-          n.castShadow = false;
-        });
-      }
 
       const mixer = new THREE.AnimationMixer(cloned);
       rig.mixer = mixer;
@@ -816,18 +984,118 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         rig.actions[k] = action;
       }
 
+      // Evaluate `idle` frame 0 BEFORE measuring world bounds & exact shoe sole grounding!
       if (rig.actions.idle) {
         rig.actions.idle.play();
         rig.activeActionName = 'idle';
+        mixer.update(0.001);
+      }
+      cloned.updateMatrixWorld(true);
+
+      // Plant footwear soles flush at y = 0.000m using live posed SkinnedMesh vertices
+      let minSoleY = Infinity;
+      const tmpV = new THREE.Vector3();
+      cloned.traverse((n) => {
+        if (!(n as THREE.SkinnedMesh).isSkinnedMesh) return;
+        const sm = n as THREE.SkinnedMesh;
+        const mats = (Array.isArray(sm.material) ? sm.material : [sm.material]).map((m) =>
+          (m?.name || '').toLowerCase()
+        );
+        if (
+          mats.some((m) => m.includes('high_heels') || m.includes('sport_sneakers') || sm.name.includes('Footwear'))
+        ) {
+          const posAttr = sm.geometry.attributes.position;
+          if (posAttr) {
+            const step = Math.max(1, Math.floor(posAttr.count / 400));
+            for (let vi = 0; vi < posAttr.count; vi += step) {
+              tmpV.fromBufferAttribute(posAttr, vi);
+              sm.applyBoneTransform(vi, tmpV);
+              tmpV.applyMatrix4(sm.matrixWorld);
+              if (tmpV.y < minSoleY) minSoleY = tmpV.y;
+            }
+          }
+        }
+      });
+      if (Number.isFinite(minSoleY) && Math.abs(minSoleY) < 0.22) {
+        cloned.position.y -= minSoleY;
+        cloned.updateMatrixWorld(true);
       }
 
-      if (visitor) mixer.setTime((root.id % 17) * 0.23);
+      // Subtle head shape & trouser fit proportions
+      const headBone = rig.bones['Head'];
+      if (headBone) {
+        const shapeScales: Record<string, [number, number, number]> = {
+          natural: [1, 1, 1],
+          round: [1.03, 0.985, 1.02],
+          angular: [1.018, 0.992, 1.01],
+          heart: [1.015, 0.995, 1.0],
+          long: [0.978, 1.022, 0.99],
+        };
+        const hs = shapeScales[config.faceShape ?? 'natural'] ?? [1, 1, 1];
+        headBone.scale.multiply(new THREE.Vector3(hs[0], hs[1], hs[2]));
+      }
+      cloned.updateMatrixWorld(true);
+
+      // Measure exact upright head & torso world bounding boxes for 1:1 world-meter accessory fitting
+      const headBox = new THREE.Box3();
+      const torsoBox = new THREE.Box3();
+      cloned.traverse((n) => {
+        if (!(n as THREE.Mesh).isMesh) return;
+        const mesh = n as THREE.Mesh;
+        const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) =>
+          (m?.name || '').toLowerCase()
+        );
+        if (mats.some((m) => m.includes('skin_head') || mesh.name === 'Wolf3D_Head')) {
+          headBox.union(new THREE.Box3().setFromObject(mesh));
+        }
+        if (
+          mats.some(
+            (m) =>
+              m.includes('jacket') ||
+              m.includes('fit_shirts') ||
+              m.includes('shirt_material') ||
+              mesh.name === 'Wolf3D_Outfit_Top'
+          )
+        ) {
+          torsoBox.union(new THREE.Box3().setFromObject(mesh));
+        }
+      });
+
+      if (headBone) headBone.add(rig.headAccessoryGroup);
+      const spineBone = rig.bones['Spine2'] || rig.bones['Spine1'];
+      if (spineBone) spineBone.add(rig.accessoryGroup);
+
+      attachBoneAccessories(rig, config, headBox, torsoBox);
+
+      // Apply hair volume / cut variation cleanly on hair meshes so Wardrobe hairCut buttons stay responsive
+      const hairCut = config.hairCut ?? 'original';
+      if (hairCut !== 'original') {
+        cloned.traverse((n) => {
+          if (!(n as THREE.Mesh).isMesh) return;
+          const mn = (((n as THREE.Mesh).material as THREE.Material)?.name || '').toLowerCase();
+          if (mn.includes('hair_transparency')) {
+            // Secondary long hair layer (`Hair_Transparency` vs `Hair_Transparency.001` crown/bangs)
+            if (hairCut === 'short' && mn === 'hair_transparency' && bodyModel === 'female') {
+              // Tuck long shoulder strands slightly for a sleek collar-length cut
+              n.visible = false;
+            }
+          }
+        });
+      }
+
+      if (visitor) {
+        cloned.traverse((n) => {
+          n.castShadow = false;
+        });
+        mixer.setTime((root.id % 17) * 0.23);
+      }
+
       root.add(cloned);
       rig.ready = true;
     })
     .catch((err) => {
       rig.failed = true;
-      console.error('[AvatarBuilder] failed to load traveler GLB:', err);
+      console.error('[AvatarBuilder] failed to load CC4 traveler GLB:', err);
     });
 
   return rig;
@@ -876,12 +1144,6 @@ function fadeToAction(rig: TravelerRig, nextName: string, duration = 0.16): void
   rig.activeActionName = nextName;
 }
 
-/**
- * Anatomically accurate subtle standing-jump knee bend (ONLY used as gentle air polish when stationary):
- * On our RPM humanoid skeleton:
- * - `+X` on `UpLeg` flexes the hip FORWARD
- * - `-X` on `Leg` flexes the knee BACKWARD (never `+X` forward hyperextension!)
- */
 function applyStandingAirPosture(rig: TravelerRig, amount: number): void {
   rig.bones.LeftUpLeg?.rotateX(0.24 * amount);
   rig.bones.RightUpLeg?.rotateX(0.16 * amount);
@@ -900,11 +1162,12 @@ function seatedPose(rig: TravelerRig, b: number, head: number) {
 function cyclingPose(rig: TravelerRig, blend: number, phase: number): void {
   const lSin = Math.sin(phase);
   const rSin = Math.sin(phase + Math.PI);
+  const armSign = rig.isCC4 ? 1 : -1;
   rig.bones.Spine?.rotateX(0.24 * blend);
-  rig.bones.LeftArm?.rotateX(-0.74 * blend);
-  rig.bones.RightArm?.rotateX(-0.74 * blend);
-  rig.bones.LeftForeArm?.rotateX(-0.28 * blend);
-  rig.bones.RightForeArm?.rotateX(-0.28 * blend);
+  rig.bones.LeftArm?.rotateX(armSign * 0.72 * blend);
+  rig.bones.RightArm?.rotateX(armSign * 0.72 * blend);
+  rig.bones.LeftForeArm?.rotateX(armSign * 0.28 * blend);
+  rig.bones.RightForeArm?.rotateX(armSign * 0.28 * blend);
   rig.bones.LeftUpLeg?.rotateX((0.92 + 0.36 * lSin) * blend);
   rig.bones.RightUpLeg?.rotateX((0.92 + 0.36 * rSin) * blend);
   rig.bones.LeftLeg?.rotateX((-0.96 - 0.34 * lSin) * blend);
@@ -912,9 +1175,10 @@ function cyclingPose(rig: TravelerRig, blend: number, phase: number): void {
 }
 
 function holdCamera(rig: TravelerRig, blend: number) {
+  const armSign = rig.isCC4 ? 1 : -1;
   for (const side of ['Left', 'Right']) {
-    rig.bones[side + 'Arm']?.rotateX(-0.88 * blend);
-    rig.bones[side + 'ForeArm']?.rotateX(-0.44 * blend);
+    rig.bones[side + 'Arm']?.rotateX(armSign * 0.85 * blend);
+    rig.bones[side + 'ForeArm']?.rotateX(armSign * 0.42 * blend);
   }
 }
 
@@ -927,7 +1191,6 @@ export function animateTravelerRig(
   heightAboveGround = 0,
   ridingBicycle = false
 ): void {
-  // Ground contact shadow fades and shrinks smoothly while jumping
   rig.contactShadow.position.y = 0.014 - heightAboveGround / rig.root.scale.y;
   const shadowMat = rig.contactShadow.material as THREE.MeshBasicMaterial;
   shadowMat.opacity = Math.max(0.12, 0.62 - heightAboveGround * 0.44);
@@ -938,7 +1201,6 @@ export function animateTravelerRig(
 
   const isAirborne = !ridingBicycle && heightAboveGround > 0.025;
 
-  // Choose motion-captured animation clip (including dedicated real mocap `jump` clip when airborne!)
   let desiredClip = 'idle';
   if (!ridingBicycle) {
     if (isAirborne && rig.actions.jump) {
@@ -960,14 +1222,12 @@ export function animateTravelerRig(
     } else if (rig.activeActionName === 'run') {
       activeAct.timeScale = THREE.MathUtils.clamp(moveSpeed / rig.naturalRunSpeed, 0.78, 2.05);
     } else if (rig.activeActionName === 'jump') {
-      // Match the ~0.62s mocap jump arc smoothly to the physics jump parabola (~0.72s)
       activeAct.timeScale = 0.86;
     } else {
       activeAct.timeScale = 1.0;
     }
   }
 
-  // Undo previous procedural bone offsets before mixer evaluation
   if (rig.bikeBlend) cyclingPose(rig, -rig.bikeBlend, rig.pedalPhase ?? 0);
   if (rig.photoBlend) holdCamera(rig, -rig.photoBlend);
   if (rig.jumpBlend) applyStandingAirPosture(rig, -rig.jumpBlend);
@@ -975,20 +1235,19 @@ export function animateTravelerRig(
 
   rig.mixer.update(dt);
 
-  // Only add subtle backward-knee flexion if jumping without a mocap `jump` clip
   rig.jumpBlend =
     !ridingBicycle && !rig.actions.jump
       ? THREE.MathUtils.smoothstep(heightAboveGround, 0, 0.75)
       : 0;
   if (rig.jumpBlend) applyStandingAirPosture(rig, rig.jumpBlend);
 
-  // Live facial animation: natural periodic blink + cheerful smile boost on wave/photo
+  // Live CC4 facial micro-expressions: natural periodic blink + warm smile
   if (rig.morphMeshes.length > 0) {
     const blinkCycle = (elapsed + rig.blinkSeed) % 4.3;
     const blinkWeight =
       blinkCycle < 0.15 ? Math.sin((blinkCycle / 0.15) * Math.PI) : 0;
     const smileWeight =
-      pose === 'wave' || pose === 'photo' ? Math.min(0.45, rig.baseSmile + 0.14) : rig.baseSmile;
+      pose === 'wave' || pose === 'photo' ? Math.min(0.4, rig.baseSmile + 0.14) : rig.baseSmile;
     for (const entry of rig.morphMeshes) {
       const inf = entry.mesh.morphTargetInfluences;
       if (!inf) continue;

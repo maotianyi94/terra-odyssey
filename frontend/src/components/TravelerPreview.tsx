@@ -25,8 +25,8 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
   function draw() {
     if (!current || !host.clientHeight || !host.clientWidth) return;
     const female = current.bodyModel === 'female';
-    const y = close ? (female ? 1.6 : 1.67) : 0.94;
-    const distance = close ? 1.18 : 4.45;
+    const y = close ? (female ? 1.54 : 1.66) : 0.92;
+    const distance = close ? (female ? 1.16 : 1.26) : 4.42;
     camera.aspect = host.clientWidth / host.clientHeight;
     camera.position.set(0, y, Math.max(distance, (close ? 0.72 : 1.72) / camera.aspect));
     camera.lookAt(0, close ? y - 0.02 : 0.92, 0);
