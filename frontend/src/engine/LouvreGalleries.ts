@@ -272,38 +272,103 @@ export function buildGalleries(root: T.Group, sharedNoise?: T.Texture) {
       x = (a + b) / 2,
       z = (c + d) / 2;
     const wall =
-      base === 8 && x >= -13.1 && x <= 13.1 && z >= 85 && z <= 125
+      base === 8 && Math.abs(Math.abs(x) - 13) < 0.05 && z >= 85 && z <= 125
         ? navy
-        : base === 8 && x < 66 && z <= 85
+        : base === 8 && x < 65.5 && z <= 85.1
           ? red
           : ivory;
+    const wide = b - a > d - c;
+    const eps = wide ? 0.004 : 0;
     if (y === base && base >= 0 && h >= 6) {
-      const wide = b - a > d - c;
       for (const sign of [-1, 1]) {
         const px = x + (wide ? sign * ((b - a) * 0.5 - 0.16) : 0),
           pz = z + (wide ? 0 : sign * ((d - c) * 0.5 - 0.16));
         batch.box(
           wall === red ? oak : ivory,
           px,
-          y + h * 0.46,
+          y + h * 0.46 + eps,
           pz,
-          wide ? 0.25 : 0.52,
-          h * 0.92,
-          wide ? 0.52 : 0.25
+          (wide ? 0.25 : 0.52) - eps,
+          h * 0.92 - eps * 2,
+          (wide ? 0.52 : 0.25) + eps
         );
-        batch.box(trim, px, y + h - 0.95, pz, wide ? 0.46 : 0.63, 0.36, wide ? 0.63 : 0.46);
+        batch.box(
+          trim,
+          px,
+          y + h - 0.95 + eps,
+          pz,
+          (wide ? 0.46 : 0.63) - eps,
+          0.36,
+          (wide ? 0.63 : 0.46) + eps
+        );
       }
-      batch.box(wall === navy ? navy : grey, x, y + 0.37, z, b - a + 0.04, 0.42, d - c + 0.04);
-      batch.box(wall === red ? oak : ivory, x, y + 0.61, z, b - a + 0.14, 0.065, d - c + 0.14);
+      batch.box(
+        wall === navy ? navy : grey,
+        x,
+        y + 0.37 + eps,
+        z,
+        b - a + 0.04 - eps * 2,
+        0.42,
+        d - c + 0.04 - eps * 2
+      );
+      batch.box(
+        wall === red ? oak : ivory,
+        x,
+        y + 0.61 + eps,
+        z,
+        b - a + 0.14 - eps * 2,
+        0.065,
+        d - c + 0.14 - eps * 2
+      );
     }
-    batch.box(wall, x, y + h / 2, z, b - a, h, d - c);
+    batch.box(wall, x, y + h / 2, z, b - a - eps * 2, h - eps, d - c);
     for (const t of [0.16, h - 0.42, h - 0.17])
-      batch.box(t < 1 ? oak : trim, x, y + t, z, b - a + 0.18, 0.18, d - c + 0.18);
-    if (base === 8) batch.box(gold, x, y + h - 0.67, z, b - a + 0.12, 0.06, d - c + 0.12);
+      batch.box(
+        t < 1 ? oak : trim,
+        x,
+        y + t + eps,
+        z,
+        b - a + 0.18 - eps * 2,
+        0.18,
+        d - c + 0.18 - eps * 2
+      );
+    if (base === 8) batch.box(gold, x, y + h - 0.67 + eps, z, b - a + 0.12 - eps * 2, 0.06, d - c + 0.12 - eps * 2);
   }
   const first = wallBatch.get(8)!;
-  // Cladding on the gallery side of the shared wall avoids coplanar surfaces.
-  for (const x of [-8, 8]) first.box(navy, x, 13.3, 85.19, 10, 10.4, 0.05);
+  // Non-coplanar inner gallery cladding on two-color shared walls (711 navy vs 701 red / 710 ivory, and 702 red vs 703 ivory).
+  // Every cladding face sits cleanly between the structural core and projecting mouldings/pilasters so panning never Z-fights.
+  for (const [lo, hi, y0, ch] of [
+    [-12.82, -3, 8, 10.6],
+    [3, 12.82, 8, 10.6],
+    [-3, 3, 13.5, 5.1],
+  ] as const) {
+    first.box(navy, (lo + hi) * 0.5, y0 + ch * 0.5, 85.19, hi - lo, ch - 0.02, 0.04);
+    if (y0 === 8) {
+      first.box(navy, (lo + hi) * 0.5, 8.37, 85.2, hi - lo, 0.41, 0.036);
+    }
+  }
+  for (const [lo, hi, y0, ch] of [
+    [-12.82, -11.5, 8, 10.6],
+    [-6.5, 6.5, 8, 10.6],
+    [11.5, 12.82, 8, 10.6],
+    [-11.5, -6.5, 13.5, 5.1],
+    [6.5, 11.5, 13.5, 5.1],
+  ] as const) {
+    first.box(navy, (lo + hi) * 0.5, y0 + ch * 0.5, 124.81, hi - lo, ch - 0.02, 0.04);
+    if (y0 === 8) {
+      first.box(navy, (lo + hi) * 0.5, 8.37, 124.8, hi - lo, 0.41, 0.036);
+    }
+  }
+  // Salle 702 (Salles Rouges) red inner cladding on the west side of the shared x = 66 Daru wall
+  for (const [lo, hi, y0, ch] of [
+    [64.18, 67.5, 8, 10.58],
+    [70.5, 71, 8, 10.58],
+    [79, 84.82, 8, 10.58],
+    [67.5, 70.5, 13.5, 5.08],
+    [71, 79, 13.5, 5.08],
+  ] as const) {
+    first.box(red, 65.81, y0 + ch * 0.5, (lo + hi) * 0.5, 0.04, ch - 0.02, hi - lo);
+  }
   for (const x of [-12.6, 12.6])
     for (const z of [87, 96, 105, 114, 123]) {
       first.box(navy, x, 13.2, z, 0.52, 10, 0.95);

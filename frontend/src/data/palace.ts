@@ -122,33 +122,73 @@ const doors: Door[] = [
 ];
 export type Wall = { box: Rect; y: number; h: number };
 export const walls: Wall[] = [];
-for (const {
-  box: [a, b, c, d],
-  floor,
-  height,
-} of rooms) {
-  const side = (axis: 'x' | 'z', v: number, start: number, end: number) => {
-    function segment(lo: number, hi: number, lift = 0) {
-      if (hi <= lo || height <= lift) return;
+{
+  type RawSpan = { lo: number; hi: number; h: number };
+  const grouped = new Map<string, { axis: 'x' | 'z'; v: number; y: number; spans: RawSpan[] }>();
+  for (const {
+    box: [a, b, c, d],
+    floor,
+    height,
+    name,
+  } of rooms) {
+    const side = (axis: 'x' | 'z', v: number, start: number, end: number) => {
+      // Offset 0F Orient's west wall by +2.5 cm from B1 Cour Marly's 22 m double-height east wall at x = 12
+      const vAdj = floor === '0F' && name === 'Orient' && axis === 'x' && v === 12 ? 12.025 : v;
+      function segment(lo: number, hi: number, lift = 0) {
+        if (hi <= lo || height <= lift) return;
+        const y = levels[floor] + lift;
+        const key = `${floor}:${axis}:${vAdj}:${lift}`;
+        let bucket = grouped.get(key);
+        if (!bucket) {
+          bucket = { axis, v: vAdj, y, spans: [] };
+          grouped.set(key, bucket);
+        }
+        bucket.spans.push({ lo, hi, h: height - lift });
+      }
+      let prev = start;
+      for (const [, , , center, width] of doors
+        .filter(([f, k, p]) => f === floor && k === axis && p === v)
+        .sort((l, r) => l[3] - r[3])) {
+        if (center <= start || center >= end) continue;
+        segment(prev, center - width / 2);
+        // Leave stair heads open where they pass through multiple levels.
+        if (floor === '1F' && v !== 61 && v !== 66) segment(center - width / 2, center + width / 2, 5.5);
+        prev = center + width / 2;
+      }
+      segment(prev, end);
+    };
+    side('x', a, c, d);
+    side('x', b, c, d);
+    side('z', c, a, b);
+    side('z', d, a, b);
+  }
+
+  // Atomically deduplicate & merge collinear wall spans shared by adjacent rooms so no two walls ever overlap coplanarly.
+  for (const { axis, v, y, spans } of grouped.values()) {
+    const pts = Array.from(new Set(spans.flatMap((s) => [s.lo, s.hi]))).sort((p, q) => p - q);
+    const merged: RawSpan[] = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const lo = pts[i],
+        hi = pts[i + 1];
+      if (hi - lo < 1e-4) continue;
+      const mid = (lo + hi) * 0.5;
+      let maxH = 0;
+      for (const s of spans) {
+        if (s.lo <= mid && s.hi >= mid && s.h > maxH) maxH = s.h;
+      }
+      if (maxH <= 0) continue;
+      const prev = merged[merged.length - 1];
+      if (prev && Math.abs(prev.hi - lo) < 1e-4 && Math.abs(prev.h - maxH) < 1e-4) {
+        prev.hi = hi;
+      } else {
+        merged.push({ lo, hi, h: maxH });
+      }
+    }
+    for (const { lo, hi, h } of merged) {
       const box: Rect = axis === 'x' ? [v - 0.16, v + 0.16, lo, hi] : [lo, hi, v - 0.16, v + 0.16];
-      walls.push({ box, y: levels[floor] + lift, h: height - lift });
+      walls.push({ box, y, h });
     }
-    let prev = start;
-    for (const [, , , center, width] of doors
-      .filter(([f, k, p]) => f === floor && k === axis && p === v)
-      .sort((l, r) => l[3] - r[3])) {
-      if (center <= start || center >= end) continue;
-      segment(prev, center - width / 2);
-      // Leave stair heads open where they pass through multiple levels.
-      if (floor === '1F' && v !== 61 && v !== 66) segment(center - width / 2, center + width / 2, 5.5);
-      prev = center + width / 2;
-    }
-    segment(prev, end);
-  };
-  side('x', a, c, d);
-  side('x', b, c, d);
-  side('z', c, a, b);
-  side('z', d, a, b);
+  }
 }
 export const monaPartition: Wall = { box: [-7, 7, 92.5, 93], y: 8, h: 6.4 };
 export const objects: Wall[] = [

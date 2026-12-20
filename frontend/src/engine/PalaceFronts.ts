@@ -544,7 +544,7 @@ export function buildPalaceFronts(root: T.Group, mineral: T.Texture) {
     for (let i = 0; i < count; i++) {
       const u = width * (i + 0.5) - l;
       band.block(cap, u, 20.03, -0.07, 1.06, 1.58, 0.71);
-      glass(band, u, 19.47, -0.045, 0.67, 1.02, 3);
+      glass(band, u, 19.47, -0.025, 0.67, 1.02, 3);
       if (i % 4 === 2) {
         band.block(cap, u, 23.36, -2.4, 1.33, 2.21, 1.37);
         band.block(trim, u, 24.46, -2.23, 1.67, 0.32, 1.64);

@@ -599,7 +599,7 @@ export class OpenWorldController {
     // Realistic atmospheric distance haze supporting 34km real DEM mountains (Mount Fuji, Tromso Fjords!)
     this.scene.fog = new THREE.FogExp2('#9ec5e8', 0.000055);
 
-    this.camera = new THREE.PerspectiveCamera(50, aspect, 0.15, 45000);
+    this.camera = new THREE.PerspectiveCamera(50, aspect, 0.22, 45000);
     this.syncCameraProjection(aspect);
 
     // 1. Real 360° Photographic Equirectangular Sky Dome (PolyHaven Pure-Sky + ESO Milky Way) + Aurora + Stars

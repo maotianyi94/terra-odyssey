@@ -451,9 +451,11 @@ export function applyAnalyticalHairVariant(
   mesh: THREE.Mesh,
   lm: FacialLandmarks,
   female: boolean,
-  hairCut: HairCut
+  hairCut: HairCut,
+  tuckUnderHat = false
 ): void {
   const needsAnalytical =
+    tuckUnderHat ||
     (female && (hairCut === 'lob' || hairCut === 'sleek')) ||
     (!female && (hairCut === 'crop' || hairCut === 'swept'));
   if (!needsAnalytical) return;
@@ -473,6 +475,11 @@ export function applyAnalyticalHairVariant(
     const dx = x - lm.midX;
 
     if (female && hairCut === 'lob') {
+      // Keep cheek-level side wisps >= 4mm clear of zygomatic cheek skin so oblique views never graze the face
+      if (z > lm.eyeCenterZ - 0.01 && y > lm.mouthY - 0.035 && y < lm.eyeY + 0.018 && Math.abs(dx) > 0.038 && Math.abs(dx) < 0.078) {
+        const wCheekClear = bandWindow(y, lm.mouthY - 0.035, lm.mouthY - 0.01, lm.eyeY - 0.004, lm.eyeY + 0.018);
+        x += (dx >= 0 ? 1 : -1) * 0.0045 * wCheekClear;
+      }
       // Smoothly lift shoulder-length hair ends below jaw (eyeY - 0.085) into a chic inward-curled collarbone Lob
       const jawY = lm.eyeY - 0.085;
       if (y < jawY) {
@@ -510,6 +517,17 @@ export function applyAnalyticalHairVariant(
       x = lm.midX + (x - lm.midX) * (1 - 0.08 * (1 - crownW));
     }
 
+    if (tuckUnderHat) {
+      // Gently compress upper crown & upper forehead hair volume beneath beret / explorerHat shell so strands never poke through hat brims
+      const hatSeatY = lm.headMaxY - (female ? 0.058 : 0.056);
+      if (y > hatSeatY - 0.015) {
+        const wCrown = smooth01(hatSeatY - 0.015, hatSeatY + 0.035, y);
+        y = y - (y - (hatSeatY - 0.006)) * 0.48 * wCrown;
+        x = lm.midX + (x - lm.midX) * (1 - 0.11 * wCrown);
+        z = cranCenterZ + (z - cranCenterZ) * (1 - 0.12 * wCrown);
+      }
+    }
+
     posAttr.setXYZ(i, x, y, z);
   }
   posAttr.needsUpdate = true;
@@ -535,7 +553,7 @@ export function apply3DGarmentStyling(
   }
 
   const style = topStyle ?? 'plain';
-  if (style === 'plain' || style === 'trench' || style === 'turtleneck') {
+  if (style !== 'stripe' && style !== 'varsity' && style !== 'vest') {
     mat.color.set(primaryHex);
     return;
   }

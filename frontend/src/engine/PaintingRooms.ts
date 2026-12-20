@@ -244,9 +244,15 @@ export function paintingRooms(parent: T.Group, signal: AbortSignal) {
           tex.anisotropy = 4;
           const mesh = new T.Mesh(
             new T.PlaneGeometry(w, h),
-            new T.MeshBasicMaterial({ map: tex, toneMapped: false }),
+            new T.MeshBasicMaterial({
+              map: tex,
+              toneMapped: false,
+              polygonOffset: true,
+              polygonOffsetFactor: -1,
+              polygonOffsetUnits: -2,
+            }),
           );
-          mesh.position.set(cx + 0.003 * Math.sin(yaw), cy, cz + 0.003 * Math.cos(yaw));
+          mesh.position.set(cx + 0.008 * Math.sin(yaw), cy, cz + 0.008 * Math.cos(yaw));
           mesh.rotation.y = yaw;
           mesh.userData.inspectArtwork = item.guide.artwork;
           group.add(mesh);

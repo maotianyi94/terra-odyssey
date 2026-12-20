@@ -46,7 +46,7 @@ export class MonaAudience {
     } else if (near && !this.loading && time >= this.retryAt) {
       this.loading = true;
       import('./MonaCrowd')
-        .then((m) => m.makeAudience(economy || slowLink()))
+        .then((m) => m.makeAudience(slowLink(), false))
         .then((crowd) => {
           if (this.disposed) {
             crowd.dispose();

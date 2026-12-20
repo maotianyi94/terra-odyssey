@@ -779,10 +779,15 @@ function upgradeCharacterMaterial(
     const isScalp = mn.includes('scalp');
     if (mn.includes('transparency') || isEyelash) {
       hMat.transparent = false;
-      hMat.alphaTest = isScalp ? 0.18 : isEyelash ? 0.15 : 0.25;
+      hMat.alphaTest = isScalp ? 0.2 : isEyelash ? 0.16 : 0.33;
       (hMat as THREE.Material & { alphaToCoverage?: boolean }).alphaToCoverage = true;
       hMat.depthWrite = true;
       hMat.side = THREE.DoubleSide;
+      if (isScalp) {
+        hMat.polygonOffset = true;
+        hMat.polygonOffsetFactor = -1;
+        hMat.polygonOffsetUnits = -2;
+      }
     }
     hMat.color.set(isEyelash ? '#14100e' : hairColor);
     hMat.roughness = isEyelash ? 0.5 : 0.74;
@@ -1099,11 +1104,27 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         if ((child as THREE.Mesh).isMesh) {
           const mesh = child as THREE.Mesh;
           const mName = mesh.name || '';
-          if (mName === 'Underwear_Bottoms' || mName === 'Boxers') {
+          const rawMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          const rawNames = rawMats.map((m) => (m?.name || '').toLowerCase());
+          if (
+            mName === 'Underwear_Bottoms' ||
+            mName === 'Boxers' ||
+            (rawNames.length > 0 && rawNames.every((n) => n === 'std_skin_body'))
+          ) {
             mesh.visible = false;
             return;
           }
-          mesh.castShadow = !visitor;
+          const noShadowAlphaCard = rawNames.some(
+            (n) =>
+              n.includes('hair_transparency') ||
+              n.includes('scalp_transparency') ||
+              n.includes('brow_transparency') ||
+              n.includes('cornea') ||
+              n.includes('tearline') ||
+              n.includes('occlusion') ||
+              n.includes('eyelash')
+          );
+          mesh.castShadow = !visitor && !noShadowAlphaCard;
           mesh.receiveShadow = true;
           mesh.frustumCulled = false;
 
@@ -1238,7 +1259,11 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
           sk.name = srcMesh.name;
           sk.userData.__clonedGeo = true;
           sk.userData.__modularPack = packId;
-          sk.castShadow = !visitor && !roleName.includes('scalp');
+          sk.castShadow =
+            !visitor &&
+            !roleName.includes('scalp') &&
+            !roleName.includes('hair_transparency') &&
+            !roleName.includes('eyelash');
           sk.receiveShadow = true;
           sk.frustumCulled = false;
           hostParent.add(sk);
@@ -1321,7 +1346,8 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
 
         if (mn.includes('hair_transparency') || mn.includes('scalp_transparency')) {
           // Clone indicator for safe GPU disposal if analytical hair modifies geometry
-          applyAnalyticalHairVariant(mesh, landmarks, bodyModel === 'female', hairCut);
+          const hasHat = config.hairStyle === 'beret' || config.hairStyle === 'explorerHat';
+          applyAnalyticalHairVariant(mesh, landmarks, bodyModel === 'female', hairCut, hasHat);
           mesh.userData.__clonedGeo = true;
         } else if (mn === 'jacket_material' || mn === 'fit_shirts' || mn === 'garment_outer') {
           apply3DGarmentStyling(

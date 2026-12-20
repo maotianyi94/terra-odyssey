@@ -90,19 +90,121 @@ function spectacles() {
   }
   return mergeGeometries(parts);
 }
-type Tint = 'skin' | 'glasses' | 'bag' | 'hair' | 'hat' | 'top' | 'shade';
+type Tint = 'skin' | 'eye' | 'glasses' | 'bag' | 'hair' | 'hat' | 'top' | 'shade';
+
+// Cache raw GLB buffers/scenes once so gallery 711 and courtyard/foyer gatherings share high-detail meshes.
+const glbPromiseCache = new Map<string, Promise<import('three/examples/jsm/loaders/GLTFLoader.js').GLTF>>();
+function loadCachedGlb(loader: GLTFLoader, url: string) {
+  if (!glbPromiseCache.has(url)) {
+    const p = loader.loadAsync(url).catch((err) => {
+      glbPromiseCache.delete(url);
+      throw err;
+    });
+    glbPromiseCache.set(url, p);
+  }
+  return glbPromiseCache.get(url)!;
+}
+
+/**
+ * Unwraps triangles in simplified cylindrical-UV meshes (`mona-crowd-v2` / `mona-crowd-lite`) whose vertices
+ * bridge across the back-of-head / back-of-shirt `u ≈ 0 <-> u ≈ 1` UV seam (`maxU - minU > 0.48`), so WebGL
+ * interpolates `u` across `0.98 -> 1.02` (`RepeatWrapping`) instead of sweeping backward across the front face (`0.5`)!
+ * Also strips hidden internal oral-cavity / tongue UV islands on closed-mouth `male_AvatarHead`.
+ */
+function repairCrowdGeometry(orig: T.BufferGeometry, matName: string): T.BufferGeometry {
+  const g = orig.clone();
+  const pos = g.getAttribute('position') as T.BufferAttribute | undefined;
+  const nrm = g.getAttribute('normal') as T.BufferAttribute | undefined;
+  const uv = g.getAttribute('uv') as T.BufferAttribute | undefined;
+  const idx = g.getIndex();
+  if (!pos || !uv || !idx) return g;
+
+  const isMaleHead = matName === 'male_AvatarHead';
+  const vCount = pos.count;
+  const posArr: number[] = [];
+  const nrmArr: number[] | null = nrm ? [] : null;
+  const uvArr: number[] = [];
+  for (let i = 0; i < vCount; i++) {
+    posArr.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+    if (nrm && nrmArr) nrmArr.push(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+    uvArr.push(uv.getX(i), uv.getY(i));
+  }
+  const srcIdx = idx.array;
+  const outIdx: number[] = [];
+  const wrappedVertMap = new Map<number, number>();
+
+  const getWrappedVert = (vi: number): number => {
+    const hit = wrappedVertMap.get(vi);
+    if (hit !== undefined) return hit;
+    const ni = posArr.length / 3;
+    posArr.push(posArr[vi * 3], posArr[vi * 3 + 1], posArr[vi * 3 + 2]);
+    if (nrmArr) nrmArr.push(nrmArr[vi * 3], nrmArr[vi * 3 + 1], nrmArr[vi * 3 + 2]);
+    uvArr.push(uvArr[vi * 2] + 1.0, uvArr[vi * 2 + 1]);
+    wrappedVertMap.set(vi, ni);
+    return ni;
+  };
+
+  for (let k = 0; k < srcIdx.length; k += 3) {
+    let i0 = srcIdx[k],
+      i1 = srcIdx[k + 1],
+      i2 = srcIdx[k + 2];
+    const u0 = uvArr[i0 * 2],
+      v0 = uvArr[i0 * 2 + 1];
+    const u1 = uvArr[i1 * 2],
+      v1 = uvArr[i1 * 2 + 1];
+    const u2 = uvArr[i2 * 2],
+      v2 = uvArr[i2 * 2 + 1];
+
+    // Strip hidden internal tongue / oral-cavity triangles strictly at mouth height (ym < 1.66m, never touching top hair crown y > 1.72m!)
+    if (isMaleHead) {
+      const ym = (posArr[i0 * 3 + 1] + posArr[i1 * 3 + 1] + posArr[i2 * 3 + 1]) / 3;
+      if (ym < 1.66) {
+        const isTongueIsland = (u: number, v: number) => v < 0.145 && (u < 0.165 || u > 0.835);
+        if (isTongueIsland(u0, v0) || isTongueIsland(u1, v1) || isTongueIsland(u2, v2)) {
+          continue;
+        }
+        if (nrmArr) {
+          const zm = (posArr[i0 * 3 + 2] + posArr[i1 * 3 + 2] + posArr[i2 * 3 + 2]) / 3;
+          const xm = Math.abs((posArr[i0 * 3] + posArr[i1 * 3] + posArr[i2 * 3]) / 3);
+          const nzm = (nrmArr[i0 * 3 + 2] + nrmArr[i1 * 3 + 2] + nrmArr[i2 * 3 + 2]) / 3;
+          if (ym > 1.575 && zm > 0.075 && xm < 0.036 && nzm < -0.18) {
+            continue;
+          }
+        }
+      }
+    }
+
+    const maxU = Math.max(u0, u1, u2);
+    const minU = Math.min(u0, u1, u2);
+    if (maxU - minU > 0.48) {
+      if (u0 < 0.42) i0 = getWrappedVert(i0);
+      if (u1 < 0.42) i1 = getWrappedVert(i1);
+      if (u2 < 0.42) i2 = getWrappedVert(i2);
+    }
+    outIdx.push(i0, i1, i2);
+  }
+
+  g.setAttribute('position', new T.Float32BufferAttribute(posArr, 3));
+  if (nrmArr) g.setAttribute('normal', new T.Float32BufferAttribute(nrmArr, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uvArr, 2));
+  g.setIndex(outIdx);
+  return g;
+}
 
 // Only the small posed geometry is unique to 711. Share the visitors' original texture maps.
-// The lightweight pose retains every body part, per-visitor colour and UV.
+// Always load `mona-detail.mo.glb` (~183 KB, shared across instances) so visitors within 18m render
+// full 5,000-triangle watertight heads, smooth hair, and clean collars with zero decimation holes!
 export async function makeAudience(lite = false, ambient = false) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [pose, detail, female, male] = await Promise.all([
-    loader.loadAsync(lite ? './models/mona-crowd-lite.mo.glb' : './models/mona-crowd-v2.mo.glb'),
-    lite ? null : loader.loadAsync('./models/mona-detail.mo.glb').catch(() => null),
+  const [poseGltf, detailGltf, female, male] = await Promise.all([
+    loadCachedGlb(loader, lite ? './models/mona-crowd-lite.mo.glb' : './models/mona-crowd-v2.mo.glb'),
+    loadCachedGlb(loader, './models/mona-detail.mo.glb').catch(() => null),
     loadHumanAsset('female', true),
     loadHumanAsset('male', true),
     loadPortraits(),
   ]);
+  const pose = { scene: poseGltf.scene.clone(true) };
+  const detail = detailGltf ? { scene: detailGltf.scene.clone(true) } : null;
   const maps = new Map<string, T.Texture>();
   for (const [key, asset] of [
     ['female', female],
@@ -116,6 +218,9 @@ export async function makeAudience(lite = false, ambient = false) {
       const texture = (m.material.map as T.Texture).clone();
       texture.offset.set(0, 0);
       texture.repeat.set(1, 1);
+      texture.wrapS = T.RepeatWrapping;
+      texture.wrapT = T.ClampToEdgeWrapping;
+      texture.needsUpdate = true;
       maps.set(id, texture);
     });
   const people = pack(ambient);
@@ -150,9 +255,9 @@ export async function makeAudience(lite = false, ambient = false) {
           new T.InstancedBufferAttribute(new Float32Array(people.length), 1).setUsage(T.DynamicDrawUsage)
         );
     }
-    if (/Head|Eye/.test(mat.name)) {
-      g.setAttribute('portraitId', new T.InstancedBufferAttribute(new Float32Array(people.length), 1).setUsage(T.DynamicDrawUsage));
-    }
+      if (mat.name.includes('Head')) {
+        g.setAttribute('portraitId', new T.InstancedBufferAttribute(new Float32Array(people.length), 1).setUsage(T.DynamicDrawUsage));
+      }
     const mesh = new T.InstancedMesh(g, mat, people.length);
     mesh.frustumCulled = false; // culled per visitor below
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -170,14 +275,17 @@ export async function makeAudience(lite = false, ambient = false) {
     lod.scene.traverse((m) => {
       if (!(m instanceof T.Mesh)) return;
       const name: string = m.material.name;
-      const g: T.BufferGeometry = m.geometry;
-      g.applyMatrix4(m.matrixWorld);
-      const mat = m.material as T.MeshStandardMaterial;
+      const rawGeo: T.BufferGeometry = m.geometry.clone();
+      rawGeo.applyMatrix4(m.matrixWorld);
+      const g: T.BufferGeometry = repairCrowdGeometry(rawGeo, name);
+      rawGeo.dispose();
+      const mat = (m.material as T.MeshStandardMaterial).clone();
       mat.map = maps.get(name) ?? null;
       mat.roughness = 0.86;
       const isSkin = /Head|Body/.test(name);
       if (name.includes('Head') || name.includes('hair')) {
         styleHead(mat, name.startsWith('female'), name.includes('hair'));
+        if (name.includes('Head')) mat.side = T.FrontSide;
       } else if (isSkin) {
         mat.side = T.DoubleSide;
         mat.onBeforeCompile = (shader) => {
@@ -188,20 +296,34 @@ export async function makeAudience(lite = false, ambient = false) {
         };
       }
       if (name.includes('Eye') && mat.map) {
-        mat.customProgramCacheKey = () => name;
-        mat.roughness = 0.55;
+        const isMaleEye = name.includes('Eyeball');
+        mat.customProgramCacheKey = () => 'crowd-3d-eye-v3-' + name;
+        mat.roughness = 0.22;
+        mat.metalness = 0.0;
         mat.onBeforeCompile = (shader) => {
           shader.fragmentShader = shader.fragmentShader.replace(
             '#include <color_fragment>',
             `#include <color_fragment>
-          vec2 eyeUV = vMapUv - vec2(0.5, ${name.includes('Eyeball') ? '0.605' : '0.5'});
-          float iris = 1.0 - smoothstep(0.086, 0.118, length(eyeUV));
-          diffuseColor.rgb *= mix(vec3(0.54), vec3(0.26,0.28,0.32), iris);
-          totalEmissiveRadiance += diffuseColor.rgb * 0.22 + vec3(0.58) * (1.0 - smoothstep(0.007, 0.019, length(eyeUV - vec2(-0.037,-0.039))));`
+          vec2 eyeCenter = vec2(0.500, ${isMaleEye ? '0.605' : '0.500'});
+          vec2 eyeUV = (vMapUv - eyeCenter) * ${isMaleEye ? '0.88' : '0.72'};
+          float rEye = length(eyeUV);
+          float scleraMask = smoothstep(0.095, 0.122, rEye);
+          float irisRing = (1.0 - scleraMask) * smoothstep(0.036, 0.052, rEye);
+          float pupilMask = 1.0 - smoothstep(0.034, 0.048, rEye);
+          // Natural gallery-balanced sclera & deep espresso-brown iris with upper-eyelid contact shadow (no glowing white eyeballs!)
+          float lidShade = 0.68 + 0.32 * smoothstep(-0.07, 0.06, eyeUV.y);
+          vec3 scleraCol = mix(vec3(0.38, 0.35, 0.34), vec3(0.48, 0.46, 0.45), smoothstep(0.20, 0.11, rEye)) * lidShade;
+          vec3 irisCol = vec3(0.048, 0.030, 0.020) * lidShade;
+          vec3 eyeRgb = mix(scleraCol, irisCol, irisRing);
+          eyeRgb = mix(eyeRgb, vec3(0.010, 0.009, 0.009), pupilMask);
+          diffuseColor.rgb = eyeRgb;
+          float catchlight = 1.0 - smoothstep(0.006, 0.016, length(eyeUV - vec2(-0.026, -0.026)));
+          totalEmissiveRadiance += eyeRgb * 0.12 + vec3(0.46) * catchlight;`
           );
         };
       }
-      if (/Head|Eye/.test(name)) applyPortrait(mat, name.startsWith('female'), name.includes('Eye'));
+      // Project 2D portrait complexion strictly onto Head skin — never onto 3D eyeballs (which caused off-axis double-iris artifacts!)
+      if (name.includes('Head')) applyPortrait(mat, name.startsWith('female'), false);
       const top = /outfit_top|avaturn_look/.test(name);
       if (top) {
         dressAudience(mat, name.startsWith('female'));
@@ -218,7 +340,7 @@ export async function makeAudience(lite = false, ambient = false) {
         g,
         mat,
         name.startsWith('female'),
-        top ? 'top' : isSkin || name.includes('Eye') ? 'skin' : name.includes('hair') ? 'hair' : 'shade',
+        top ? 'top' : name.includes('Eye') ? 'eye' : isSkin ? 'skin' : name.includes('hair') ? 'hair' : 'shade',
         detailed.has(name) ? lod === detail : null
       );
     });
@@ -368,13 +490,14 @@ export async function makeAudience(lite = false, ambient = false) {
       // Hysteresis prevents switching back and forth as visitors sway.
       // From behind we only need the silhouette and hair, so switch later.
       const facing = vx * Math.sin(dummy.rotation.y) + vz * Math.cos(dummy.rotation.y) < 0;
-      const radius = (facing ? 2.6 : 1.85) + (person.close ? 0.25 : 0);
-      person.close = vx * vx + vz * vz < radius * radius;
+      const radius = (facing ? 20.0 : 18.0) + (person.close ? 0.5 : 0);
+      person.close = Boolean(detail) && vx * vx + vz * vz < radius * radius;
+      const neutralEye = new T.Color('#ffffff');
       for (const { mesh, tint, female, close } of batches) {
         if (close !== null && close !== person.close) continue;
         if (female !== null && female !== person.female) continue;
         if (visitor && tint === 'glasses') continue;
-        const color = person[tint];
+        const color = tint === 'eye' ? neutralEye : person[tint];
         if (!color) continue;
         const { style, face, stubbleAmount, portraitId } = mesh.geometry.attributes;
         if (portraitId) portraitId.setX(mesh.count, person.portrait);

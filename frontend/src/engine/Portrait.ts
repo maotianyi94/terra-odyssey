@@ -202,22 +202,21 @@ export function applyPortrait(
       if (portraitId > 0.5) {
         float lateral = abs(point.x);
         float low = -point.y;
-        float midface = smoothstep(-45.0,-5.0,point.z) * (1.0-smoothstep(54.0,83.0,lateral));
+        float midface = smoothstep(-22.0,6.0,point.z) * (1.0-smoothstep(54.0,83.0,lateral));
         float nasal = (1.0-smoothstep(4.0,22.0,lateral)) * smoothstep(-36.0,4.0,low) * (1.0-smoothstep(36.0,57.0,low));
         float jaw = smoothstep(38.0,93.0,low)*(1.0-smoothstep(98.0,133.0,low));
         float age = step(1.5,portraitId) - step(2.5,portraitId) + step(3.5,portraitId);
-        vec3 shift = vec3(point.x * jaw * ${female ? 'mix(-0.028,-0.054,age)' : 'mix(0.012,0.055,age)'},0.0,
-                          -nasal * ${female ? 'mix(5.5,3.5,age)' : 'mix(12.5,11.0,age)'} + 2.0*smoothstep(14.0,40.0,lateral));
+        vec3 shift = vec3(point.x * jaw * ${female ? 'mix(-0.022,-0.042,age)' : 'mix(0.010,0.042,age)'},0.0,
+                          -nasal * ${female ? 'mix(2.2,1.4,age)' : 'mix(3.6,2.8,age)'} + 1.4*smoothstep(14.0,40.0,lateral));
         ${
           !female
             ? `
-          // Ease the deep brow and projection of the lower face into the cheek plane.
+          // Gentle brow and lip relief keeping outer skin strictly outside inner mouth and eyeball planes.
           float lip = smoothstep(32.0,54.0,low)*(1.0-smoothstep(83.0,125.0,low));
           float brow = smoothstep(-60.0,-20.0,low)*(1.0-smoothstep(-18.0,5.0,low));
-          shift.z -= (1.0-smoothstep(8.0,54.0,lateral))*(5.0*lip + 4.5*brow);
-          shift.z += 3.0 * nasal * step(2.5,portraitId);
-          shift.y += nasal * 2.0;
-          shift.z -= 1.4 * smoothstep(12.0,28.0,low) * (1.0-smoothstep(42.0,55.0,low));
+          shift.z -= (1.0-smoothstep(8.0,54.0,lateral))*(1.6*lip + 2.2*brow);
+          shift.z += 1.4 * nasal * step(2.5,portraitId);
+          shift.y += nasal * 1.1;
         `
             : ''
         }

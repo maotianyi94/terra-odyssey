@@ -84,22 +84,25 @@ const dyeHair = `
   vec3 dyed = (hairDye + 0.005) * (0.24 + 1.42*sqrt(lightness));
 `;
 const dyeScalp = `
-  float edge = abs(vMapUv.x-0.5);
+  float wrappedU = fract(vMapUv.x);
+  float edge = abs(wrappedU-0.5);
   float temple = smoothstep(0.165,0.27,edge);
   float brow = 1.0-smoothstep(0.14,0.23,vMapUv.y);
   // Follow the beard on the male head UV island, excluding the lips and nose.
   float jawTop = 0.57 - 0.21 * smoothstep(0.06,0.20,edge);
   float beard = smoothstep(jawTop-0.03,jawTop+0.025,vMapUv.y) *
     (1.0-smoothstep(0.645,0.724,vMapUv.y)) * (1.0-smoothstep(0.19,0.233,edge));
-  float pigment = 1.0-smoothstep(0.15,0.43,lightness);
+  float pigment = 1.0-smoothstep(0.15,0.46,lightness);
+  float backHead = smoothstep(0.28,0.38,edge) * (1.0-smoothstep(0.47,0.63,vMapUv.y));
+  float backPigment = 1.0-smoothstep(0.26,0.62,lightness);
   float scalp = max(brow, temple*(1.0-smoothstep(0.47,0.67,vMapUv.y)));
-  float roots = min(1.0,pigment*scalp*1.18);
-  float sweep = vMapUv.x + 0.09*sin(8.5*vMapUv.y+vMapUv.x*4.7) + 0.003*sin(vMapUv.y*93.0+vMapUv.x*32.0);
+  float roots = min(1.0, max(pigment*scalp*1.18, backPigment*backHead*1.22));
+  float sweep = wrappedU + 0.09*sin(8.5*vMapUv.y+wrappedU*4.7) + 0.003*sin(vMapUv.y*93.0+wrappedU*32.0);
   float fuzz = texture2D(surfaceDetail,vec2(sweep*6.0,vMapUv.y)).a;
   float tufts = texture2D(surfaceDetail,vec2(sweep*1.45,vMapUv.y)).a;
   vec3 lockDye = (hairTint + 0.005) * (0.43 + 2.3*sqrt(lightness)) * (0.36+0.91*fuzz+0.46*tufts);
   diffuseColor.rgb = mix(diffuseColor.rgb, dyed, pigment * beard * 0.86);
-  diffuseColor.rgb = mix(diffuseColor.rgb,lockDye,roots*0.92);
+  diffuseColor.rgb = mix(diffuseColor.rgb,lockDye,roots*0.94);
   vec3 stubble = vec3(0.57,0.363,0.256) * diffuse.rgb * (0.75 + min(0.30,lightness));
   diffuseColor.rgb = mix(diffuseColor.rgb,stubble,shaved * beard * pigment * 0.91);
 `;
@@ -221,8 +224,8 @@ const cloth = `
   } else if (pattern > 1.5 && pattern < 2.5) {
     accent = max(smoothstep(1.35,1.36,y), 1.0-smoothstep(0.013,0.013+seam,abs(y-1.29)));
   } else if (pattern > 2.5) {
-    float openFront = (1.0-smoothstep(0.062,0.067,x))*smoothstep(0.05,0.08,clothPosition.z);
-    accent = max(openFront, smoothstep(0.18,0.20,x));
+    float collarBand = smoothstep(1.425, 1.448, y) * (1.0 - smoothstep(0.085, 0.105, x));
+    accent = max(collarBand, smoothstep(0.176, 0.194, x));
   }
   vec3 fabric = mix(baseDye,trim,accent*upper);
   float weave = dot(diffuseColor.rgb,vec3(0.3,0.59,0.11));
