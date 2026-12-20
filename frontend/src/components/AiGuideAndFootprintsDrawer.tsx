@@ -33,6 +33,8 @@ interface AiGuideAndFootprintsDrawerProps {
   onAskGuide: (question: string) => Promise<string>;
   onCreateFootprint: (message: string, mood: string) => Promise<void>;
   onLikeFootprint: (id: number) => Promise<void>;
+  selfUserId?: string;
+  onDeleteFootprint?: (id: number) => Promise<void>;
   onTeleportFootprint: (fp: FootprintItem) => void;
   onClose: () => void;
 }
@@ -48,6 +50,8 @@ export const AiGuideAndFootprintsDrawer: React.FC<AiGuideAndFootprintsDrawerProp
   onAskGuide,
   onCreateFootprint,
   onLikeFootprint,
+  selfUserId,
+  onDeleteFootprint,
   onTeleportFootprint,
   onClose,
 }) => {
@@ -246,6 +250,16 @@ export const AiGuideAndFootprintsDrawer: React.FC<AiGuideAndFootprintsDrawerProp
                       <Heart size={13} />
                       <span>共鸣 {fp.likes}</span>
                     </button>
+                    {selfUserId && fp.ssoId === selfUserId && onDeleteFootprint && (
+                      <button
+                        type="button"
+                        className="fp-action-link fp-action-danger"
+                        onClick={() => onDeleteFootprint(fp.id)}
+                        title="删除我的这条足迹"
+                      >
+                        <span>删除</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

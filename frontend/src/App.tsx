@@ -1,5 +1,6 @@
 import { RenderBudget } from './engine/RenderBudget';
-import {locationAt,metres,floorAt} from './data/paris';
+import {inParis,locationAt,metres,floorAt,stops as parisStops,levels as parisLevels} from './data/paris';
+import { shanghaiLocationAt } from './data/shanghai';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -165,6 +166,36 @@ const LOCAL_SEED_FOOTPRINTS: FootprintItem[] = [
     likes: 46,
     createdAt: new Date().toISOString(),
   },
+  {
+    id: 107,
+    authorName: '林晚 · 海派漫游者',
+    landmarkId: 'shanghai',
+    ...shanghaiLocationAt(-60, 12),
+    posX: -60,
+    posY: 1.6,
+    posZ: 12,
+    season: 'autumn',
+    timeOfDay: 19.5,
+    message: '华灯初上站在外滩亲水平台吹着黄浦江的晚风，身后是海关大钟的鎏金灯光，对岸东方明珠与陆家嘴三件套像未来之城一样亮起！',
+    mood: '惊艳',
+    likes: 64,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 108,
+    authorName: 'Mia · 童话追光人',
+    landmarkId: 'shanghai',
+    ...shanghaiLocationAt(735, 22),
+    posX: 735,
+    posY: 0.2,
+    posZ: 22,
+    season: 'spring',
+    timeOfDay: 20.3,
+    message: '刚从新天地石库门和东方明珠259米全透明悬空廊一路逛到迪士尼！晚上八点奇幻童话城堡上空绽放3D烟花，旁边的创极速光轮蓝光太酷了！',
+    mood: '浪漫',
+    likes: 58,
+    createdAt: new Date().toISOString(),
+  },
 ];
 
 const SEASON_SHORT: Record<SeasonId, string> = {
@@ -183,6 +214,12 @@ function getRegionalWeatherOptions(
         ['clear', '晴天'],
         ['overcast', '阴天'],
         ['rain', '巴黎小雨'],
+      ];
+    case 'shanghai_metropolis':
+      return [
+        ['clear', '魔都晴空'],
+        ['overcast', '江风轻云'],
+        ['rain', '江南烟雨'],
       ];
     case 'royal_garden':
       return [
@@ -280,7 +317,7 @@ function parseCloudStay(raw: CloudStayPayload | null | undefined) {
     if (
       !place ||
       (id === 'louvre'
-        ? view.x < -3560 || view.x > 395 || view.z < -520 || view.z > 1500
+        ? !inParis(view.x,view.z)
         : Math.abs(view.x) > 54 || Math.abs(view.z) > 50)
     ) {
       return undefined;
@@ -347,7 +384,12 @@ function Journey() {
   const [pose, setPose] = useState<TravelerPose>('idle');
   const [currentFloor, setCurrentFloor] = useState<LouvreFloorTag>(floorAt(liveMotionRef.current.y));
   const [playerCoords, setPlayerCoords] = useState<[number, number, number]>(() => { const {x,y,z}=liveMotionRef.current; return [x,y,z]; });
-  const coordinates=destination.id==='louvre'?locationAt(playerCoords[0],playerCoords[2]):{lat:destination.lat,lng:destination.lng};
+  const coordinates =
+    destination.id === 'louvre'
+      ? locationAt(playerCoords[0], playerCoords[2])
+      : destination.id === 'shanghai'
+      ? shanghaiLocationAt(playerCoords[0], playerCoords[2])
+      : { lat: destination.lat, lng: destination.lng };
   const [playerRotY, setPlayerRotY] = useState<number>(liveMotionRef.current.rotY);
   const [activeHotspot, setActiveHotspot] = useState<CulturalHotspot | null>(null);
   const [directInspectArt, setDirectInspectArt] = useState<ArtworkDetail | null>(null);
@@ -355,6 +397,7 @@ function Journey() {
   const [isIndoors, setIsIndoors] = useState<boolean>(false);
   const [ridingBike, setRidingBike] = useState<boolean>(false);
   const [aboardBoat, setAboardBoat] = useState<boolean>(false);
+  const [boatZone, setBoatZone] = useState<string>('');
   const [isFirstPerson, setIsFirstPerson] = useState<boolean>(false);
   const [cloudTransition, setCloudTransition] = useState<{
     dir: 'climbing' | 'diving';
@@ -363,6 +406,7 @@ function Journey() {
   const cloudTimersRef = useRef<number[]>([]);
   const [nearbyFootprint, setNearbyFootprint] = useState<FootprintItem | null>(null);
   const [footprints, setFootprints] = useState<FootprintItem[]>([]);
+  const [selfUserId, setSelfUserId] = useState<string>('');
   const [telemetry, setTelemetry] = useState<FlightTelemetry | null>(null);
 
   // Modals, Drawers & Real-Time Multiplayer State
@@ -407,6 +451,48 @@ function Journey() {
   const [selfKey, setSelfKey] = useState<string>('');
   const [wsConnected, setWsConnected] = useState<boolean>(false);
   const [onlinePeers, setOnlinePeers] = useState<PeerTraveler[]>([]);
+  // 联机 peer 的真相源：ref 保存最新数据并直接驱动 3D 场景；onlinePeers state 只是给抽屉/HUD 的节流镜像，
+  // 避免每条 peer_move（每人约 10Hz）都触发整个 App 重渲染。
+  const peersRef = useRef<Map<string, PeerTraveler>>(new Map());
+  const peerWsAtRef = useRef<Map<string, number>>(new Map());
+  const wsConnectedRef = useRef(false);
+  const peersPublishRef = useRef({ last: 0, timer: 0, keys: '' });
+  const lastHttpAvatarRef = useRef<{ avatar: AvatarConfig | null; at: number }>({ avatar: null, at: 0 });
+  const publishPeers = useCallback(() => {
+    const st = peersPublishRef.current;
+    const keys = Array.from(peersRef.current.keys()).sort().join('|');
+    const flush = () => {
+      st.last = Date.now();
+      st.keys = keys;
+      if (st.timer) {
+        clearTimeout(st.timer);
+        st.timer = 0;
+      }
+      setOnlinePeers(Array.from(peersRef.current.values()));
+    };
+    // 有人加入/离开：立即刷新；仅位置/地点变化：最多每秒刷新一次
+    if (keys !== st.keys || Date.now() - st.last >= 1000) {
+      flush();
+    } else if (!st.timer) {
+      st.timer = window.setTimeout(() => {
+        st.timer = 0;
+        st.last = Date.now();
+        st.keys = Array.from(peersRef.current.keys()).sort().join('|');
+        setOnlinePeers(Array.from(peersRef.current.values()));
+      }, 1000 - (Date.now() - st.last));
+    }
+  }, []);
+  const resetPeers = useCallback(() => {
+    peersRef.current.clear();
+    peerWsAtRef.current.clear();
+    const st = peersPublishRef.current;
+    if (st.timer) clearTimeout(st.timer);
+    st.timer = 0;
+    st.keys = '';
+    st.last = Date.now();
+    setOnlinePeers([]);
+    worldCtrlRef.current?.syncPeers([]);
+  }, []);
   const [mpChats, setMpChats] = useState<MultiplayerChatItem[]>([]);
   const [mpToast, setMpToast] = useState<string | null>(null);
 
@@ -507,9 +593,10 @@ function Journey() {
 
   useEffect(() => {
     const request = new AbortController();
-    fetch('./api/whoami', { signal: request.signal })
+    fetch('/api/whoami', { signal: request.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
+        if (!request.signal.aborted && data?.user?.userId) setSelfUserId(String(data.user.userId));
         if (!request.signal.aborted && data?.profile) {
           if (!avatarSaved.current && data.profile.avatar) {
             setAvatar((prev) => ({ ...prev, ...data.profile.avatar }));
@@ -549,36 +636,7 @@ function Journey() {
           }
         }
       })
-      .catch(() => {
-        // Static CDN fallback (e.g. GitHub Pages): restore locally saved avatar & stay
-        try {
-          const localAv = window.localStorage.getItem('terra_public_avatar');
-          if (localAv && !avatarSaved.current) {
-            const parsedAv = JSON.parse(localAv);
-            setAvatar((prev) => ({ ...prev, ...parsedAv }));
-            worldCtrlRef.current?.updateAvatar({ ...INITIAL_AVATAR, ...parsedAv });
-          }
-          const localStay = window.localStorage.getItem('terra_public_stay');
-          if (localStay && !cloudStayAppliedRef.current && !initialRoomInfo.fromInviteUrl) {
-            const parsed = parseCloudStay(JSON.parse(localStay));
-            if (parsed && worldCtrlRef.current) {
-              cloudStayAppliedRef.current = true;
-              void (async () => {
-                if (parsed.place.id !== stateRef.current.destination.id) {
-                  const ok = await landRef.current(parsed.place, 0);
-                  if (!ok) return;
-                }
-                worldCtrlRef.current?.restoreView(parsed.view);
-                setCurrentFloor(floorAt(parsed.view.y));
-                setPlayerCoords([parsed.view.x, parsed.view.y, parsed.view.z]);
-                setPlayerRotY(parsed.view.heading);
-              })();
-            }
-          }
-        } catch {
-          // ignore
-        }
-      });
+      .catch(() => {});
     return () => request.abort();
   }, [initialRoomInfo.fromInviteUrl, origin.spawnPoint, showToast]);
 
@@ -593,7 +651,7 @@ function Journey() {
     async function refresh() {
       let items = LOCAL_SEED_FOOTPRINTS.filter((f) => f.landmarkId === landmarkId);
       try {
-        const resp = await fetch('./api/footprints?landmarkId=' + encodeURIComponent(landmarkId),
+        const resp = await fetch('/api/footprints?landmarkId=' + encodeURIComponent(landmarkId),
           { signal: request.signal });
         if (resp.ok) {
           const data = await resp.json();
@@ -618,30 +676,14 @@ function Journey() {
     async (patch: { avatar: Partial<AvatarConfig> } | { visitedLandmarks: string[]; addFlightKm: number }) => {
       const request = new AbortController();
       const timeout = window.setTimeout(() => request.abort(), 12000);
-      const applyStaticAvatarFallback = () => {
-        if ('avatar' in patch) {
-          avatarSaved.current = true;
-          setAvatar((prev) => {
-            const next = { ...prev, ...patch.avatar };
-            worldCtrlRef.current?.updateAvatar(next);
-            try {
-              window.localStorage.setItem('terra_public_avatar', JSON.stringify(next));
-            } catch {
-              // ignore
-            }
-            return next;
-          });
-        }
-        return true;
-      };
       try {
-        const resp = await fetch('./api/profile', {
+        const resp = await fetch('/api/profile', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           signal: request.signal,
           body: JSON.stringify(patch),
         });
-        if (!resp.ok) return applyStaticAvatarFallback();
+        if (!resp.ok) return false;
         const { profile } = await resp.json();
         if ('avatar' in patch) {
           if (!profile?.avatar) return false;
@@ -655,7 +697,7 @@ function Journey() {
         }
         return true;
       } catch {
-        return applyStaticAvatarFallback();
+        return false;
       } finally {
         window.clearTimeout(timeout);
       }
@@ -674,7 +716,7 @@ function Journey() {
       let parisPoint: [number, number] | undefined;
       if (target.id.startsWith('wild_')) {
         const [x,z] = metres(target.lat,target.lng);
-        if (x >= -3560 && x <= 395 && z >= -520 && z <= 1500) {
+        if (inParis(x,z)) {
           parisPoint = [x,z];
           target = WORLD_DESTINATIONS[0];
         }
@@ -744,7 +786,13 @@ function Journey() {
     const place = stateRef.current.destination;
     if (stateRef.current.mode === 'world') {
       const v = worldCtrlRef.current!.viewpoint;
-      ec.setPositionToDestination(place.id === 'louvre' ? {...place,...locationAt(v.x,v.z)} : place);
+      ec.setPositionToDestination(
+        place.id === 'louvre'
+          ? { ...place, ...locationAt(v.x, v.z) }
+          : place.id === 'shanghai'
+          ? { ...place, ...shanghaiLocationAt(v.x, v.z) }
+          : place
+      );
     }
     return ec;
   }, [ensureEarthCtrl]);
@@ -775,33 +823,65 @@ function Journey() {
 
   const handleToggleBicycle = useCallback(() => {
     const ctrl = worldCtrlRef.current;
-    if (!ctrl || stateRef.current.destination.id !== 'louvre') return;
+    const destId = stateRef.current.destination.id;
+    if (!ctrl || (destId !== 'louvre' && destId !== 'shanghai')) return;
     if (!ctrl.ridingBike && stateRef.current.mode === 'world') {
       const next = ctrl.toggleBicycle();
       setRidingBike(next);
       if (next) {
-        showToast('已骑上巴黎复古单车 · 沿香榭丽舍大道直抵凯旋门（按 B 键停靠下车）');
+        showToast(
+          destId === 'shanghai'
+            ? '已骑上城市单车 · 可跨外白渡桥畅游外滩、新天地、东方明珠与迪士尼大道（按 B 下车）'
+            : '已骑上巴黎复古单车 · 沿香榭丽舍大道直抵凯旋门（按 B 键停靠下车）'
+        );
       } else {
-        showToast('请在卢浮宫馆外广场或街道使用复古单车');
+        showToast(
+          destId === 'shanghai'
+            ? '请在户外街道或滨江步道使用单车（悬空观光廊与室内禁行）'
+            : '请在卢浮宫馆外广场或街道使用复古单车'
+        );
       }
       return;
     }
     const next = ctrl.toggleBicycle();
     setRidingBike(next);
-    showToast('已停靠复古单车，恢复步行漫游');
+    showToast('已停靠单车，恢复步行漫游');
   }, [showToast]);
 
   const handleToggleSeineBoat = useCallback(() => {
     const ctrl = worldCtrlRef.current;
-    if (!ctrl || stateRef.current.destination.id !== 'louvre') return;
+    const destId = stateRef.current.destination.id;
+    if (!ctrl || (destId !== 'louvre' && destId !== 'shanghai')) return;
     const next = ctrl.toggleSeineBoat();
     setAboardBoat(next);
     if (next) {
       setRidingBike(false);
-      showToast('已登上塞纳河游船顶层观景甲板 · 可在甲板自由走动赏景');
+      showToast(
+        destId === 'shanghai'
+          ? '已登上黄浦江双层观光游轮 · 可在甲板自由走动饱览外滩与东方明珠两岸风光'
+          : '已登上塞纳河游船顶层观景甲板 · 可在甲板自由走动赏景'
+      );
     } else {
-      showToast('已下船回到卡鲁塞尔桥塞纳河岸');
+      showToast(
+        destId === 'shanghai' ? '已下船回到黄浦江滨江岸畔' : '已下船回到卡鲁塞尔桥塞纳河岸'
+      );
     }
+  }, [showToast]);
+
+  const handleTogglePearlSkywalk = useCallback(() => {
+    const ctrl = worldCtrlRef.current;
+    if (!ctrl || stateRef.current.destination.id !== 'shanghai') return;
+    const onSkywalk = ctrl.togglePearlSkywalk();
+    setRidingBike(false);
+    setAboardBoat(false);
+    const vp = ctrl.viewpoint;
+    setPlayerCoords([vp.x, vp.y, vp.z]);
+    setPlayerRotY(vp.heading);
+    showToast(
+      onSkywalk
+        ? '已乘高速观光电梯直达东方明珠 259米全透明悬空观光廊 · 低头即可透过玻璃俯瞰黄浦江！'
+        : '已乘观光电梯返回东方明珠塔下环形广场'
+    );
   }, [showToast]);
   const landRef = useRef(landAtDestination);
   landRef.current = landAtDestination;
@@ -842,17 +922,11 @@ function Journey() {
       const hash = `${id}|${Math.round(vp.x * 2)}|${Math.round(vp.y * 2)}|${Math.round(vp.z * 2)}|${vp.first ? 1 : 0}`;
       if (previous !== hash) {
         previous = hash;
-        const stayPayload = { id, lat, lng, view: vp };
-        try {
-          window.localStorage.setItem('terra_public_stay', JSON.stringify(stayPayload));
-        } catch {
-          // ignore
-        }
-        fetch('./api/profile', {
+        fetch('/api/profile', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           keepalive: true,
-          body: JSON.stringify({ lastStay: stayPayload }),
+          body: JSON.stringify({ lastStay: { id, lat, lng, view: vp } }),
         }).catch(() => {});
       }
     };
@@ -1087,7 +1161,8 @@ function Journey() {
           dt,
           elapsed,
           keysRef.current,
-          nextTime,
+          // 游戏时钟 = 出发地的当地太阳时；地球晨昏线需要 UTC：UTC = 当地时 - 经度/15
+          (((nextTime - st.destination.lng / 15) % 24) + 24) % 24,
           st.season,
           joystickRef.current
         );
@@ -1141,6 +1216,7 @@ function Journey() {
           setIsIndoors(frame.isIndoors);
           setRidingBike(frame.ridingBike);
           setAboardBoat(frame.aboardSeineBoat);
+          setBoatZone(frame.boatZone);
           setIsFirstPerson(frame.firstPerson);
           setActiveHotspot((prev) =>
             prev?.id === frame.activeHotspot?.id ? prev : frame.activeHotspot
@@ -1173,6 +1249,72 @@ function Journey() {
       renderer.dispose();
     };
   }, []);
+
+  // 深链 ?dest=<id>：直接降落到指定目的地（分享链接 + 发布前冒烟测试用），优先级高于云端恢复位置。
+  // 同时暴露只读的 window.__terra 状态，供冒烟脚本判断当前目的地与首帧/帧率。
+  useEffect(() => {
+    (window as unknown as { __terra?: unknown }).__terra = {
+      get dest() {
+        return stateRef.current.destination.id;
+      },
+      get mode() {
+        return stateRef.current.mode;
+      },
+      get first() {
+        return performanceRef.current.first;
+      },
+      get fps() {
+        return performanceRef.current.fps;
+      },
+      get tier() {
+        return performanceRef.current.tier;
+      },
+      get peers() {
+        return peersRef.current.size;
+      },
+      get pos() {
+        const m = liveMotionRef.current;
+        return [m.x, m.y, m.z];
+      },
+    };
+    let id: string | null = null;
+    try {
+      id = new URLSearchParams(window.location.search).get('dest');
+    } catch {
+      // ignore
+    }
+    const target = id ? WORLD_DESTINATIONS.find((d) => d.id === id) : undefined;
+    if (!target) return;
+    cloudStayAppliedRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    // 可选：&at=<巴黎站点 id>（如 concorde / etoile / tuileries）或 &pos=x,z[,heading]；&time=<小时>
+    const at = params.get('at');
+    const pos = params.get('pos');
+    const time = Number(params.get('time'));
+    void (async () => {
+      if (target.id !== stateRef.current.destination.id) {
+        const ok = await landRef.current(target, 0);
+        if (!ok) return;
+      }
+      if (Number.isFinite(time) && params.has('time')) setTimeOfDay(time);
+      const stop = target.id === 'louvre' && at && at in parisStops ? parisStops[at as keyof typeof parisStops] : null;
+      const coords = pos ? pos.split(',').map(Number) : null;
+      if (stop) worldCtrlRef.current?.teleportToCoords(stop.x, parisLevels[stop.floor], stop.z, stop.heading);
+      else if (coords && coords.length >= 2 && coords.every(Number.isFinite))
+        worldCtrlRef.current?.teleportToCoords(coords[0], 0, coords[1], coords[2]);
+      // &boat=1&deck=upper|lower|bow|stern：直接登上塞纳河双层游船
+      const deckParam = params.get('deck');
+      const deckSpot = (deckParam === 'lower' || deckParam === 'bow' || deckParam === 'stern' ? deckParam : 'upper') as 'upper' | 'lower' | 'bow' | 'stern';
+      if (target.id === 'louvre' && params.get('boat') === '1' && worldCtrlRef.current?.setSeineBoatBoarding(true, deckSpot)) {
+        setAboardBoat(true);
+      }
+      const pitchP = params.has('pitch') ? Number(params.get('pitch')) : undefined;
+      const zoomP = params.has('zoom') ? Number(params.get('zoom')) : undefined;
+      if (pitchP !== undefined || zoomP !== undefined) {
+        worldCtrlRef.current?.setCameraOrbit(pitchP, zoomP);
+      }
+    })();
+  }, [setTimeOfDay]);
 
   useEffect(() => {
     const isTyping = (el: EventTarget | null) => {
@@ -1212,7 +1354,8 @@ function Journey() {
         e.code === 'KeyB' &&
         !e.repeat &&
         stateRef.current.mode === 'world' &&
-        stateRef.current.destination.id === 'louvre'
+        (stateRef.current.destination.id === 'louvre' ||
+          stateRef.current.destination.id === 'shanghai')
       ) {
         handleToggleBicycle();
       } else if (e.code === 'KeyF' && stateRef.current.mode === 'world') {
@@ -1280,7 +1423,8 @@ function Journey() {
           known || createWildernessDestination(peer.lat || 0, peer.lng || 0);
         if(!await landRef.current(targetDest, 0)) return;
       }
-      worldCtrlRef.current?.teleportNearPeer(peer);
+      // 抽屉里的 peer 是最多 1s 前的节流快照，传送时取 ref 里的最新位置
+      worldCtrlRef.current?.teleportNearPeer(peersRef.current.get(peer.key) ?? peer);
       setMpOpen(false);
       showToast(`已传送至好友 ${peer.name} 身边`);
     },
@@ -1303,6 +1447,7 @@ function Journey() {
   useEffect(() => {
     let closed = false;
     let reconnectTimer = 0;
+    let reconnectAttempt = 0;
 
     const connectWs = () => {
       if (closed) return;
@@ -1316,6 +1461,8 @@ function Journey() {
 
         ws.onopen = () => {
           if (closed) return;
+          reconnectAttempt = 0;
+          wsConnectedRef.current = true;
           setWsConnected(true);
           ws.send(
             JSON.stringify({
@@ -1332,22 +1479,17 @@ function Journey() {
             if (msg.type === 'peer_move' && msg.peer) {
               const p = msg.peer as PeerTraveler;
               if (p.key.endsWith(':' + tabIdRef.current)) return;
+              peersRef.current.set(p.key, p);
+              peerWsAtRef.current.set(p.key, Date.now());
               worldCtrlRef.current?.upsertSinglePeer(p);
-              setOnlinePeers((prev) => {
-                const idx = prev.findIndex((item) => item.key === p.key);
-                if (idx === -1) return [...prev, p];
-                const copy = prev.slice();
-                copy[idx] = p;
-                return copy;
-              });
+              publishPeers();
             } else if (msg.type === 'peer_leave' && msg.key) {
               const leftKey = String(msg.key);
-              setOnlinePeers((prev) => {
-                if (!prev.some((item) => item.key === leftKey)) return prev;
-                const next = prev.filter((item) => item.key !== leftKey);
-                worldCtrlRef.current?.syncPeers(next);
-                return next;
-              });
+              if (peersRef.current.delete(leftKey)) {
+                peerWsAtRef.current.delete(leftKey);
+                worldCtrlRef.current?.syncPeers(Array.from(peersRef.current.values()));
+                publishPeers();
+              }
             } else if (msg.type === 'chat' && msg.chat) {
               const chat = msg.chat as MultiplayerChatItem;
               if (chat.id > lastChatIdRef.current) {
@@ -1366,10 +1508,14 @@ function Journey() {
         };
 
         ws.onclose = () => {
+          wsConnectedRef.current = false;
           setWsConnected(false);
           wsRef.current = null;
           if (!closed) {
-            reconnectTimer = window.setTimeout(connectWs, 4000);
+            // 指数退避 + 随机抖动：1.5s → 3s → 6s … 上限 30s，避免服务重启时所有客户端同时重连
+            const base = Math.min(30000, 1500 * 2 ** reconnectAttempt);
+            reconnectAttempt = Math.min(reconnectAttempt + 1, 6);
+            reconnectTimer = window.setTimeout(connectWs, base * (0.7 + Math.random() * 0.6));
           }
         };
 
@@ -1377,6 +1523,7 @@ function Journey() {
           ws.close();
         };
       } catch {
+        wsConnectedRef.current = false;
         setWsConnected(false);
       }
     };
@@ -1422,15 +1569,14 @@ function Journey() {
       clearInterval(streamTimer);
       wsRef.current?.close();
     };
-  }, [applyIncomingRoomEnv, showToast]);
+  }, [applyIncomingRoomEnv, showToast, publishPeers]);
 
   // Update WebSocket room subscription whenever roomCode changes
   useEffect(() => {
     syncUrlRoomParam(roomCode);
-    setOnlinePeers([]);
+    resetPeers();
     setMpChats([]);
     lastChatIdRef.current = 0;
-    worldCtrlRef.current?.syncPeers([]);
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(
         JSON.stringify({
@@ -1440,22 +1586,28 @@ function Journey() {
         })
       );
     }
-  }, [roomCode, syncUrlRoomParam]);
+  }, [roomCode, syncUrlRoomParam, resetPeers]);
 
-  // Resilient High-Frequency HTTP Sync Fallback (400ms active / 1400ms solo — works through ALL proxies!)
+  // HTTP 通道：WS 在线时只是低频 presence 心跳 + 成员对账；WS 断开时才接管位置同步
   const runHttpMultiplayerSync = useCallback(
     async (pushEnv = false) => {
       const st = stateRef.current;
       const m = liveMotionRef.current;
+      const wsLive = wsConnectedRef.current;
+      // avatar 只在变化时或每 20s 带一次（服务端会沿用上次的 avatar）
+      const av = lastHttpAvatarRef.current;
+      const sendAvatar = av.avatar !== st.avatar || Date.now() - av.at > 20000;
+      if (sendAvatar) lastHttpAvatarRef.current = { avatar: st.avatar, at: Date.now() };
       try {
-        const resp = await fetch('./api/multiplayer/sync', {
+        const resp = await fetch('/api/multiplayer/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             tabId: tabIdRef.current,
             roomCode: st.roomCode,
             nickname: st.avatar.nickname,
-            avatar: st.avatar,
+            ...(sendAvatar ? { avatar: st.avatar } : {}),
+            wsActive: wsLive,
             mode: st.mode,
             landmarkId: st.destination.id,
             landmarkName: st.destination.name,
@@ -1477,10 +1629,32 @@ function Journey() {
         const data = await resp.json();
         if (data.selfKey) setSelfKey(data.selfKey);
 
-        if (Array.isArray(data.peers)) {
-          const peers = data.peers.filter((p: PeerTraveler) => p.key !== data.selfKey);
-          setOnlinePeers(peers);
+        if (Array.isArray(data.peers) && data.roomCode === stateRef.current.roomCode) {
+          const serverPeers: PeerTraveler[] = data.peers.filter(
+            (p: PeerTraveler) => p.key !== data.selfKey
+          );
+          const map = peersRef.current;
+          const wsAt = peerWsAtRef.current;
+          const now = Date.now();
+          const live = wsConnectedRef.current;
+          const seen = new Set<string>();
+          for (const p of serverPeers) {
+            seen.add(p.key);
+            // WS 在线且 2.5s 内收到过该 peer 的 WS 帧：保留更新鲜的 WS 数据，不用 HTTP 快照覆盖
+            if (live && now - (wsAt.get(p.key) ?? 0) < 2500) continue;
+            map.set(p.key, p);
+          }
+          for (const k of Array.from(map.keys())) {
+            if (seen.has(k)) continue;
+            // 服务端已没有这个人，且 WS 也 5s 没听到他 → 移除
+            if (!live || now - (wsAt.get(k) ?? 0) > 5000) {
+              map.delete(k);
+              wsAt.delete(k);
+            }
+          }
+          const peers = Array.from(map.values());
           worldCtrlRef.current?.syncPeers(peers);
+          publishPeers();
 
           // If user opened a friend's ?room=XXXXXX invite link, auto-teleport beside friend on join!
           if (!autoTeleportedInviteRef.current && peers.length > 0) {
@@ -1512,22 +1686,24 @@ function Journey() {
         // silent network retry
       }
     },
-    [applyIncomingRoomEnv, handleTeleportToPeer, showToast]
+    [applyIncomingRoomEnv, handleTeleportToPeer, showToast, publishPeers]
   );
 
+  const hasPeers = onlinePeers.length > 0;
   useEffect(() => {
     runHttpMultiplayerSync(false);
-    const intervalMs = roomCode !== 'WORLD' || onlinePeers.length > 0 ? 380 : 1400;
+    // WS 在线：4s presence 心跳；WS 断开：有同伴/在房间 500ms，独自漫游 1.4s
+    const intervalMs = wsConnected ? 4000 : roomCode !== 'WORLD' || hasPeers ? 500 : 1400;
     const timer = window.setInterval(() => {
       runHttpMultiplayerSync(false);
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [roomCode, onlinePeers.length > 0, runHttpMultiplayerSync]);
+  }, [roomCode, hasPeers, wsConnected, runHttpMultiplayerSync]);
 
   const handleCreateFriendRoom = useCallback(async () => {
     const st = stateRef.current;
     try {
-      const resp = await fetch('./api/multiplayer/room/create', {
+      const resp = await fetch('/api/multiplayer/room/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1570,7 +1746,7 @@ function Journey() {
       worldCtrlRef.current?.showLocalChatBubble(clean);
       const st = stateRef.current;
       try {
-        const resp = await fetch('./api/multiplayer/chat', {
+        const resp = await fetch('/api/multiplayer/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1625,7 +1801,7 @@ function Journey() {
 
   const handleAskGuide = async (question: string): Promise<string> => {
     try {
-      const resp = await fetch('./api/guide/ask', {
+      const resp = await fetch('/api/guide/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1671,7 +1847,7 @@ function Journey() {
     };
 
     try {
-      const resp = await fetch('./api/footprints', {
+      const resp = await fetch('/api/footprints', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -1701,13 +1877,39 @@ function Journey() {
   };
 
   const handleLikeFootprint = async (id: number) => {
-    setFootprints((prev) =>
-      prev.map((f) => (f.id === id ? { ...f, likes: f.likes + 1 } : f))
-    );
+    const bump = (delta: number) =>
+      setFootprints((prev) => prev.map((f) => (f.id === id ? { ...f, likes: f.likes + delta } : f)));
+    bump(1);
     try {
-      await fetch(`./api/footprints/${id}/like`, { method: 'POST' });
+      const resp = await fetch(`/api/footprints/${id}/like`, { method: 'POST' });
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data && typeof data.likes === 'number') {
+        // 以服务端计数为准（重复点赞不会再加）
+        setFootprints((prev) => prev.map((f) => (f.id === id ? { ...f, likes: data.likes } : f)));
+      } else {
+        bump(-1);
+        if (resp.status === 404) setFootprints((prev) => prev.filter((f) => f.id !== id));
+        showToast((data && data.error) || '共鸣没有送达，请稍后再试');
+      }
     } catch {
-      // ignore
+      bump(-1);
+      showToast('网络开小差了，共鸣没有送达');
+    }
+  };
+
+  const handleDeleteFootprint = async (id: number) => {
+    if (!window.confirm('删除这条足迹留言？删除后所有人都将看不到。')) return;
+    try {
+      const resp = await fetch(`/api/footprints/${id}`, { method: 'DELETE' });
+      const data = await resp.json().catch(() => null);
+      if (resp.ok || resp.status === 404) {
+        setFootprints((prev) => prev.filter((f) => f.id !== id));
+        showToast('足迹已删除');
+      } else {
+        showToast((data && data.error) || '删除失败，请稍后再试');
+      }
+    } catch {
+      showToast('网络开小差了，删除失败');
     }
   };
 
@@ -2206,29 +2408,97 @@ function Journey() {
             />
           )}
 
-          {/* Paris 3.3km Axis Vintage Bicycle & Seine River Cruise Boarding Bar (Outdoors in Paris!) */}
-          {destination.id === 'louvre' && !isIndoors && !pureView && !cameraOpen && !anyUiOpen && (
-            <div className="paris-mobility-bar" role="group" aria-label="巴黎户外骑行与游船">
-              <button
-                type="button"
-                className={`hud-glass mobility-chip ${ridingBike ? 'active' : ''}`}
-                onClick={handleToggleBicycle}
-                title="骑乘巴黎复古单车，高速巡游杜乐丽花园、协和广场、香榭丽舍大道与大凯旋门 (快捷键 B)"
+          {/* City Outdoor Mobility Bar: Paris (Bicycle + Seine Cruise) & Shanghai (Bicycle + Huangpu Cruise + Oriental Pearl 259m Skywalk Elevator!) */}
+          {(destination.id === 'louvre' || destination.id === 'shanghai') &&
+            !isIndoors &&
+            !pureView &&
+            !cameraOpen &&
+            !anyUiOpen && (
+              <div
+                className="paris-mobility-bar"
+                role="group"
+                aria-label={destination.id === 'shanghai' ? '上海水陆空立体漫游' : '巴黎户外骑行与游船'}
               >
-                <Bike size={14} />
-                <span>{ridingBike ? '下复古单车' : '骑单车游凯旋门'}</span>
-              </button>
-              <button
-                type="button"
-                className={`hud-glass mobility-chip ${aboardBoat ? 'active' : ''}`}
-                onClick={handleToggleSeineBoat}
-                title="登上塞纳河观光游船顶层甲板，随船欣赏卢浮宫南翼与埃菲尔铁塔"
-              >
-                <Ship size={14} />
-                <span>{aboardBoat ? '下船回河岸' : '登塞纳河游船'}</span>
-              </button>
-            </div>
-          )}
+                {!(destination.id === 'shanghai' && playerCoords[1] > 160) && (
+                  <button
+                    type="button"
+                    className={`hud-glass mobility-chip ${ridingBike ? 'active' : ''}`}
+                    onClick={handleToggleBicycle}
+                    title={
+                      destination.id === 'shanghai'
+                        ? '骑乘城市单车高速跨过外白渡桥，巡游外滩、新天地、陆家嘴与迪士尼迎宾大道 (快捷键 B)'
+                        : '骑乘巴黎复古单车，高速巡游杜乐丽花园、协和广场、香榭丽舍大道与大凯旋门 (快捷键 B)'
+                    }
+                  >
+                    <Bike size={14} />
+                    <span>
+                      {ridingBike
+                        ? '停靠单车'
+                        : destination.id === 'shanghai'
+                        ? '骑单车游上海'
+                        : '骑单车游凯旋门'}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`hud-glass mobility-chip ${aboardBoat ? 'active' : ''}`}
+                  onClick={handleToggleSeineBoat}
+                  title={
+                    destination.id === 'shanghai'
+                      ? '登上黄浦江双层观光游轮，在1F全景玻璃舱与2F江景露台饱览外滩与东方明珠'
+                      : '登上塞纳河双层观光游船，可沿船舷楼梯上下穿梭于1F玻璃舱、2F露台与船头船尾甲板'
+                  }
+                >
+                  <Ship size={14} />
+                  <span>
+                    {aboardBoat
+                      ? '下船回江岸'
+                      : destination.id === 'shanghai'
+                      ? '登黄浦江游轮'
+                      : '登塞纳河游船'}
+                  </span>
+                </button>
+                {destination.id === 'shanghai' && (
+                  <button
+                    type="button"
+                    className={`hud-glass mobility-chip ${playerCoords[1] > 160 ? 'active' : ''}`}
+                    onClick={handleTogglePearlSkywalk}
+                    title="乘东方明珠高速观光电梯直达259米全透明悬空玻璃观光廊，360°高空俯瞰黄浦江两岸"
+                  >
+                    <ArrowUpFromLine size={14} />
+                    <span>{playerCoords[1] > 160 ? '乘电梯回地面' : '登259m悬空廊'}</span>
+                  </button>
+                )}
+                {aboardBoat && (
+                  <div
+                    className="boat-deck-bar"
+                    role="group"
+                    aria-label="游船观景层切换"
+                    style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}
+                  >
+                    {(
+                      [
+                        ['upper', '2F露台', '2F'],
+                        ['lower', '1F玻璃舱', '1F'],
+                        ['bow', '船头甲板', '船头'],
+                        ['stern', '船尾甲板', '船尾'],
+                      ] as const
+                    ).map(([spot, label, key]) => (
+                      <button
+                        key={spot}
+                        type="button"
+                        className={`hud-glass mobility-chip ${boatZone.includes(key) ? 'active' : ''}`}
+                        style={{ padding: '4px 9px', fontSize: 11 }}
+                        onClick={() => worldCtrlRef.current?.setBoatViewSpot(spot)}
+                      >
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
           {/* 3D Raycast Hover Artwork Tooltip */}
           {!pureView && !cameraOpen && !anyUiOpen && hoveredArtTitle && (
@@ -2435,6 +2705,8 @@ function Journey() {
             onAskGuide={handleAskGuide}
             onCreateFootprint={handleCreateFootprint}
             onLikeFootprint={handleLikeFootprint}
+            selfUserId={selfUserId}
+            onDeleteFootprint={handleDeleteFootprint}
             onTeleportFootprint={(fp) => { worldCtrlRef.current?.teleportToFootprint(fp); setDrawerOpen(false); }}
             onClose={() => setDrawerOpen(false)}
           />}

@@ -5,6 +5,8 @@ import { createClassicalFacadeTexture } from './proceduralTextures';
 import * as T from 'three';
 import { Batch, floor, paving, polygon, shape, stone, tile } from './ParisGeometry';
 import { paris } from '../data/paris';
+import { seineBoatTransform } from './ParisSeine';
+import { buildSeineBoat } from './SeineBoat';
 
 export const pools = [
   [-1.5, 37.5, -37.8, 37.3, -19.9, 19.7],
@@ -412,7 +414,8 @@ export function monuments(root: T.Group) {
     marble = stone('#ba8871'),
     iron = stone('#554d47', 0.6, 0.3),
     gold = stone('#c9a056', 0.28, 0.72);
-  for (const big of [false, true]) {
+  // The Étoile arch is built at true scale in ArcDeTriomphe.ts; only the Carrousel arch here.
+  for (const big of [false]) {
     const [x, z] = big ? paris.etoile : paris.carrousel;
     const height = big ? 50 : 19,
       width = big ? 45 : 23,
@@ -471,48 +474,7 @@ export function monuments(root: T.Group) {
       for (const dz of [-2, -1, 0, 1, 2]) b.column(gold, x, 21, z + dz, 0.56, 1.4);
     }
   }
-  const [cx, cz] = paris.concorde;
-  b.box(marble, cx, 3, cz, 8, 6, 8);
-  b.place(new T.CylinderGeometry(1, 1.85, 23, 4, 1, false, Math.PI / 4), marble, cx, 17.5, cz, 1, 1, 1);
-  b.place(new T.ConeGeometry(1.1, 2, 4, 1, false, Math.PI / 4), gold, cx, 30, cz, 1, 1, 1);
-  const [ex, ez] = paris.eiffel;
-  const tiers = [
-    [0, 62],
-    [57, 35],
-    [115, 20],
-    [172, 11],
-    [244, 5],
-    [276, 4],
-  ];
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) {
-      const point = (h: number, r: number, dx = 0, dz = 0) =>
-        new T.Vector3(ex + sx * r + dx, h, ez + sz * r + dz);
-      for (let i = 1; i < tiers.length; i++) {
-        const [h, r] = tiers[i - 1],
-          [y, w] = tiers[i];
-        for (const a of [-1, 1])
-          for (const v of [-1, 1])
-            b.beam(
-              iron,
-              point(h, r, a * r * 0.13, v * r * 0.13),
-              point(y, w, a * w * 0.13, v * w * 0.13),
-              i < 3 ? 2 : 1
-            );
-        for (let j = 0; j < 10; j++) {
-          const p = (k: number, side: number) =>
-            point(h + ((y - h) * k) / 10, r + ((w - r) * k) / 10, side * r * 0.13, 0);
-          for (const sign of [-1, 1]) b.beam(iron, p(j, sign), p(j + 1, -sign), 0.75);
-        }
-      }
-    }
-  for (const [h, w] of [
-    [57, 79],
-    [115, 46],
-    [276, 18],
-  ])
-    b.box(iron, ex, h, ez, w, 5, w);
-  b.column(iron, ex, 302, ez, 2, 56);
+  // Luxor Obelisk, Concorde & Tuileries fountains -> ParisSquares.ts; Eiffel Tower -> EiffelTower.ts.
   b.finish(root, false);
 }
 
@@ -560,7 +522,15 @@ export function streets(root: T.Group, raw: ArrayBuffer) {
   root.add(layers);
 }
 export function banks(root: T.Group, data: Polygons) {
-  paving(root, data.water, stone('#436b70', 0.16, 0.32), 0.084);
+  // The Seine itself (largest water polygon) is sunk and built by ParisSeine.ts; only the
+  // garden basins and fountains stay as flat water here.
+  const area = (r: number[]) => {
+    let a = 0;
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1];
+    return Math.abs(a / 2);
+  };
+  const seineIdx = data.water.reduce((best, p, i, all) => (area(p[0]) > area(all[best][0]) ? i : best), 0);
+  paving(root, data.water.filter((_, i) => i !== seineIdx), stone('#436b70', 0.16, 0.32), 0.105);
   paving(root, data.bridge, stone('#b8ad97'), 0.12);
   const bridges = data.bridge.map(polygon),
     rivers = data.water.map(polygon);
@@ -568,50 +538,13 @@ export function banks(root: T.Group, data: Polygons) {
     rivers.some((test) => test(x, z)) && !bridges.some((test) => test(x, z));
 }
 
-// The boat turns between Pont Royal and Pont du Carrousel. Keep its wake
-// inside the river polygon and outside both bridge decks.
+// The tour boat runs Pont des Arts ↔ Pont d'Iéna on the sunken Seine (ParisSeine.ts).
 export function getSeineBoatTransform(time: number) {
-  const t = time * 0.037;
-  return {
-    x: -260 + 81 * Math.cos(t),
-    y: 0.1 + 0.045 * Math.sin(time * 1.4),
-    z: 249 + 29 * Math.sin(t),
-    yaw: Math.atan2(-29 * Math.cos(t), -81 * Math.sin(t)),
-  };
+  return seineBoatTransform(time);
 }
 
 export function riverTraffic(city: T.Group) {
-  const boat = new T.Group(),
-    b = new Batch(),
-    enamel = stone('#f9f4eb', 0.3),
-    glass = stone('#314854', 0.2, 0.42),
-    navy = stone('#172c45');
-  const hull = new T.Shape();
-  hull.moveTo(-11, -2.5);
-  hull.lineTo(9, -2.5);
-  hull.quadraticCurveTo(12, -2.4, 14, 0);
-  hull.quadraticCurveTo(12, 2.4, 9, 2.5);
-  hull.lineTo(-11, 2.5);
-  hull.closePath();
-  const hullGeo = new T.ExtrudeGeometry(hull, {
-    depth: 1.05,
-    bevelThickness: 0.12,
-    bevelSize: 0.1,
-    bevelSegments: 2,
-  });
-  hullGeo.rotateX(-Math.PI / 2);
-  boat.add(new T.Mesh(hullGeo, enamel));
-  b.box(navy, 0, 0.38, 0, 22, 0.19, 5.3);
-  b.box(glass, -1, 1.77, 0, 18, 1.35, 4.8);
-  b.box(enamel, -1, 2.49, 0, 18.7, 0.22, 5.2);
-  b.box(enamel, 6, 3, 0, 2.9, 1.1, 3.1);
-  b.box(glass, 6, 3.1, 0, 3, 0.58, 3.2);
-  for (const side of [-1, 1]) {
-    b.box(enamel, -1, 3.2, side * 2.38, 18, 0.065, 0.07);
-    for (let u = -10; u < 9; u += 1.5) b.box(enamel, u, 2.1, side * 2.4, 0.08, 2.25, 0.08);
-  }
-  b.finish(boat, false);
-  city.add(boat);
+  const boat = buildSeineBoat(city);
   const railing = new Batch(),
     metal = stone('#44534d', 0.5, 0.44);
   for (const side of [-1, 1]) {
@@ -620,9 +553,5 @@ export function riverTraffic(city: T.Group) {
     for (let z = 189; z < 310; z += 0.55) railing.box(metal, x, 0.68, z, 0.07, 1.08, 0.065);
   }
   railing.finish(city, false);
-  return (time: number) => {
-    const pose = getSeineBoatTransform(time);
-    boat.position.set(pose.x, pose.y, pose.z);
-    boat.rotation.y = pose.yaw;
-  };
+  return boat;
 }

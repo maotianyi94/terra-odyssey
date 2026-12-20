@@ -12,6 +12,14 @@ export function metres(lat: number, lng: number): [number, number] {
 export function locationAt(x: number, z: number) {
   return { lat: origin.lat - (x * s + z * c) / 111207, lng: origin.lng + (x * c - z * s) / 73375 };
 }
+export const westBoundary = -3650;
+export function westTrafficShare(x: number) {
+  return Math.max(0, Math.min(1, .5 + (westBoundary - x) / 500));
+}
+export const parisWest = -4695;
+export function inParis(x:number,z:number) {
+  return x>=parisWest && x<=395 && z>=-520 && z<=(x < -3610 ? 754 : 1500);
+}
 export const paris = {
   carrousel: metres(48.86173, 2.33291),
   concorde: metres(48.86548, 2.32113),
@@ -51,7 +59,9 @@ export const stops = {
   ),
   tuileries: stop('杜乐丽花园', '0F', -768, -49, west, '中央步道'),
   concorde: stop('协和广场', '0F', paris.concorde[0] + 36, paris.concorde[1], west, '卢克索方尖碑'),
+  champs: stop('香榭丽舍大道', '0F', -1966, -142, -2.04, '林荫大道 · 城市车流'),
   etoile: stop('巴黎凯旋门', '0F', paris.etoile[0] + 60, paris.etoile[1] + 5, west, '香榭丽舍大道西端'),
+  maillot: stop('马约门 · T3b', '0F', -4219.4, -403.5, -2.73, '有轨电车 · Porte Maillot'),
   bridge: stop('卡鲁塞尔桥', '0F', paris.bridge[0], paris.bridge[1], west, '塞纳河 · 眺望左岸'),
   eiffel: stop('埃菲尔铁塔', '0F', paris.eiffel[0] + 155, paris.eiffel[1], west, '战神广场一带'),
   welcome: stop('拿破仑大厅', 'B2', 11, 0, west, '金字塔下 · 三馆分流'),
@@ -77,4 +87,6 @@ export const stops = {
   dutch: stop('837 北欧绘画', '2F', -35, -74, north, '花边女工'),
 };
 export type StopId = keyof typeof stops;
+// Outdoor destinations support direct travel. The walking graph covers museum rooms and the entrance.
+export const outdoorStops = new Set<StopId>(['carrousel','tuileries','concorde','champs','etoile','maillot','bridge','eiffel']);
 export const spawn: [number, number, number] = [stops.entrance.x, 0, stops.entrance.z];

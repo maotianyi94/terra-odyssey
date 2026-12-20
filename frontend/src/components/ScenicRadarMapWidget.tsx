@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Compass, Eye, MapPin, Navigation } from 'lucide-react';
+import { SHANGHAI_BOUNDS, SHANGHAI_STOPS } from '../data/shanghai';
 import { CulturalHotspot, DestinationConfig } from '../types';
 
 interface ScenicRadarMapWidgetProps {
@@ -65,6 +66,19 @@ function getBiomeSchematics(biome: DestinationConfig['biomeType']): SchematicSha
         { key: 'sphinx', label: '狮身人面像', rect: [14, 12, 11, 4.6], fill: 'rgba(234, 179, 8, 0.26)', stroke: '#facc15' },
         { key: 'nile', label: '尼罗绿洲', rect: [0, 44, 110, 16], fill: 'rgba(14, 116, 144, 0.32)' },
       ];
+    case 'shanghai_metropolis':
+      return [
+        { key: 'huangpu', label: '黄浦江', rect: [33, 0, 170, 560], fill: 'rgba(14, 165, 233, 0.34)', stroke: 'rgba(56, 189, 248, 0.45)' },
+        { key: 'waibaidu', label: '外白渡桥', rect: [33, -195, 210, 26], fill: 'rgba(148, 163, 184, 0.55)', stroke: '#cbd5e1' },
+        { key: 'bund', label: '外滩', rect: [-110, 20, 95, 360], fill: 'rgba(251, 191, 36, 0.22)', stroke: '#f59e0b' },
+        { key: 'xintiandi', label: '新天地', rect: [-275, 104, 130, 165], fill: 'rgba(244, 63, 94, 0.24)', stroke: '#fb7185' },
+        { key: 'pearl', label: '东方明珠', circle: [235, -15, 48], fill: 'rgba(244, 63, 94, 0.32)', stroke: '#f43f5e' },
+        { key: 'lujiazui', label: '陆家嘴', rect: [358, 0, 115, 250], fill: 'rgba(56, 189, 248, 0.2)', stroke: '#38bdf8' },
+        { key: 'blvd', rect: [480, 0, 150, 46], fill: 'rgba(74, 222, 128, 0.18)' },
+        { key: 'castleMoat', rect: [735, -45, 100, 96], fill: 'rgba(14, 165, 233, 0.28)' },
+        { key: 'castle', label: '迪士尼城堡', rect: [735, -45, 66, 62], fill: 'rgba(59, 130, 246, 0.34)', stroke: '#fbbf24' },
+        { key: 'tron', label: '创极速光轮', rect: [848, 38, 96, 70], fill: 'rgba(6, 182, 212, 0.28)', stroke: '#22d3ee' },
+      ];
     default:
       return [
         { key: 'pier', rect: [0, 25.5, 7, 12], fill: 'rgba(180, 130, 90, 0.32)' },
@@ -110,10 +124,31 @@ export const ScenicRadarMapWidget: React.FC<ScenicRadarMapWidgetProps> = ({
     ? Math.atan2(targetHotspot.position[0] - px, targetHotspot.position[2] - pz) - playerRotY
     : 0;
 
-  // Map world [-55..55] x [-46..52] into SVG [0..220] x [0..196]
-  const toU = (wx: number) => 110 + wx * 2.0;
-  const toV = (wz: number) => 92 + wz * 2.0;
+  // Map world coords into SVG [0..220] x [0..196]
+  const isShanghai = destination.biomeType === 'shanghai_metropolis';
+  const scaleX = isShanghai ? 204 / (SHANGHAI_BOUNDS.maxX - SHANGHAI_BOUNDS.minX) : 2.0;
+  const scaleZ = isShanghai ? 176 / (SHANGHAI_BOUNDS.maxZ - SHANGHAI_BOUNDS.minZ) : 2.0;
+  const toU = (wx: number) =>
+    isShanghai ? 8 + (wx - SHANGHAI_BOUNDS.minX) * scaleX : 110 + wx * 2.0;
+  const toV = (wz: number) =>
+    isShanghai ? 10 + (wz - SHANGHAI_BOUNDS.minZ) * scaleZ : 92 + wz * 2.0;
   const headingDeg = (-playerRotY * 180) / Math.PI + 180;
+
+  const shanghaiZoneBadge = isShanghai
+    ? py > 160
+      ? '259m 悬空廊'
+      : px < -175
+      ? '上海新天地'
+      : px < -50
+      ? '黄浦江·外滩'
+      : px < 120
+      ? Math.abs(pz + 195) < 16
+        ? '外白渡桥'
+        : '黄浦江游轮'
+      : px < 470
+      ? '陆家嘴·东方明珠'
+      : '上海迪士尼'
+    : null;
 
   return (
     <aside className="louvre-floor-widget scenic-radar-widget" aria-label="奇观雷达导览小地图">
@@ -125,9 +160,15 @@ export const ScenicRadarMapWidget: React.FC<ScenicRadarMapWidgetProps> = ({
           onClick={() => setOpen((v) => !v)}
           title="展开奇观建筑平面导览与一键直达"
         >
-          <Compass size={14} className="sky-icon" />
+          {shanghaiZoneBadge ? (
+            <span className="floor-badge-tag floor-0f">
+              {py > 160 ? '259m' : 'SH'}
+            </span>
+          ) : (
+            <Compass size={14} className="sky-icon" />
+          )}
           <span className="scenic-radar-title">
-            {destination.name.split(' · ')[0]} · 导览雷达
+            {shanghaiZoneBadge ? `${shanghaiZoneBadge} · 上海地图` : `${destination.name.split(' · ')[0]} · 导览雷达`}
           </span>
           {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
@@ -154,6 +195,34 @@ export const ScenicRadarMapWidget: React.FC<ScenicRadarMapWidgetProps> = ({
         )}
       </div>
 
+      {isShanghai && !open && (
+        <div
+          className="shanghai-quick-stops-row"
+          role="group"
+          aria-label="上海地标快速直达"
+          style={{
+            display: 'flex',
+            gap: 5,
+            flexWrap: 'wrap',
+            marginTop: 6,
+            maxWidth: 360,
+          }}
+        >
+          {SHANGHAI_STOPS.map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              className="hud-glass mini-pill"
+              style={{ padding: '4px 9px', fontSize: 11.5 }}
+              onClick={() => onTeleport(st.x, st.y, st.z, st.heading, st.label)}
+              title={st.detail}
+            >
+              <span>{st.shortLabel}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {open && (
         <div className="hud-glass louvre-floor-panel scenic-radar-panel">
           <div className="scenic-radar-header">
@@ -175,9 +244,19 @@ export const ScenicRadarMapWidget: React.FC<ScenicRadarMapWidgetProps> = ({
               const rect = e.currentTarget.getBoundingClientRect();
               const svgX = ((e.clientX - rect.left) / rect.width) * 220;
               const svgY = ((e.clientY - rect.top) / rect.height) * 196;
-              const wx = Math.max(-48, Math.min(48, (svgX - 110) / 2.0));
-              const wz = Math.max(-40, Math.min(34, (svgY - 92) / 2.0));
-              onTeleport(wx, py, wz, undefined, '地图选点');
+              const wx = isShanghai
+                ? Math.max(
+                    SHANGHAI_BOUNDS.minX + 10,
+                    Math.min(SHANGHAI_BOUNDS.maxX - 10, SHANGHAI_BOUNDS.minX + (svgX - 8) / scaleX)
+                  )
+                : Math.max(-48, Math.min(48, (svgX - 110) / 2.0));
+              const wz = isShanghai
+                ? Math.max(
+                    SHANGHAI_BOUNDS.minZ + 10,
+                    Math.min(SHANGHAI_BOUNDS.maxZ - 10, SHANGHAI_BOUNDS.minZ + (svgY - 10) / scaleZ)
+                  )
+                : Math.max(-40, Math.min(34, (svgY - 92) / 2.0));
+              onTeleport(wx, isShanghai ? 0.4 : py, wz, undefined, '地图选点');
             }}
           >
             <rect x="0" y="0" width="220" height="196" rx="10" fill="rgba(10, 18, 32, 0.78)" />
@@ -191,8 +270,8 @@ export const ScenicRadarMapWidget: React.FC<ScenicRadarMapWidgetProps> = ({
                   <rect
                     x={toU(s.rect[0] - s.rect[2] / 2)}
                     y={toV(s.rect[1] - s.rect[3] / 2)}
-                    width={s.rect[2] * 2}
-                    height={s.rect[3] * 2}
+                    width={s.rect[2] * scaleX}
+                    height={s.rect[3] * scaleZ}
                     rx={3}
                     fill={s.fill}
                     stroke={s.stroke || 'none'}
@@ -215,7 +294,7 @@ export const ScenicRadarMapWidget: React.FC<ScenicRadarMapWidgetProps> = ({
                   key={s.key}
                   cx={toU(s.circle[0])}
                   cy={toV(s.circle[1])}
-                  r={s.circle[2] * 2}
+                  r={s.circle[2] * scaleX}
                   fill={s.fill}
                   stroke={s.stroke || 'none'}
                   strokeWidth={0.9}
@@ -274,28 +353,44 @@ export const ScenicRadarMapWidget: React.FC<ScenicRadarMapWidgetProps> = ({
           </svg>
 
           <div className="scenic-hotspot-list">
-            {destination.hotspots.map((hs, idx) => (
-              <button
-                key={hs.id}
-                type="button"
-                className={`scenic-hotspot-btn ${targetHotspot?.id === hs.id ? 'active' : ''}`}
-                onClick={() => {
-                  setTargetId(hs.id);
-                  onTeleport(
-                    hs.position[0],
-                    hs.position[1],
-                    hs.position[2] + 1.5,
-                    Math.PI,
-                    hs.title.split(' · ')[0]
-                  );
-                  setOpen(false);
-                }}
-              >
-                <span className="scenic-hs-num">{idx + 1}</span>
-                <span className="scenic-hs-name">{hs.title.split(' · ')[0]}</span>
-                <MapPin size={12} className="accent-icon" />
-              </button>
-            ))}
+            {isShanghai
+              ? SHANGHAI_STOPS.map((st, idx) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    className="scenic-hotspot-btn"
+                    onClick={() => {
+                      onTeleport(st.x, st.y, st.z, st.heading, st.label);
+                      setOpen(false);
+                    }}
+                  >
+                    <span className="scenic-hs-num">{idx + 1}</span>
+                    <span className="scenic-hs-name">{st.label}</span>
+                    <MapPin size={12} className="accent-icon" />
+                  </button>
+                ))
+              : destination.hotspots.map((hs, idx) => (
+                  <button
+                    key={hs.id}
+                    type="button"
+                    className={`scenic-hotspot-btn ${targetHotspot?.id === hs.id ? 'active' : ''}`}
+                    onClick={() => {
+                      setTargetId(hs.id);
+                      onTeleport(
+                        hs.position[0],
+                        hs.position[1],
+                        hs.position[2] + 1.5,
+                        Math.PI,
+                        hs.title.split(' · ')[0]
+                      );
+                      setOpen(false);
+                    }}
+                  >
+                    <span className="scenic-hs-num">{idx + 1}</span>
+                    <span className="scenic-hs-name">{hs.title.split(' · ')[0]}</span>
+                    <MapPin size={12} className="accent-icon" />
+                  </button>
+                ))}
           </div>
         </div>
       )}

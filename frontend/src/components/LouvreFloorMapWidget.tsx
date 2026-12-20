@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { ChevronDown, ChevronUp, Layers, Navigation } from 'lucide-react';
 import type { Guide } from '../engine/LouvreRoute';
 import type { OpenWorldController } from '../engine/OpenWorldScene';
-import { Floor, StopId, levels, stops, axis } from '../data/paris';
+import { Floor, StopId, levels, stops, axis, outdoorStops as outside } from '../data/paris';
 import { rooms, stairs, roomAt } from '../data/palace';
 
 interface Props {
@@ -23,7 +23,6 @@ const hints: Record<Floor, string> = {
 };
 const options = Object.values(stops);
 const ids = Object.keys(stops) as StopId[];
-const outside = new Set(['carrousel', 'tuileries', 'concorde', 'etoile', 'bridge', 'eiffel']);
 const tours: [string, StopId[]][] = [
   ['镇馆三宝', ['venus', 'victory', 'mona']],
   ['德农绘画', ['grande', 'mona', 'cana', 'liberty', 'medusa']],
@@ -80,9 +79,9 @@ export const LouvreFloorMapWidget: React.FC<Props> = ({
     }
   }
   const far = level === '0F' && (x < -117 || z > 155 || z < -146 || x > 312);
-  const scale = far ? 0.056 : 0.62;
-  const u = (a: number) => (far ? 217 + a * scale : 78 + a * scale);
-  const v = (a: number) => (far ? 41 + a * scale : 95 + a * scale);
+  const scale = far ? 0.044 : 0.62;
+  const u = (a: number) => (far ? 240 + a * scale : 78 + a * scale);
+  const v = (a: number) => (far ? 68 + a * scale : 95 + a * scale);
   const label =
     near?.label ??
     (here ? here.name : currentFloor === '0F' ? (far ? '巴黎 · 历史轴线' : '拿破仑广场') : '楼梯');
@@ -219,15 +218,15 @@ export const LouvreFloorMapWidget: React.FC<Props> = ({
               {level === '0F' &&
                 (far ? (
                   <>
-                    <path d="M32 25 L151 36 L204 41 L217 41" stroke="#efc078" strokeWidth="2" fill="none" />
-                    {['etoile', 'concorde', 'entrance', 'eiffel'].map((key, i) => {
+                    <path d="M95 56 L188 64 L230 68 L240 68" stroke="#efc078" strokeWidth="2" fill="none" />
+                    {['etoile', 'concorde', 'entrance', 'eiffel', 'maillot'].map((key, i) => {
                       const p = stops[key as keyof typeof stops];
                       return (
                         <g key={key}>
                           <circle cx={u(p.x)} cy={v(p.z)} r="2" fill="#fed789" />
                           <text
                             x={u(p.x)}
-                            y={v(p.z) + (i === 0 ? 18 : -9)}
+                            y={v(p.z) + (i === 0 || i === 2 ? 18 : -9)}
                             textAnchor="middle"
                             fontSize="9"
                             fill="white"

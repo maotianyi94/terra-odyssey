@@ -19,6 +19,7 @@ import {
   WallBox3D,
   buildParis,
 } from './LouvreAuthenticReplica';
+import { buildShanghaiMetropolis, getShanghaiGroundHeight } from './ShanghaiMetropolis';
 import { mountReal3DSculpture } from './LouvreMasterpieceCollection';
 
 export interface WallBox {
@@ -115,6 +116,7 @@ export function computeBiomeGroundHeight(
   z: number
 ): number {
   if(biome==='parisian_plaza') return 0;
+  if(biome==='shanghai_metropolis') return getShanghaiGroundHeight(x, z);
   if (biome === 'royal_garden') {
     // Hall of Mirrors interior parquet slab & Upper Palace Terrace
     if (Math.abs(x) <= 25.5 && z >= -23.8 && z <= -8.2) return 1.14;
@@ -165,6 +167,7 @@ export function computeBiomeGroundHeight(
 
 export function buildWorldBiome(dest: DestinationConfig): BuiltWorldBiome {
   if(dest.biomeType==='parisian_plaza') return buildParis();
+  if(dest.biomeType==='shanghai_metropolis') return buildShanghaiMetropolis(dest);
   const root = new THREE.Group();
   const biome = dest.biomeType;
 

@@ -1,7 +1,7 @@
 import { conveyor,beltSpeed } from '../data/escalators';
 import { mineralMap } from './PalaceStone';
 import { slowLink } from './RenderBudget';
-import {axis, levels} from '../data/paris';
+import {axis, levels, parisWest} from '../data/paris';
 import { rooms, inside, daruLight } from '../data/palace';
 import { sculptures } from '../data/sculptures';
 import * as THREE from 'three';
@@ -27,6 +27,14 @@ import { atRail, immersion, MonaAudience, queueHint } from './MonaApproach';
 import { NpcCrowdManager } from './NpcCrowdManager';
 import { buildParis, type LouvreFloorTag } from './LouvreAuthenticReplica';
 import { getSeineBoatTransform } from './ParisPhotoLandmarks';
+import { seineLanding } from './ParisSeine';
+import {
+  ORIENTAL_PEARL_POS,
+  SHANGHAI_BOUNDS,
+  huangpuBoatTransform,
+  huangpuLanding,
+} from '../data/shanghai';
+import { initialBoatState, stepOnBoat, type BoatViewSpot, type BoatWalkState } from './SeineBoat';
 import type { BuiltWorldBiome } from './WorldArchitectures';
 
 import {
@@ -62,6 +70,7 @@ export interface OpenWorldFrameState {
   isIndoors: boolean;
   ridingBike: boolean;
   aboardSeineBoat: boolean;
+  boatZone: string;
   firstPerson: boolean;
 }
 
@@ -273,18 +282,47 @@ export class OpenWorldController {
   public ridingBike = false;
   public aboardSeineBoat = false;
   private bikeMesh?: ReturnType<typeof buildVintageParisBicycle>;
-  private boatLocalU = 1.2;
-  private boatLocalW = 0;
+  private boatWalk: BoatWalkState = initialBoatState('upper');
   private lastElapsed = 0;
+  private pearlElevatorCooldown = 0;
   private pickRaycaster = new THREE.Raycaster();
   private pickNdc = new THREE.Vector2();
+
+  private getRiverBoatTransform(elapsed: number) {
+    return this.destination.id === 'shanghai'
+      ? huangpuBoatTransform(elapsed)
+      : getSeineBoatTransform(elapsed);
+  }
+
+  public isOnPearlSkywalk(): boolean {
+    return this.destination.id === 'shanghai' && this.playerPos.y > 160;
+  }
+
+  public togglePearlSkywalk(): boolean {
+    if (this.destination.id !== 'shanghai') return false;
+    this.setBicycleRiding(false);
+    this.aboardSeineBoat = false;
+    this.pearlElevatorCooldown = 4.0;
+    if (this.isOnPearlSkywalk()) {
+      this.teleportToCoords(188, ORIENTAL_PEARL_POS.podiumY, ORIENTAL_PEARL_POS.z, Math.PI / 2);
+      return false;
+    }
+    this.teleportToCoords(
+      215.8,
+      ORIENTAL_PEARL_POS.skywalkY,
+      ORIENTAL_PEARL_POS.z,
+      -Math.PI / 2
+    );
+    return true;
+  }
 
   public isFirstPerson(): boolean {
     return this.firstPerson;
   }
 
   public setBicycleRiding(next: boolean): boolean {
-    if (next && (this.destination.id !== 'louvre' || this.aboardSeineBoat)) {
+    const canBikeCity = this.destination.id === 'louvre' || this.destination.id === 'shanghai';
+    if (next && (!canBikeCity || this.aboardSeineBoat || this.isOnPearlSkywalk())) {
       return false;
     }
     if (next) {
@@ -315,29 +353,56 @@ export class OpenWorldController {
     return this.setBicycleRiding(!this.ridingBike);
   }
 
-  public setSeineBoatBoarding(next: boolean): boolean {
-    if (next && this.destination.id !== 'louvre') return false;
+  public setBoatViewSpot(spot: BoatViewSpot): boolean {
+    if (!this.aboardSeineBoat) return false;
+    this.boatWalk = initialBoatState(spot);
+    const boat = this.getRiverBoatTransform(this.lastElapsed);
+    const c = Math.cos(boat.yaw);
+    const s = Math.sin(boat.yaw);
+    this.playerPos.set(
+      boat.x + this.boatWalk.u * c + this.boatWalk.w * s,
+      boat.y + this.boatWalk.y,
+      boat.z - this.boatWalk.u * s + this.boatWalk.w * c
+    );
+    this.playerHeading = spot === 'stern' ? -Math.PI / 2 - boat.yaw : Math.PI / 2 - boat.yaw;
+    this.camYaw = this.playerHeading + Math.PI;
+    this.camPitch = this.firstPerson ? 0.02 : spot === 'lower' ? 0.06 : 0.16;
+    if (spot === 'lower') this.camDistance = Math.min(this.camDistance, 4.2);
+    return true;
+  }
+
+  public setSeineBoatBoarding(next: boolean, spot: BoatViewSpot = 'upper'): boolean {
+    const hasCruise = this.destination.id === 'louvre' || this.destination.id === 'shanghai';
+    if (next && !hasCruise) return false;
     if (next) {
       this.setBicycleRiding(false);
       this.builtBiome.ensureExteriorLandmarks?.();
       this.aboardSeineBoat = true;
-      this.boatLocalU = 1.2;
-      this.boatLocalW = 0;
+      this.boatWalk = initialBoatState(spot);
       this.resetJump();
-      const boat = getSeineBoatTransform(this.lastElapsed);
+      const boat = this.getRiverBoatTransform(this.lastElapsed);
+      const c = Math.cos(boat.yaw);
+      const s = Math.sin(boat.yaw);
       this.playerPos.set(
-        boat.x + this.boatLocalU * Math.cos(boat.yaw),
-        boat.y + 2.6,
-        boat.z - this.boatLocalU * Math.sin(boat.yaw)
+        boat.x + this.boatWalk.u * c + this.boatWalk.w * s,
+        boat.y + this.boatWalk.y,
+        boat.z - this.boatWalk.u * s + this.boatWalk.w * c
       );
-      this.playerHeading = Math.PI / 2 - boat.yaw;
+      this.playerHeading = spot === 'stern' ? -Math.PI / 2 - boat.yaw : Math.PI / 2 - boat.yaw;
       this.camYaw = this.playerHeading + Math.PI;
-      this.camPitch = this.firstPerson ? 0.02 : 0.16;
+      this.camPitch = this.firstPerson ? 0.02 : spot === 'lower' ? 0.06 : 0.16;
       return true;
     }
     if (this.aboardSeineBoat) {
       this.aboardSeineBoat = false;
-      this.teleportToCoords(-137, 0, 204, 0);
+      const boat = this.getRiverBoatTransform(this.lastElapsed);
+      if (this.destination.id === 'shanghai') {
+        const [lx, ly, lz, heading] = huangpuLanding(boat.x, boat.z);
+        this.teleportToCoords(lx, ly, lz, heading);
+      } else {
+        const [lx, lz] = seineLanding(boat.x, boat.z);
+        this.teleportToCoords(lx, 0, lz, 0);
+      }
     }
     return false;
   }
@@ -455,6 +520,8 @@ export class OpenWorldController {
   public syncCameraProjection(aspect: number): void {
     const safeAspect = Math.max(0.35, aspect || 1);
     this.camera.aspect = safeAspect;
+    // On narrow mobile portrait screens (e.g. 390x844 -> aspect ~0.46), widen vertical FOV cleanly
+    // so horizontal architectural context stays natural and the traveler's full 7.5-head silhouette fits gracefully.
     const portraitFactor = THREE.MathUtils.clamp((1.0 - safeAspect) / 0.55, 0, 1);
     this.camera.fov = THREE.MathUtils.lerp(50, 61, portraitFactor);
     this.camera.updateProjectionMatrix();
@@ -600,7 +667,7 @@ export class OpenWorldController {
     this.waterMirror.position.set(
       0,
       initialDest.waterLevel,
-      12018
+      initialDest.biomeType === 'shanghai_metropolis' ? 0 : 12018
     );
     this.scene.add(this.waterMirror);
     this.selectWater(initialDest);
@@ -767,7 +834,7 @@ export class OpenWorldController {
     this.waterMirror.position.set(
       0,
       dest.waterLevel,
-      12018
+      dest.biomeType === 'shanghai_metropolis' ? 0 : 12018
     );
     this.rebuildHotspotMarkers();
     this.npcCrowd.rebuildForDestination(dest, this.builtBiome);
@@ -787,7 +854,13 @@ export class OpenWorldController {
     this.resetJump();
     this.playerHeading = dest.spawnHeading;
     this.camYaw = dest.spawnHeading + Math.PI;
-    this.camPitch = this.firstPerson?0:dest.id==='louvre'?-.025:.22;
+    this.camPitch = this.firstPerson
+      ? 0
+      : dest.id === 'louvre'
+      ? -0.025
+      : dest.id === 'shanghai'
+      ? -0.085
+      : 0.22;
     (this.scene.fog as THREE.FogExp2).density=dest.id==='louvre'?.00053:.000055;
     this.pose = 'idle';
     this.playerRig.root.position.copy(this.playerPos);
@@ -803,7 +876,19 @@ export class OpenWorldController {
     const sy = this.builtBiome.getGroundHeight(safe.x, safe.z, yHint);
     this.playerPos.set(safe.x, sy, safe.z);
     this.currentSpeed=0;
-    this.camPitch=this.daruPitch() ?? (this.firstPerson?0:this.destination.id==='louvre'?(yHint>5?-.07:-.025):.12);
+    this.camPitch =
+      this.daruPitch() ??
+      (this.firstPerson
+        ? 0
+        : this.destination.id === 'louvre'
+        ? yHint > 5
+          ? -0.07
+          : -0.025
+        : this.destination.id === 'shanghai'
+        ? yHint > 160
+          ? 0.28
+          : -0.085
+        : 0.12);
     this.resetJump();
     if (typeof heading === 'number') {
       this.playerHeading = heading;
@@ -959,8 +1044,8 @@ export class OpenWorldController {
     this.firstPerson = v.first === true;
     this.teleportToCoords(v.x, v.y, v.z, v.heading);
     this.camYaw = v.yaw;
-    this.camPitch = THREE.MathUtils.clamp(v.pitch, this.firstPerson ? -1.36 : -0.22, 1.15);
-    this.liveCamDist = this.camDistance = THREE.MathUtils.clamp(v.zoom, 1.8, 18);
+    this.camPitch = THREE.MathUtils.clamp(v.pitch, -1.48, 1.52);
+    this.liveCamDist = this.camDistance = THREE.MathUtils.clamp(v.zoom, 1.8, 88.0);
   }
 
   canWalk(x: number, z: number, y: number, tx: number, tz: number, ty: number) {
@@ -1201,7 +1286,9 @@ export class OpenWorldController {
     const sensitivity = Math.min(1,this.camera.fov/52);
     deltaX*=sensitivity; deltaY*=sensitivity;
     this.camYaw -= deltaX * 0.0052;
-    this.camPitch = Math.max(this.firstPerson || this.tripod!==null ?-1.36:-0.22, Math.min(1.15, this.camPitch + deltaY * 0.0046));
+    // Full 360° horizontal orbit + vertical tilt from straight up into the sky (-85°) to overhead bird's-eye (+87°)
+    const maxPitch = this.firstPerson || this.tripod !== null ? 1.48 : 1.52;
+    this.camPitch = Math.max(-1.48, Math.min(maxPitch, this.camPitch + deltaY * 0.0046));
     this.lastManualOrbitAt = performance.now();
   }
 
@@ -1211,11 +1298,23 @@ export class OpenWorldController {
       this.setCameraFov(THREE.MathUtils.clamp(this.camera.fov+deltaWheel*.044,24,78));
       return;
     }
-    this.camDistance = Math.max(1.8, Math.min(18.0, this.camDistance + deltaWheel * 0.004));
+    // Proportional zoom from close shoulder (1.8 m) all the way up into the sky (88 m)
+    const factor = 1 + Math.max(-0.35, Math.min(0.45, deltaWheel * 0.0012));
+    this.camDistance = Math.max(1.8, Math.min(88.0, this.camDistance * factor));
+  }
+
+  public setCameraOrbit(pitch?: number, distance?: number): void {
+    if (typeof pitch === 'number' && Number.isFinite(pitch)) {
+      this.camPitch = THREE.MathUtils.clamp(pitch, -1.48, 1.52);
+    }
+    if (typeof distance === 'number' && Number.isFinite(distance)) {
+      this.liveCamDist = this.camDistance = THREE.MathUtils.clamp(distance, 1.8, 88.0);
+    }
+    this.lastManualOrbitAt = performance.now();
   }
 
   public restorePhotoPitch(pitch:number) {
-    this.camPitch=THREE.MathUtils.clamp(pitch,this.firstPerson?-1.36:-.22,1.15);
+    this.camPitch=THREE.MathUtils.clamp(pitch,-1.48,1.52);
   }
 
   public setCameraFov(fov: number): void {
@@ -1269,7 +1368,10 @@ export class OpenWorldController {
     const paris = this.destination.id === 'louvre';
     const biome = this.destination.biomeType;
     const hasCurtainPrecip =
-      biome === 'parisian_plaza' || biome === 'royal_garden' || biome === 'arctic_fjord';
+      biome === 'parisian_plaza' ||
+      biome === 'shanghai_metropolis' ||
+      biome === 'royal_garden' ||
+      biome === 'arctic_fjord';
     this.cloudiness = THREE.MathUtils.damp(this.cloudiness, this.weather === 'clear' ? 0 : 1, 3, dt);
     this.rainAmount = THREE.MathUtils.damp(
       this.rainAmount,
@@ -1517,35 +1619,27 @@ export class OpenWorldController {
 
     // Collision and floor selection use the feet on the ground, even at the apex.
     let groundY = 0;
-    if (this.aboardSeineBoat && this.destination.id === 'louvre') {
-      const boat = getSeineBoatTransform(elapsed);
-      if (this.currentSpeed > 0) {
-        const stepDist = Math.min(2.6, this.currentSpeed) * dt;
-        const worldDx = this.moveDirection.x * stepDist;
-        const worldDz = this.moveDirection.z * stepDist;
-        const c = Math.cos(boat.yaw);
-        const s = Math.sin(boat.yaw);
-        // Project world movement onto boat local deck axes (u along hull bow, w port-starboard)
-        this.boatLocalU = THREE.MathUtils.clamp(
-          this.boatLocalU + worldDx * c - worldDz * s,
-          -9.0,
-          3.9
-        );
-        this.boatLocalW = THREE.MathUtils.clamp(
-          this.boatLocalW + worldDx * s + worldDz * c,
-          -1.92,
-          1.92
-        );
-      } else {
-        this.playerHeading = Math.PI / 2 - boat.yaw;
-      }
+    if (
+      this.aboardSeineBoat &&
+      (this.destination.id === 'louvre' || this.destination.id === 'shanghai')
+    ) {
+      const boat = this.getRiverBoatTransform(elapsed);
       const c = Math.cos(boat.yaw);
       const s = Math.sin(boat.yaw);
-      groundY = boat.y + 2.6;
+      if (this.currentSpeed > 0) {
+        const stepDist = Math.min(3.2, this.currentSpeed) * dt;
+        const worldDx = this.moveDirection.x * stepDist;
+        const worldDz = this.moveDirection.z * stepDist;
+        // Project world movement onto boat local deck axes (u along hull bow, w port-starboard)
+        const du = worldDx * c - worldDz * s;
+        const dw = worldDx * s + worldDz * c;
+        this.boatWalk = stepOnBoat(this.boatWalk, du, dw);
+      }
+      groundY = boat.y + this.boatWalk.y;
       this.playerPos.set(
-        boat.x + this.boatLocalU * c + this.boatLocalW * s,
+        boat.x + this.boatWalk.u * c + this.boatWalk.w * s,
         groundY,
-        boat.z - this.boatLocalU * s + this.boatLocalW * c
+        boat.z - this.boatWalk.u * s + this.boatWalk.w * c
       );
       this.resetJump();
     } else {
@@ -1553,15 +1647,16 @@ export class OpenWorldController {
       if (this.currentSpeed > 0) {
         const stepDist = this.currentSpeed * dt;
         const isParis = this.destination.biomeType === 'parisian_plaza';
+        const isShanghai = this.destination.biomeType === 'shanghai_metropolis';
         const candidateX = THREE.MathUtils.clamp(
           this.playerPos.x + this.moveDirection.x * stepDist,
-          isParis ? -3560 : -53,
-          isParis ? 395 : 52
+          isParis ? parisWest : isShanghai ? SHANGHAI_BOUNDS.minX : -53,
+          isParis ? 395 : isShanghai ? SHANGHAI_BOUNDS.maxX : 52
         );
         const candidateZ = THREE.MathUtils.clamp(
           this.playerPos.z + this.moveDirection.z * stepDist,
-          isParis ? -520 : -46,
-          isParis ? 1500 : 48
+          isParis ? -520 : isShanghai ? SHANGHAI_BOUNDS.minZ : -46,
+          isParis ? 1500 : isShanghai ? SHANGHAI_BOUNDS.maxZ : 48
         );
         const resolved = this.builtBiome.resolveMovement(
           this.playerPos.x,
@@ -1634,6 +1729,22 @@ export class OpenWorldController {
           this.resetJump();
         }
       }
+
+      // Walk-in Oriental Pearl High-Speed Sightseeing Glass Elevator Portal at ground center (235, 1.8, -15)
+      if (this.destination.id === 'shanghai') {
+        if (this.pearlElevatorCooldown > 0) {
+          this.pearlElevatorCooldown = Math.max(0, this.pearlElevatorCooldown - dt);
+        } else if (
+          this.playerPos.y < 10 &&
+          Math.hypot(
+            this.playerPos.x - ORIENTAL_PEARL_POS.x,
+            this.playerPos.z - ORIENTAL_PEARL_POS.z
+          ) < 2.65
+        ) {
+          this.togglePearlSkywalk();
+          groundY = this.playerPos.y;
+        }
+      }
     }
 
     if (this.ridingBike && this.bikeMesh) {
@@ -1690,7 +1801,20 @@ export class OpenWorldController {
         focusPoint.copy(this.builtBiome.clipCameraRay(focusPoint, shoulder));
       }
     }
-    const maxTargetDist = isIndoors ? Math.min(this.camDistance, 3.25) : this.camDistance;
+    const inBoatSalon =
+      this.aboardSeineBoat &&
+      this.boatWalk.deck === 'lower' &&
+      this.boatWalk.u > -10.4 &&
+      this.boatWalk.u < 11.2 &&
+      this.camDistance < 5.6;
+    const skyLookT = this.firstPerson ? 0 : THREE.MathUtils.smoothstep(-this.camPitch, 0.16, 0.88);
+    const baseMaxDist = isIndoors
+      ? Math.min(this.camDistance, 3.25)
+      : inBoatSalon
+        ? Math.min(this.camDistance, 4.0)
+        : this.camDistance;
+    // When tilting steeply upward to gaze at the sky/monuments, ease camera distance closer so it stays above ground.
+    const maxTargetDist = skyLookT > 0 ? THREE.MathUtils.lerp(baseMaxDist, Math.min(baseMaxDist, 2.3), skyLookT) : baseMaxDist;
     let pitch=this.camPitch;
     // Follow the ascent while looking up the Daru flight, leaving deliberate camera input intact.
     if(this.tripod===null && this.destination.id==='louvre' && this.playerPos.y>=0 && Math.abs(this.playerPos.z-75)<4 && Math.abs(pitch)<.18){
@@ -1729,14 +1853,19 @@ export class OpenWorldController {
       this.destination.biomeType === 'parisian_plaza'
         ? -15
         : this.destination.waterLevel;
-    finalDesired.y = Math.max(
-      finalDesired.y,
-      Math.max(camGround, minWaterClamp) + 0.36
-    );
+    const floorMinY = this.aboardSeineBoat ? groundY + 0.35 : Math.max(camGround, minWaterClamp) + 0.36;
+    finalDesired.y = Math.max(finalDesired.y, floorMinY);
 
     this.camera.position.copy(finalDesired);
     this.camera.up.set(0, 1, 0);
-    this.camera.lookAt(focusPoint);
+    if (skyLookT > 0.01) {
+      // Smoothly aim straight up into the sky / monument crown when looking steeply upward in 3rd-person
+      const skyAim = finalDesired.clone().addScaledVector(rayDir, -14);
+      const lookTarget = focusPoint.clone().lerp(skyAim, skyLookT);
+      this.camera.lookAt(lookTarget);
+    } else {
+      this.camera.lookAt(focusPoint);
+    }
     if(this.firstPerson){
       this.camera.position.copy(focusPoint);this.camera.position.y+=.18;
       this.camera.lookAt(this.camera.position.clone().sub(rayDir));
@@ -1763,6 +1892,7 @@ export class OpenWorldController {
       this.showPlayer &&
       !this.firstPerson &&
       closeView < 0.52 &&
+      skyLookT < 0.45 &&
       this.liveCamDist > 0.96;
 
     // Use the current view for visitor culling, including the first frame after a teleport.
@@ -1853,6 +1983,7 @@ export class OpenWorldController {
       isIndoors,
       ridingBike: this.ridingBike,
       aboardSeineBoat: this.aboardSeineBoat,
+      boatZone: this.aboardSeineBoat ? this.boatWalk.zone : '',
       firstPerson: this.firstPerson,
     };
   }

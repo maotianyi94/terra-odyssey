@@ -1,0 +1,4 @@
+{
+  "columns":4, "rows":2, "size":64, "gutter":4,
+  "slot":{"paint":0,"chrome":1,"tread":2,"trim":3,"light":4,"alloy":5,"enamel":6,"seat":7}
+}

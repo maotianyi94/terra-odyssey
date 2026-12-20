@@ -127,6 +127,50 @@ const NPC_PRESETS: Array<{
 function buildBiomeRoutes(biome: DestinationConfig['biomeType']): NpcWaypoint[][] {
   if (biome === 'parisian_plaza') return louvreRoutes();
 
+  if (biome === 'shanghai_metropolis') {
+    return [
+      // 1-2. 外滩亲水观景台漫步拍照（远眺黄浦江与东方明珠）
+      [
+        { x: -59, z: -24, lookAt: [235, -15], pauseSec: 4.5, pose: 'photo' },
+        { x: -60, z: 4, lookAt: [32, 10], pauseSec: 3.8, pose: 'idle' },
+        { x: -58, z: 36, lookAt: [235, -15], pauseSec: 4.2, pose: 'photo' },
+      ],
+      [
+        { x: -64, z: 22, lookAt: [-128, -18], pauseSec: 3.6, pose: 'idle' },
+        { x: -57, z: -4, lookAt: [235, -15], pauseSec: 4.8, pose: 'photo' },
+        { x: -63, z: -38, lookAt: [33, -195], pauseSec: 3.5, pose: 'idle' },
+      ],
+      // 3-4. 上海新天地石库门弄堂与露天咖啡街区
+      [
+        { x: -266, z: 72, lookAt: [-251, 82], pauseSec: 4.0, pose: 'idle' },
+        { x: -273, z: 102, lookAt: [-284, 102], pauseSec: 4.4, pose: 'photo' },
+        { x: -265, z: 132, lookAt: [-268, 102], pauseSec: 3.8, pose: 'idle' },
+      ],
+      [
+        { x: -272, z: 146, lookAt: [-251, 158], pauseSec: 3.6, pose: 'idle' },
+        { x: -264, z: 112, lookAt: [-268, 102], pauseSec: 4.2, pose: 'idle' },
+        { x: -271, z: 84, lookAt: [-284, 54], pauseSec: 3.9, pose: 'photo' },
+      ],
+      // 5. 浦东陆家嘴东方明珠广场与滨江大道
+      [
+        { x: 142, z: -26, lookAt: [-128, -18], pauseSec: 4.2, pose: 'photo' },
+        { x: 174, z: -12, lookAt: [235, -15], pauseSec: 4.6, pose: 'photo' },
+        { x: 158, z: 18, lookAt: [362, 92], pauseSec: 3.8, pose: 'idle' },
+      ],
+      // 6-7. 上海迪士尼奇想花园、奇幻童话城堡与明日世界创极速光轮
+      [
+        { x: 726, z: 24, lookAt: [735, -45], pauseSec: 4.8, pose: 'photo' },
+        { x: 744, z: 22, lookAt: [735, -45], pauseSec: 4.2, pose: 'idle' },
+        { x: 662, z: 36, lookAt: [638, 68], pauseSec: 3.8, pose: 'photo' },
+      ],
+      [
+        { x: 804, z: 32, lookAt: [848, 38], pauseSec: 4.5, pose: 'photo' },
+        { x: 816, z: 46, lookAt: [848, 38], pauseSec: 3.9, pose: 'idle' },
+        { x: 798, z: 26, lookAt: [735, -45], pauseSec: 4.0, pose: 'idle' },
+      ],
+    ];
+  }
+
   if (biome === 'royal_garden') {
     return [
       // Inside Hall of Mirrors

@@ -1,8 +1,10 @@
 import {louvre} from './louvreGuide';
+import {shanghaiDestination} from './shanghai';
 import { DestinationConfig, SeasonId } from '../types';
 
 export const WORLD_DESTINATIONS: DestinationConfig[] = [
   louvre,
+  shanghaiDestination,
   {
     id: 'versailles',
     name: '凡尔赛宫 · 镜厅与皇家园林',

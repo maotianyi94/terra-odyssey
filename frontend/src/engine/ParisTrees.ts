@@ -1,98 +1,157 @@
 import * as T from 'three';
 import type { SeasonId } from '../types';
 import { paris } from '../data/paris';
+import { seineBankTreeSpots } from './ParisSeine';
 
-type Tree = { x: number; z: number; size: number; spread: number; yaw: number; tone: number };
+type Tree = { x: number; z: number; size: number; spread: number; yaw: number; tone: number; grate?: boolean };
 function random(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-// A small spray of twigs and translucent gaps. Pigment is controlled separately
-// by vertex height, individual tree and season. The same atlas serves every LOD.
-function spray(bare: boolean) {
+// High-resolution 512×512 Parisian London-Plane & Chestnut leaf-spray atlas with veins,
+// shaded depth layers, and delicate spring blossoms when in spring.
+function spray(season: SeasonId) {
+  const bare = season === 'winter';
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  c.width = c.height = 512;
   const ctx = c.getContext('2d')!;
   const rand = random(799);
   ctx.lineCap = 'round';
   function twig(x: number, y: number, a: number, b: number, weight: number) {
     ctx.lineWidth = weight;
-    ctx.strokeStyle = bare ? '#998d7b' : '#745943';
+    ctx.strokeStyle = bare ? '#8d806e' : '#654b37';
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.quadraticCurveTo((x + a) * 0.5 - 4, (y + b) * 0.5 + 6, a, b);
+    ctx.quadraticCurveTo((x + a) * 0.5 - 8, (y + b) * 0.5 + 12, a, b);
     ctx.stroke();
   }
-  twig(126, 253, 132, 18, 3.4);
-  for (let i = 0; i < 13; i++) {
+  twig(252, 504, 264, 34, 6.5);
+  for (let i = 0; i < 15; i++) {
     const sign = i % 2 ? 1 : -1;
-    const y = 217 - i * 13,
-      x = 128 + sign * (72 + rand() * 32) * (i > 9 ? 0.62 : 0.94),
-      end = y - 41 - rand() * 27;
-    twig(125, y, x, end, 1.9);
-    for (let j = 0; j < 6; j++) {
-      const t = 0.18 + rand() * 0.82,
-        u = 125 + (x - 125) * t,
+    const y = 446 - i * 26,
+      x = 256 + sign * (138 + rand() * 68) * (i > 10 ? 0.6 : 0.96),
+      end = y - 78 - rand() * 54;
+    twig(252, y, x, end, 3.6);
+    for (let j = 0; j < 7; j++) {
+      const t = 0.16 + rand() * 0.84,
+        u = 252 + (x - 252) * t,
         v = y + (end - y) * t;
-      const a = u + (rand() - 0.45) * 38,
-        b = v - 8 - rand() * 20;
-      twig(u, v, a, b, 1);
-      if (bare) continue;
-      for (let k = 0; k < 5; k++) {
-        const light = 52 + rand() * 45;
+      const a = u + (rand() - 0.45) * 76,
+        b = v - 16 - rand() * 42;
+      twig(u, v, a, b, 1.8);
+      if (bare) {
+        // Subtle winter frost buds on bare Parisian twigs
+        if (rand() < 0.25) {
+          ctx.fillStyle = 'rgba(218, 228, 236, 0.55)';
+          ctx.beginPath();
+          ctx.arc(a, b, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        continue;
+      }
+      for (let k = 0; k < 6; k++) {
+        const light = 46 + rand() * 50;
+        const sat = 20 + rand() * 14;
         ctx.save();
-        ctx.translate(a + (rand() - 0.5) * 24, b + (rand() - 0.5) * 29);
+        ctx.translate(a + (rand() - 0.5) * 48, b + (rand() - 0.5) * 56);
         ctx.rotate(rand() * Math.PI * 2);
-        ctx.scale(0.52 + rand() * 0.6, 0.72 + rand() * 0.4);
-        ctx.fillStyle = 'hsl(58, 23%, ' + light + '%)';
+        const sc = 0.92 + rand() * 0.95;
+        ctx.scale(sc * (0.78 + rand() * 0.35), sc * (0.9 + rand() * 0.3));
+        // Multi-lobed London-Plane leaf silhouette
+        ctx.fillStyle = `hsl(58, ${sat}%, ${light}%)`;
         ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(-7, -3);
-        ctx.lineTo(-5, -7);
+        ctx.moveTo(0, 2);
+        ctx.lineTo(-14, -5);
         ctx.lineTo(-10, -13);
-        ctx.lineTo(-3, -12);
-        ctx.lineTo(0, -19);
-        ctx.lineTo(4, -12);
-        ctx.lineTo(9, -14);
-        ctx.lineTo(5, -6);
-        ctx.lineTo(8, -4);
+        ctx.lineTo(-21, -25);
+        ctx.lineTo(-7, -23);
+        ctx.lineTo(0, -37);
+        ctx.lineTo(7, -23);
+        ctx.lineTo(20, -26);
+        ctx.lineTo(10, -12);
+        ctx.lineTo(15, -6);
         ctx.closePath();
         ctx.fill();
+        // Crisp darker leaf veins for botanical depth up close
+        ctx.strokeStyle = 'rgba(35, 32, 18, 0.24)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(0, -31);
+        ctx.moveTo(0, -9); ctx.lineTo(-14, -20);
+        ctx.moveTo(0, -9); ctx.lineTo(14, -20);
+        ctx.stroke();
         ctx.restore();
+      }
+      // Delicate cream-pink Parisian horse-chestnut blossom spikes in spring!
+      if (season === 'spring' && rand() < 0.22) {
+        ctx.fillStyle = rand() < 0.5 ? 'rgba(255, 244, 248, 0.92)' : 'rgba(255, 218, 232, 0.88)';
+        for (let bIdx = 0; bIdx < 4; bIdx++) {
+          ctx.beginPath();
+          ctx.arc(a + (rand() - 0.5) * 14, b - bIdx * 7, 5 + rand() * 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   }
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
-// Broken plates and fine vertical fissures, tiled around tapered limbs.
+// Mottled London-Plane (Platane) peeling bark plates & vertical fissures (256×256)
 function bark() {
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
+  c.width = c.height = 256;
   const ctx = c.getContext('2d')!,
     rand = random(314);
-  ctx.fillStyle = '#caba9d';
-  ctx.fillRect(0, 0, 128, 128);
-  const tones = ['#726251', '#e2dfcb', '#b3ac97', '#dfc59c', '#947f69'];
-  for (let i = 0; i < 680; i++) {
-    const x = rand() * 128,
-      y = rand() * 128,
-      r = i < 170 ? 2 + rand() * 7 : 0.3 + rand();
+  ctx.fillStyle = '#bfb299';
+  ctx.fillRect(0, 0, 256, 256);
+  // Characteristic Paris plane-tree mottled olive/cream/umber bark patches
+  const tones = ['#6a5c4c', '#ded9c4', '#9e9b84', '#c9b48f', '#85735d', '#544638'];
+  for (let i = 0; i < 1100; i++) {
+    const x = rand() * 256,
+      y = rand() * 256,
+      r = i < 240 ? 4 + rand() * 14 : 0.8 + rand() * 2.2;
     ctx.fillStyle = tones[i % tones.length];
-    ctx.globalAlpha = 0.3 + rand() * 0.45;
-    const a = rand() * 0.3 - 0.15;
-    for (const u of [x, x > 64 ? x - 128 : x + 128])
-      for (const v of [y, y > 64 ? y - 128 : y + 128]) {
+    ctx.globalAlpha = 0.28 + rand() * 0.48;
+    const a = rand() * 0.35 - 0.17;
+    for (const u of [x, x > 128 ? x - 256 : x + 256])
+      for (const v of [y, y > 128 ? y - 256 : y + 256]) {
         ctx.beginPath();
-        ctx.ellipse(u, v, r, r * 2.4, a, 0, Math.PI * 2);
+        ctx.ellipse(u, v, r, r * 2.5, a, 0, Math.PI * 2);
         ctx.fill();
       }
   }
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  return tex;
+}
+
+// Parisian cast-iron sidewalk tree grille texture (circular wrought-iron grate)
+function treeGrateTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.clearRect(0, 0, 128, 128);
+  g.strokeStyle = '#242b27';
+  g.fillStyle = '#332920';
+  g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2); g.fill();
+  g.lineWidth = 6;
+  g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 4;
+  g.beginPath(); g.arc(64, 64, 38, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(64, 64, 20, 0, Math.PI * 2); g.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(64 + Math.cos(a) * 18, 64 + Math.sin(a) * 18);
+    g.lineTo(64 + Math.cos(a) * 58, 64 + Math.sin(a) * 58);
+    g.stroke();
+  }
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
   return tex;
 }
 
@@ -213,13 +272,14 @@ function treeGeometry(lod: number) {
     for (let i = 0; i < 5; i++) fan(new V(0, 7, 0), 5.25, i * 1.23, 0.15, ((i % 2) - 0.5) * 0.38);
   } else {
     // Stagger the forks and branch tips vertically to leave windows through the crown.
-    for (let i = 0; i < 10; i++) {
-      const a = i * 2.4,
-        tall = i > 6;
-      const elbow = new V(Math.cos(a) * 1.27, 4.25 + i * 0.24, Math.sin(a) * 1.27);
-      const start = fork.clone().lerp(new V(-0.12, 7.85, -0.2), (i * 0.26 - 0.24) / 4.6);
-      const reach = tall ? 1.28 : 2.85 + rand() * 0.46;
-      const end = new V(Math.cos(a) * reach, 5.75 + 0.32 * i + (tall ? 0.95 : 0), Math.sin(a) * reach);
+    const branchCount = lod ? 10 : 13;
+    for (let i = 0; i < branchCount; i++) {
+      const a = i * 2.399,
+        tall = i > 8;
+      const elbow = new V(Math.cos(a) * 1.32, 4.15 + i * 0.21, Math.sin(a) * 1.32);
+      const start = fork.clone().lerp(new V(-0.12, 7.95, -0.2), (i * 0.22 - 0.2) / 4.6);
+      const reach = tall ? 1.45 : 3.05 + rand() * 0.5;
+      const end = new V(Math.cos(a) * reach, 5.65 + 0.28 * i + (tall ? 1.05 : 0), Math.sin(a) * reach);
       limb(start, elbow, 0.167, 0.117, lod ? 4 : 7);
       limb(elbow, end, 0.122, 0.042, lod ? 4 : 6);
       for (let j = 0; j < (lod ? 2 : 5); j++) {
@@ -227,12 +287,12 @@ function treeGeometry(lod: number) {
         const tip = end
           .clone()
           .lerp(elbow, j * 0.136)
-          .add(new V(Math.cos(angle) * 1.12, rand() * 1.32 - 0.28, Math.sin(angle) * 1.12));
+          .add(new V(Math.cos(angle) * 1.18, rand() * 1.38 - 0.28, Math.sin(angle) * 1.18));
         if (!lod) limb(end.clone().lerp(elbow, j * 0.15), tip, 0.056, 0.012, 4);
         for (let l = 0; l < (lod ? 2 : 3); l++)
           fan(
             tip,
-            lod ? 2.62 : 1.24 + rand() * 0.48,
+            lod ? 2.75 : 1.38 + rand() * 0.52,
             angle + l * 1.07,
             rand() * 1.92 - 0.95,
             rand() * 1.8 - 0.9
@@ -256,24 +316,66 @@ export function buildAvenue(root: T.Group, water: (x: number, z: number) => bool
   // Preserve the projected axis and openings around both basins and Concorde.
   const [cx, cz] = paris.concorde;
   const columns = new Map<number, Tree[]>();
-  for (let x = -299; x > -3210; x -= 12) {
+  for (let x = -299; x > -3210; x -= x > cx ? 12 : 9) {
     if (Math.abs(x - cx) < 155 || Math.abs(x + 690) < 65 || Math.abs(x + 962) < 65) continue;
     const [ax, az] = x > cx ? paris.carrousel : paris.etoile;
     const mid = cz + ((az - cz) * (x - cx)) / (ax - cx);
     for (const off of x > cx ? [-56, -36, 36, 56] : [-30, -17, 17, 30]) {
       const z = mid + off;
       if (water(x, z)) continue;
-      const tree = {
+      // Champs-Élysées: tall, clipped « rideau » rows (taller, narrower, tighter spacing).
+      const champs = x < cx;
+      const tree: Tree = {
         x,
         z,
-        size: 0.81 + rand() * 0.38,
-        spread: 0.88 + rand() * 0.19,
+        size: champs ? 1.22 + rand() * 0.16 : 0.81 + rand() * 0.38,
+        spread: champs ? 0.64 + rand() * 0.08 : 0.88 + rand() * 0.19,
         yaw: rand() * Math.PI * 2,
         tone: Math.floor(rand() * 4),
+        grate: champs,
       };
       trees.push(tree);
-      if (!columns.has(x)) columns.set(x, []);
-      columns.get(x)!.push(tree);
+      // Collision buckets 3 m wide along x (row spacing differs between avenues).
+      const bucket = Math.floor(x / 3);
+      if (!columns.has(bucket)) columns.set(bucket, []);
+      columns.get(bucket)!.push(tree);
+    }
+  }
+  // Lush Parisian plane trees (Platanes des quais) lining both Seine riverbanks from Pont des Arts to Pont d'Iéna
+  const addTree = (x: number, z: number, size: number, spread: number, grate = false) => {
+    if (water(x, z)) return;
+    const tree: Tree = { x, z, size, spread, yaw: rand() * Math.PI * 2, tone: Math.floor(rand() * 4), grate };
+    trees.push(tree);
+    const bucket = Math.floor(x / 3);
+    if (!columns.has(bucket)) columns.set(bucket, []);
+    columns.get(bucket)!.push(tree);
+  };
+  for (const [sx, sz] of seineBankTreeSpots()) {
+    addTree(sx, sz, 1.05 + rand() * 0.28, 0.85 + rand() * 0.18, true);
+  }
+  // Champ de Mars & Eiffel Tower formal double-row plane & chestnut park avenues
+  // Real Champ de Mars axis runs ESE (+cos, +sin) from Eiffel (-2735, 1349) toward École Militaire (-2125, 1526)
+  const [ex, ez] = paris.eiffel;
+  const ec = Math.cos(0.372), es = Math.sin(0.372);
+  const eifPt = (lx: number, lz: number): [number, number] => [ex + lx * ec - lz * es, ez + lx * es + lz * ec];
+  for (let d = 96; d <= 360; d += 18) {
+    for (const side of [-1, 1]) {
+      for (const off of [68, 86]) {
+        // SE along Champ de Mars lawn (up to 360 m) and NW flanking garden (up to 165 m, staying clear of Quai Branly)
+        for (const dir of [-1, 1]) {
+          if (dir === -1 && d > 165) continue;
+          const [tx, tz] = eifPt(dir * d, side * off);
+          addTree(tx, tz, 1.1 + rand() * 0.28, 0.9 + rand() * 0.16, false);
+        }
+      }
+    }
+  }
+  // Intimate side park groves flanking the Eiffel Parvis (SW & NE garden alleys)
+  for (let u = -72; u <= 72; u += 24) {
+    for (const side of [-1, 1]) {
+      if (Math.abs(u) < 22) continue; // keep cross-walkways open
+      const [tx, tz] = eifPt(u, side * 98);
+      addTree(tx, tz, 1.05 + rand() * 0.25, 0.88 + rand() * 0.16, false);
     }
   }
   let season: SeasonId = 'autumn';
@@ -281,28 +383,49 @@ export function buildAvenue(root: T.Group, water: (x: number, z: number) => bool
   group.name = 'Paris avenue';
   root.add(group);
   const wood = new T.MeshStandardMaterial({ color: '#b5a38a', vertexColors: true, roughness: 0.96 });
+  const windClock = { value: 0 };
   const foliage = new T.MeshStandardMaterial({
     vertexColors: true,
     side: T.DoubleSide,
-    roughness: 0.9,
+    roughness: 0.88,
     alphaTest: 0.33,
   });
-  // Two-sided sprays share the same outward canopy normals.
+  // Two-sided sprays share outward normals + gentle organic Parisian breeze wind sway in GPU vertex shader!
   foliage.onBeforeCompile = (s) => {
+    s.uniforms.uClock = windClock;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uClock;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float canopy = smoothstep(3.2, 8.8, position.y);
+        #ifdef USE_INSTANCING
+          vec3 tOrg = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+        #else
+          vec3 tOrg = vec3(0.0);
+        #endif
+        float gust = sin(uClock * 1.45 + tOrg.x * 0.08 + tOrg.z * 0.07 + position.x * 0.7);
+        transformed.x += gust * 0.14 * canopy;
+        transformed.z += cos(uClock * 1.2 + tOrg.z * 0.09 + position.z * 0.7) * 0.11 * canopy;`
+      );
     s.fragmentShader = s.fragmentShader.replace(
       '#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\n normal *= faceDirection;'
     );
   };
+  foliage.customProgramCacheKey = () => 'paris-tree-foliage-v2';
   const contact = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.84 });
+  const grateMat = new T.MeshStandardMaterial({ transparent: true, alphaTest: 0.2, roughness: 0.65, metalness: 0.45 });
+  let grateMesh: T.InstancedMesh | null = null;
   const layers: { wood: T.InstancedMesh; leaves: T.InstancedMesh; shadow?: T.InstancedMesh }[] = [];
   const transform = new T.Object3D();
   let lastX = Infinity,
     lastZ = Infinity;
   function initialize() {
-    foliage.map = spray(season === 'winter');
+    foliage.map = spray(season);
     wood.map = bark();
     contact.map = shade();
+    grateMat.map = treeGrateTexture();
     for (let i = 0; i < 3; i++) {
       const [trunk, crown] = treeGeometry(i);
       function create(g: T.BufferGeometry, m: T.Material) {
@@ -318,6 +441,10 @@ export function buildAvenue(root: T.Group, water: (x: number, z: number) => bool
         shadow: i < 2 ? create(new T.PlaneGeometry(11, 11).rotateX(-Math.PI / 2), contact) : undefined,
       });
     }
+    grateMesh = new T.InstancedMesh(new T.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), grateMat, trees.length);
+    grateMesh.count = 0;
+    grateMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    group.add(grateMesh);
   }
   const mobile = typeof window !== 'undefined' && window.innerWidth < 820;
   const range = mobile ? 46 : 64;
@@ -340,9 +467,16 @@ export function buildAvenue(root: T.Group, water: (x: number, z: number) => bool
       leaves.setColorAt(leaves.count, colors[t.tone]);
       leaves.setMatrixAt(leaves.count++, transform.matrix);
       if (shadow) {
-        transform.position.y = 0.073;
+        transform.position.y = 0.098;
         transform.updateMatrix();
         shadow.setMatrixAt(shadow.count++, transform.matrix);
+      }
+      if (t.grate && grateMesh && d2 < 120 ** 2) {
+        transform.position.set(t.x, 0.162, t.z);
+        transform.rotation.y = t.yaw;
+        transform.scale.set(1, 1, 1);
+        transform.updateMatrix();
+        grateMesh.setMatrixAt(grateMesh.count++, transform.matrix);
       }
     }
     for (const child of group.children) {
@@ -355,17 +489,23 @@ export function buildAvenue(root: T.Group, water: (x: number, z: number) => bool
     }
   };
   function blocked(x: number, z: number, r: number) {
-    const column = columns.get(-299 + 12 * Math.round((x + 299) / 12));
-    return !!column?.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (r + 0.32 * t.size * t.spread) ** 2);
+    for (let b = Math.floor((x - 1.5) / 3); b <= Math.floor((x + 1.5) / 3); b++) {
+      const column = columns.get(b);
+      if (column?.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (r + 0.32 * t.size * t.spread) ** 2)) return true;
+    }
+    return false;
   }
   return {
     update,
     blocked,
+    tick(elapsed: number) {
+      windClock.value = elapsed;
+    },
     applySeason(next: SeasonId) {
       if (next === season) return;
-      if (layers.length && (next === 'winter' || season === 'winter')) {
+      if (layers.length && (next === 'winter' || season === 'winter' || next === 'spring' || season === 'spring')) {
         foliage.map?.dispose();
-        foliage.map = spray(next === 'winter');
+        foliage.map = spray(next);
       }
       contact.opacity = next === 'winter' ? 0.35 : 0.84;
       foliage.alphaTest = next === 'winter' ? 0.23 : 0.33;

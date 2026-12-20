@@ -43,6 +43,9 @@ export interface TravelerRig {
   baseSmile: number;
   blinkSeed: number;
   wasAirborne: boolean;
+  baseY: number;
+  currentBaseY: number;
+  clipBaseY: Record<string, number>;
   sitBlend: number;
   seatedHead?: number;
   photoBlend?: number;
@@ -147,13 +150,42 @@ export function loadHumanAsset(modelType: HumanBodyModel, visitor = false): Prom
         );
     const clips: Record<string, THREE.AnimationClip> = {};
     for (const clip of gltf.animations) {
-      clips[clip.name] = clip;
+      if (clip.name === 'walk' && clip.duration > 3.5) {
+        // CC4 traveler GLB `walk` clip is a 13.9 s sequence starting with ~5.5 s of standing still
+        // (causing sliding/gliding at 1x walk speed). Slice out its clean continuous 1.17 s 2-step
+        // gait cycle (frames 310..345 @ 29.96 fps) and blend the final 3 frames to frame 0 for a seamless loop.
+        const loop = THREE.AnimationUtils.subclip(clip, 'walk', 310, 345, 29.96);
+        for (const tr of loop.tracks) {
+          const sz = tr.getValueSize();
+          const n = tr.times.length;
+          if (n < 6) continue;
+          const v = tr.values;
+          const isQuat = tr instanceof THREE.QuaternionKeyframeTrack;
+          for (let k = 1; k <= 3; k++) {
+            const idx = n - k;
+            const alpha = (4 - k) / 3; // k=3->0.33, k=2->0.67, k=1(last)->1.00 exact match to frame 0
+            if (isQuat) {
+              const qA = new THREE.Quaternion(v[idx * 4], v[idx * 4 + 1], v[idx * 4 + 2], v[idx * 4 + 3]);
+              const qB = new THREE.Quaternion(v[0], v[1], v[2], v[3]);
+              qA.slerp(qB, alpha);
+              v[idx * 4] = qA.x; v[idx * 4 + 1] = qA.y; v[idx * 4 + 2] = qA.z; v[idx * 4 + 3] = qA.w;
+            } else {
+              for (let j = 0; j < sz; j++) {
+                v[idx * sz + j] = v[idx * sz + j] * (1 - alpha) + v[j] * alpha;
+              }
+            }
+          }
+        }
+        clips[clip.name] = loop;
+      } else {
+        clips[clip.name] = clip;
+      }
     }
 
     return {
       scene: gltf.scene,
       clips,
-      naturalWalkSpeed: 1.45,
+      naturalWalkSpeed: 1.38,
       naturalRunSpeed: 3.58,
     };
   })();
@@ -958,10 +990,13 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
       transparent: true,
       opacity: 0.62,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     })
   );
   contactShadow.rotation.x = -Math.PI / 2;
-  contactShadow.position.y = 0.014;
+  contactShadow.position.y = 0.003;
   root.add(contactShadow);
 
   const smileByPortrait: Record<string, number> = {
@@ -989,6 +1024,9 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
     baseSmile: smileByPortrait[config.portrait ?? 'lin'] ?? 0.16,
     blinkSeed: (root.id % 37) * 0.43,
     wasAirborne: false,
+    baseY: 0,
+    currentBaseY: 0,
+    clipBaseY: {},
     sitBlend: 0,
     jumpBlend: 0,
     ready: false,
@@ -1333,17 +1371,8 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         rig.actions[k] = action;
       }
 
-      // Evaluate `idle` frame 0 BEFORE measuring world bounds & exact shoe sole grounding!
-      if (rig.actions.idle) {
-        rig.actions.idle.play();
-        rig.activeActionName = 'idle';
-        mixer.update(0.001);
-      }
-      cloned.updateMatrixWorld(true);
-
-      // Plant active visible footwear soles flush at y = 0.000m using live posed SkinnedMesh vertices
-      let minSoleY = Infinity;
-      const tmpV = new THREE.Vector3();
+      // Collect active visible footwear SkinnedMeshes to measure exact posed sole grounding per clip
+      const footwearMeshes: THREE.SkinnedMesh[] = [];
       cloned.traverse((n) => {
         if (!(n as THREE.SkinnedMesh).isSkinnedMesh || !n.visible) return;
         const sm = n as THREE.SkinnedMesh;
@@ -1360,22 +1389,62 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
               sm.name.includes('Footwear')
           )
         ) {
-          const posAttr = sm.geometry.attributes.position;
-          if (posAttr) {
-            const step = Math.max(1, Math.floor(posAttr.count / 400));
+          footwearMeshes.push(sm);
+        }
+      });
+
+      const tmpV = new THREE.Vector3();
+      const measureClipSoleY = (clipName: string, samples: number): number | null => {
+        const act = rig.actions[clipName];
+        if (!act || footwearMeshes.length === 0) return null;
+        const dur = Math.max(0.01, act.getClip().duration);
+        mixer.stopAllAction();
+        act.enabled = true;
+        act.paused = false;
+        act.setEffectiveWeight(1);
+        act.reset().play();
+        let minY = Infinity;
+        for (let si = 0; si < samples; si++) {
+          const t = samples === 1 ? 0.001 : (si / samples) * dur;
+          mixer.setTime(t);
+          cloned.updateMatrixWorld(true);
+          for (const sm of footwearMeshes) {
+            const posAttr = sm.geometry.attributes.position;
+            if (!posAttr) continue;
+            const step = Math.max(1, Math.floor(posAttr.count / 360));
             for (let vi = 0; vi < posAttr.count; vi += step) {
               tmpV.fromBufferAttribute(posAttr, vi);
               sm.applyBoneTransform(vi, tmpV);
               tmpV.applyMatrix4(sm.matrixWorld);
-              if (tmpV.y < minSoleY) minSoleY = tmpV.y;
+              if (tmpV.y < minY) minY = tmpV.y;
             }
           }
         }
-      });
-      if (Number.isFinite(minSoleY) && Math.abs(minSoleY) < 0.25) {
-        cloned.position.y -= minSoleY;
-        cloned.updateMatrixWorld(true);
+        return Number.isFinite(minY) && Math.abs(minY) < 0.35 ? minY : null;
+      };
+
+      // Measure exact minimum sole Y for idle, walk, and run (CC4 walk/run hips sit lower than idle)
+      const idleMinY = measureClipSoleY('idle', 1);
+      const idleBaseY = idleMinY !== null ? -idleMinY + 0.006 : 0;
+      rig.clipBaseY.idle = idleBaseY;
+      for (const k of ['walk', 'run'] as const) {
+        const minY = measureClipSoleY(k, 16);
+        rig.clipBaseY[k] = minY !== null ? -minY + 0.008 : idleBaseY;
       }
+      rig.baseY = idleBaseY;
+      rig.currentBaseY = idleBaseY;
+
+      // Restore `idle` frame 0 BEFORE measuring upright head/torso bounds for accessory fitting
+      mixer.stopAllAction();
+      if (rig.actions.idle) {
+        rig.actions.idle.enabled = true;
+        rig.actions.idle.setEffectiveWeight(1);
+        rig.actions.idle.reset().play();
+        rig.activeActionName = 'idle';
+        mixer.setTime(0.001);
+      }
+      cloned.position.y = rig.baseY;
+      cloned.updateMatrixWorld(true);
 
       const headBone = rig.bones['Head'];
       // Measure exact upright head & torso world bounding boxes for 1:1 world-meter accessory fitting
@@ -1519,7 +1588,7 @@ export function animateTravelerRig(
   heightAboveGround = 0,
   ridingBicycle = false
 ): void {
-  rig.contactShadow.position.y = 0.014 - heightAboveGround / rig.root.scale.y;
+  rig.contactShadow.position.y = 0.003 - heightAboveGround / rig.root.scale.y;
   const shadowMat = rig.contactShadow.material as THREE.MeshBasicMaterial;
   shadowMat.opacity = Math.max(0.12, 0.62 - heightAboveGround * 0.44);
   const shadowScale = Math.max(0.55, 1 - heightAboveGround * 0.25);
@@ -1593,21 +1662,25 @@ export function animateTravelerRig(
   rig.bikeBlend = THREE.MathUtils.lerp(rig.bikeBlend ?? 0, targetBike, Math.min(1, dt * 10));
   if (rig.bikeBlend < 0.001) rig.bikeBlend = 0;
 
+  const targetClipBaseY = rig.clipBaseY[rig.activeActionName] ?? rig.baseY;
+  const liftRate = targetClipBaseY > rig.currentBaseY ? 24 : 14;
+  rig.currentBaseY = THREE.MathUtils.damp(rig.currentBaseY, targetClipBaseY, liftRate, dt);
+
   rig.contactShadow.position.z = 0.4 * rig.sitBlend;
   if (rig.bikeBlend > 0.001) {
     rig.pedalPhase = (rig.pedalPhase ?? 0) + dt * Math.max(0, moveSpeed) * 0.72;
     cyclingPose(rig, rig.bikeBlend, rig.pedalPhase);
-    rig.modelRoot.position.y = -0.09 * rig.bikeBlend;
+    rig.modelRoot.position.y = rig.baseY - 0.09 * rig.bikeBlend;
     rig.modelRoot.position.z = -0.17 * rig.bikeBlend;
     rig.photoBlend = 0;
   } else if (rig.sitBlend > 0.01) {
     const b = rig.sitBlend;
     rig.seatedHead = (-0.12 + Math.sin(elapsed * 0.7) * 0.03) * b;
     seatedPose(rig, b, rig.seatedHead);
-    rig.modelRoot.position.y = -0.44 * b;
+    rig.modelRoot.position.y = rig.baseY - 0.44 * b;
     rig.modelRoot.position.z = 0;
   } else {
-    rig.modelRoot.position.y = 0;
+    rig.modelRoot.position.y = rig.currentBaseY;
     rig.modelRoot.position.z = 0;
     rig.photoBlend = THREE.MathUtils.damp(rig.photoBlend ?? 0, pose === 'photo' ? 1 : 0, 9, dt);
     if (rig.photoBlend < 0.001) rig.photoBlend = 0;

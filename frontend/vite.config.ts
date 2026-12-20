@@ -17,7 +17,7 @@ export default defineConfig({
   build: {
     modulePreload: {
       resolveDependencies: (file, deps) =>
-        /^(MonaCrowd|TravelPanels|LouvreRoute|WorldArchitectures|MuseumRooms|PaintingRooms)-/.test(
+        /^(VehicleDetail|ParisCity|MonaCrowd|TravelPanels|LouvreRoute|WorldArchitectures|MuseumRooms|PaintingRooms)-/.test(
           file.split('/').pop()!
         )
           ? []

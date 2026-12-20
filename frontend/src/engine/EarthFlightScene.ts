@@ -521,20 +521,15 @@ export class EarthFlightController {
     dt: number,
     elapsed: number,
     keys: Set<string>,
-    timeOfDay: number,
+    utcHours: number,
     season: SeasonId,
     joystick?: { x: number; y: number; active: boolean }
   ): FlightTelemetry {
-    // Update Earth Sun terminator direction based on UTC solar angle + seasonal axial tilt
-    const axialTilt =
-      season === 'summer'
-        ? 0.4
-        : season === 'winter'
-        ? -0.4
-        : season === 'spring'
-        ? 0.1
-        : -0.1;
-    const sunLngAngle = ((12 - timeOfDay) / 24) * Math.PI * 2;
+    // 晨昏线：太阳直射点经度 = (12 - UTC) × 15°；直射点纬度 = 太阳赤纬（夏至 +23.44° / 冬至 -23.44° / 春秋分 0°）。
+    // 注意传入的是 UTC，而地面场景用的是当地太阳时，换算见 App.tsx（UTC = 当地时 - 经度/15）。
+    const TILT = Math.tan((23.44 * Math.PI) / 180);
+    const axialTilt = season === 'summer' ? TILT : season === 'winter' ? -TILT : 0;
+    const sunLngAngle = ((12 - utcHours) / 24) * Math.PI * 2;
     const sunDir = new THREE.Vector3(
       Math.cos(sunLngAngle),
       axialTilt,

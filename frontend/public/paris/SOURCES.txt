@@ -7,3 +7,9 @@ Derived databases banks.json and streets.json are available under ODbL 1.0.
 https://opendatacommons.org/licenses/odbl/1-0/
 Boundaries simplified, paths buffered, blocks dissolved. Local metres relative
 to 48.86101 N, 2.33585 E, axes rotated by 20.5 degrees. No survey accuracy.
+
+West extension (west-v1.bin): same source, date, projection and ODbL terms,
+x = 8295..8296, y = 5635..5636. T3b tracks and stops derived from
+transportation/tram and poi/tram_stop. Independent train simulation, no live data.
+The derived database is included in west-v1.bin (PCV2, UTF-8 JSON starting at
+byte 8 with little-endian uint32 byte length at offset 4, field "tram").

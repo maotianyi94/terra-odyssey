@@ -293,6 +293,128 @@ export function renderMasterpieceToCanvas(
       ctx.font = '600 15px "PingFang SC", sans-serif';
       ctx.fillText(label, W * 0.1, H * ((y0 + y1) * 0.5));
     }
+  } else if (style === 'shanghai_skyline') {
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#09142b');
+    sky.addColorStop(0.62, '#1e293b');
+    sky.addColorStop(0.75, '#7c2d12');
+    sky.addColorStop(1, '#082f49');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+    // West Bank: Bund Customs House & Peace Hotel (left)
+    ctx.fillStyle = '#e6c280';
+    ctx.fillRect(W * 0.08, H * 0.54, W * 0.1, H * 0.22);
+    ctx.fillRect(W * 0.11, H * 0.4, W * 0.04, H * 0.14);
+    ctx.fillStyle = '#0d9488';
+    ctx.beginPath();
+    ctx.moveTo(W * 0.24, H * 0.45);
+    ctx.lineTo(W * 0.2, H * 0.54);
+    ctx.lineTo(W * 0.28, H * 0.54);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#d4af37';
+    ctx.fillRect(W * 0.2, H * 0.54, W * 0.08, H * 0.22);
+    // East Bank: Oriental Pearl & Lujiazui Trio (right)
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.62, H * 0.76);
+    ctx.lineTo(W * 0.62, H * 0.14);
+    ctx.stroke();
+    for (const [ry, rad] of [
+      [0.58, 16],
+      [0.34, 13],
+      [0.23, 6],
+    ] as const) {
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(W * 0.62, H * ry, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(W * 0.73, H * 0.28, W * 0.06, H * 0.48);
+    ctx.fillRect(W * 0.82, H * 0.18, W * 0.07, H * 0.58);
+    // Huangpu River reflection
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.28)';
+    ctx.fillRect(0, H * 0.76, W, H * 0.24);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 14px "PingFang SC", sans-serif';
+    ctx.fillText('浦西外滩百年柱廊  ←  黄浦江170m黄金视距  →  东方明珠468m & 陆家嘴群峰', W * 0.07, H * 0.9);
+  } else if (style === 'shikumen_heritage') {
+    ctx.fillStyle = '#1e2430';
+    ctx.fillRect(0, 0, W, H);
+    // Blue & red brick bond backdrop
+    for (let r = 0; r < 10; r++) {
+      ctx.fillStyle = r === 2 || r === 7 ? '#9a3412' : '#475569';
+      ctx.fillRect(W * 0.14, H * (0.14 + r * 0.072), W * 0.72, H * 0.062);
+    }
+    // Stone Shikumen frame + Baroque semicircular floral pediment
+    ctx.fillStyle = '#d6d3d1';
+    ctx.beginPath();
+    ctx.arc(W * 0.5, H * 0.36, W * 0.17, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(W * 0.33, H * 0.36, W * 0.34, H * 0.5);
+    // Black-lacquered double timber door + brass knockers
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(W * 0.38, H * 0.42, W * 0.24, H * 0.44);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(W * 0.46, H * 0.62, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(W * 0.54, H * 0.62, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = '600 14px "PingFang SC", sans-serif';
+    ctx.fillText('西洋巴洛克山花门楣 × 宁波石箍门框 × 乌漆铜环大门', W * 0.18, H * 0.93);
+  } else if (style === 'disney_castle') {
+    const night = ctx.createLinearGradient(0, 0, 0, H);
+    night.addColorStop(0, '#0f172a');
+    night.addColorStop(0.6, '#312e81');
+    night.addColorStop(1, '#1e1b4b');
+    ctx.fillStyle = night;
+    ctx.fillRect(0, 0, W, H);
+    // Fireworks bursts
+    for (const [fx, fy, col] of [
+      [0.26, 0.24, '#fbbf24'],
+      [0.74, 0.22, '#fb7185'],
+      [0.5, 0.14, '#38bdf8'],
+    ] as const) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      for (let a = 0; a < 12; a++) {
+        const ang = (a * Math.PI) / 6;
+        ctx.beginPath();
+        ctx.moveTo(W * fx, H * fy);
+        ctx.lineTo(W * fx + Math.cos(ang) * 26, H * fy + Math.sin(ang) * 26);
+        ctx.stroke();
+      }
+    }
+    // Enchanted Storybook Castle rose-cream towers & sapphire spires
+    ctx.fillStyle = '#f6e7dc';
+    ctx.fillRect(W * 0.34, H * 0.52, W * 0.32, H * 0.3);
+    ctx.fillRect(W * 0.44, H * 0.34, W * 0.12, H * 0.2);
+    for (const [sx, sy, sw, sh] of [
+      [0.5, 0.34, 0.14, 0.16],
+      [0.37, 0.52, 0.1, 0.14],
+      [0.63, 0.52, 0.1, 0.14],
+    ] as const) {
+      ctx.fillStyle = '#1d4ed8';
+      ctx.beginPath();
+      ctx.moveTo(W * sx, H * (sy - sh));
+      ctx.lineTo(W * (sx - sw * 0.5), H * sy);
+      ctx.lineTo(W * (sx + sw * 0.5), H * sy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(W * sx, H * (sy - sh) - 4, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '600 14px "PingFang SC", sans-serif';
+    ctx.fillText('60m 奇幻童话城堡 · 皇家钴蓝塔尖与金色中国牡丹宝顶', W * 0.16, H * 0.92);
   } else {
     ctx.fillStyle = '#070b18';
     ctx.fillRect(0, 0, W, H);

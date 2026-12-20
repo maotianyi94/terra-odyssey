@@ -100,7 +100,16 @@ export interface ArtworkDetail {
   medium: string;
   photoUrl?: string;
   sculpture?: import('./data/sculptures').SculptureId | {asset:string; title:string; yaw:number};
-  canvasStyle: 'mona_lisa' | 'winged_victory' | 'hall_of_mirrors' | 'red_fuji' | 'aurora_physics' | 'khufu_stars';
+  canvasStyle:
+    | 'mona_lisa'
+    | 'winged_victory'
+    | 'hall_of_mirrors'
+    | 'red_fuji'
+    | 'aurora_physics'
+    | 'khufu_stars'
+    | 'shanghai_skyline'
+    | 'shikumen_heritage'
+    | 'disney_castle';
   description: string;
   highlights: string[];
 }
@@ -135,7 +144,15 @@ export interface DestinationConfig {
   spawnHeading: number;
   tagline: string;
   intro: string;
-  biomeType: 'parisian_plaza' | 'royal_garden' | 'arctic_fjord' | 'aegean_cliff' | 'fuji_lake' | 'desert_oasis' | 'wilderness_coast';
+  biomeType:
+    | 'parisian_plaza'
+    | 'shanghai_metropolis'
+    | 'royal_garden'
+    | 'arctic_fjord'
+    | 'aegean_cliff'
+    | 'fuji_lake'
+    | 'desert_oasis'
+    | 'wilderness_coast';
   accentHex: string;
   hotspots: CulturalHotspot[];
 }
