@@ -1072,12 +1072,20 @@ export class OpenWorldController {
 
     if (!entry || entry.avatarHash !== hash) {
       if (entry) disposeTravelerRig(entry.rig);
-      const rig = buildTravelerRig(
-        { ...this.avatarConfig, portrait: undefined, faceShape: undefined, facialHair: undefined, hairCut: undefined, topStyle: undefined,
-          trouserFit: undefined, trouserColor: undefined, shoeColor: undefined,
-          ...p.avatar, nickname: p.name },
-        true
-      );
+      const peerBase: AvatarConfig = {
+        nickname: p.name,
+        title: '寰宇旅人',
+        bodyModel: 'female',
+        skinColor: '#f3cfb6',
+        hairStyle: 'natural',
+        hairColor: '#2c221e',
+        hatColor: '#9e2a2b',
+        outfitStyle: 'parisian',
+        primaryColor: '#1d3557',
+        accentColor: '#e9c46a',
+        accessory: 'none',
+      };
+      const rig = buildTravelerRig({ ...peerBase, ...p.avatar, nickname: p.name }, true);
       rig.root.position.set(p.x, nextY, p.z);
       rig.root.rotation.y = p.rotY;
       this.peerGroup.add(rig.root);

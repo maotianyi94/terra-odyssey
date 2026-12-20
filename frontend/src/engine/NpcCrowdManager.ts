@@ -1,7 +1,7 @@
 import { beyondWall } from './PalaceSight';
 import * as THREE from 'three';
 import { AvatarConfig, DestinationConfig, TravelerPose } from '../types';
-import { cuts, faceShapes, tops } from './TravelerStyle';
+import { faceShapes, tops } from './TravelerStyle';
 import {
   disposeTravelerRig,
   TravelerRig,
@@ -221,6 +221,8 @@ export class NpcCrowdManager {
     const idx = this.agents.length;
     const preset = NPC_PRESETS[idx % NPC_PRESETS.length];
     const portrait = (['lin', 'classic', 'chen', 'arya', 'lin', 'chen'] as const)[idx % 6];
+    const npcFemale = (preset.bodyModel ?? 'female') !== 'male';
+    const npcCuts = npcFemale ? (['original', 'lob', 'sleek'] as const) : (['original', 'crop'] as const);
     const config: AvatarConfig = {
       ...preset,
       nickname: '',
@@ -228,7 +230,7 @@ export class NpcCrowdManager {
       portrait,
       faceShape: faceShapes[(idx * 3) % faceShapes.length],
       facialHair: idx % 3 === 0 ? 'full' : 'light',
-      hairCut: cuts[Math.floor(idx / 2) % cuts.length],
+      hairCut: npcCuts[Math.floor(idx / 2) % npcCuts.length],
       topStyle: tops[(idx + Math.floor(idx / 2)) % tops.length],
       skinColor: ['#f3cfb6', '#bb927c', '#deb597', '#916c59', '#f4dac9'][idx % 5],
       outfitStyle: 'parisian',
@@ -256,7 +258,7 @@ export class NpcCrowdManager {
         config.hairStyle = 'natural';
       }
     }
-    const rig = buildTravelerRig(config, false, this.museum);
+    const rig = buildTravelerRig(config, false, true);
     rig.root.scale.setScalar(
       this.museum ? 0.93 + ((idx * 37) % 13) * 0.01 : 0.96 + ((idx * 37) % 9) * 0.01
     );

@@ -1230,27 +1230,27 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         ) {
           mesh.visible = false;
         }
-        // Tuck hidden upper-arm/forearm skin (`|x| < 0.56m`, keeping wrists & hands intact!) inward under Male long sleeves
-        if (bodyModel === 'male' && mats.some((m) => m.includes('skin_arm'))) {
+        // Strip hidden upper-arm/forearm triangles inside long sleeves while keeping 100% of wrists & hands!
+        if (mats.some((m) => m.includes('skin_arm'))) {
+          const wristMinX = bodyModel === 'male' ? 0.642 : hasModTop ? 0.598 : 0.58;
           mesh.geometry = mesh.geometry.clone();
           mesh.userData.__clonedGeo = true;
           const pA = mesh.geometry.attributes.position as THREE.BufferAttribute;
-          const nA = mesh.geometry.attributes.normal as THREE.BufferAttribute;
-          if (pA && nA) {
-            for (let vi = 0; vi < pA.count; vi++) {
-              const vx = pA.getX(vi);
-              const absVx = Math.abs(vx);
-              if (absVx < 0.575) {
-                const tuck = 0.011 * (1 - THREE.MathUtils.smoothstep(absVx, 0.52, 0.575));
-                pA.setXYZ(
-                  vi,
-                  vx - nA.getX(vi) * tuck,
-                  pA.getY(vi) - nA.getY(vi) * tuck,
-                  pA.getZ(vi) - nA.getZ(vi) * tuck
-                );
+          const idxA = mesh.geometry.index;
+          if (pA && idxA) {
+            const srcIdx = idxA.array;
+            const kept: number[] = [];
+            for (let ti = 0; ti < srcIdx.length; ti += 3) {
+              const i0 = srcIdx[ti], i1 = srcIdx[ti + 1], i2 = srcIdx[ti + 2];
+              if (
+                Math.abs(pA.getX(i0)) >= wristMinX ||
+                Math.abs(pA.getX(i1)) >= wristMinX ||
+                Math.abs(pA.getX(i2)) >= wristMinX
+              ) {
+                kept.push(i0, i1, i2);
               }
             }
-            pA.needsUpdate = true;
+            mesh.geometry.setIndex(kept);
           }
         }
         if (

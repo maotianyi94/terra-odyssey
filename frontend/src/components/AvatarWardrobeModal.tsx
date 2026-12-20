@@ -8,7 +8,7 @@ import type {
   OutfitStyleId,
   ShoeStyle,
 } from '../types';
-import { faceShapes, femaleCuts, maleCuts, tops } from '../engine/TravelerStyle';
+import { faceShapes, femaleCuts, maleCuts, wardrobeTops } from '../engine/TravelerStyle';
 import { portraits } from '../engine/Portrait';
 import TravelerPreview, { type PreviewZoomMode } from './TravelerPreview';
 
@@ -564,7 +564,7 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
                     })}
                   </div>
                 </div>
-                {choices('上衣款式', 'topStyle', tops, [
+                {choices('上衣款式', 'topStyle', wardrobeTops, [
                   '法式西装叠穿',
                   '巴黎长款风衣',
                   '高领羊绒针织',
@@ -654,6 +654,10 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
               }
               className="hud-btn primary"
               onClick={async () => {
+                if (Object.keys(changes).length === 0) {
+                  onClose();
+                  return;
+                }
                 setSaving(true);
                 setFailed(false);
                 try {
