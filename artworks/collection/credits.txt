@@ -1,0 +1,888 @@
+Louvre • Supplementary paintings. Dimensions in cm, height × width.
+Room references from Wikimedia Commons room categories. Hanging positions are interpretive.
+Scaled to WebP; previews packed into per-room texture atlases.
+Public domain: https://creativecommons.org/publicdomain/mark/1.0/
+CC0: https://creativecommons.org/publicdomain/zero/1.0/
+
+700 · Delacroix · 萨达纳帕拉之死 · 392 × 496 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010065757
+https://commons.wikimedia.org/wiki/File:La_Mort_de_Sardanapale_-_Eug%C3%A8ne_Delacroix_-_Mus%C3%A9e_du_Louvre_Peintures_RF_2346.jpg
+https://commons.wikimedia.org/wiki/Category:Death_of_Sardanapalus_by_Eug%C3%A8ne_Delacroix
+
+700 · Delaroche · 爱德华的两个儿子 · 181 × 215 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010065873
+https://commons.wikimedia.org/wiki/File:Les_Enfants_d%27%C3%89douard_-_Paul_Delaroche_-_MBA_Lyon_2014.jpg
+https://commons.wikimedia.org/wiki/Category:Les_Enfants_d%27%C3%89douard_by_Paul_Delaroche
+
+700 · Gros · 缪拉骑马像 · 343 × 280 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010064361
+https://commons.wikimedia.org/wiki/File:Equestrian_portrait_of_Joachim_Murat.jpg
+https://commons.wikimedia.org/wiki/Category:Equestrian_Portrait_of_Joachim_Murat_-_Antoine-Jean_Gros_-_Louvre_RF_1973-29
+
+700 · Ingres · 查理七世加冕礼上的贞德 · 240 × 178 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010065747
+https://commons.wikimedia.org/wiki/File:Ingres_coronation_charles_vii.jpg
+https://commons.wikimedia.org/wiki/Category:Jeanne_d%E2%80%99Arc_au_sacre_du_roi_Charles_VII_(Louvre,_MI_677)
+
+702 · David · 皮埃尔·塞里齐亚像 · 129 × 95.5 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010065443
+https://commons.wikimedia.org/wiki/File:Pierre_S%C3%A9riziat_-_Jacques-Louis_David_-_Mus%C3%A9e_du_Louvre_Peintures_RF_1281.jpg
+https://commons.wikimedia.org/wiki/Category:Pierre_S%C3%A9riziat_(Louvre_RF_1281)
+
+702 · David · 雷卡米耶夫人 · 174 × 244 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010059215
+https://commons.wikimedia.org/wiki/File:Juliette_R%C3%A9camier,_n%C3%A9e_Bernard_-_Jacques-Louis_David_-_Mus%C3%A9e_duLouvre_Peintures_INV_3708.jpg
+https://commons.wikimedia.org/wiki/Category:Madame_R%C3%A9camier_-_Jacques-Louis_David_-_Louvre_INV_3708
+
+702 · David · 自画像 · 81 × 64 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010063624
+https://commons.wikimedia.org/wiki/File:David_Self_Portrait.jpg
+https://commons.wikimedia.org/wiki/Category:Self-portrait_by_Jacques-Louis_David_(Louvre_INV_3701)
+
+702 · Gros · 克里斯蒂娜·布瓦耶像 · 214 × 134 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010064776
+https://commons.wikimedia.org/wiki/File:Antoine-Jean_Gros_-_Portrait_of_Christine_Boyer.jpg
+https://commons.wikimedia.org/wiki/Category:Christine_Boyer_-_Antoine-Jean_Gros_-_Louvre_RF_838
+
+710 · Lotto · 圣杰罗姆 · 48 × 40 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010064971
+https://commons.wikimedia.org/wiki/File:Lorenzo_Lotto_-_Penitent_St_Jerome_-_WGA13655.jpg
+https://commons.wikimedia.org/wiki/Category:Saint_Jerome_(Lotto_Louvre)
+
+710 · Raffaello · 圣米迦勒与龙 · 30.9 × 26.5 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010060773
+https://commons.wikimedia.org/wiki/File:Saint_Michel_et_le_Dragon_-_Rapha%C3%ABl_-_Mus%C3%A9e_du_Louvre_Peintures_INV_608_;_MR_439.jpg
+https://commons.wikimedia.org/wiki/Category:Saint_Michael_with_the_Dragon_by_Raffaello_Sanzio
+
+710 · Mantegna · 圣塞巴斯蒂安 · 255 × 140 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010064796
+https://commons.wikimedia.org/wiki/File:Andrea_Mantegna_088.jpg
+https://commons.wikimedia.org/wiki/Category:Saint_Sebastian_by_Mantegna_(Louvre)
+
+710 · Carpaccio · 圣斯德望布道 · 148 × 194 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010062650
+https://commons.wikimedia.org/wiki/File:La_Pr%C3%A9dication_de_saint_%C3%89tienne_-_Vittore_Carpaccio_-_Mus%C3%A9e_du_Louvre_Peintures_INV_181_;_MR_107.jpg
+https://commons.wikimedia.org/wiki/Category:Sermon_of_Saint_Stephen_by_Carpaccio
+
+710 · Solario · 盘中的施洗者圣约翰之首 · 46 × 43 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010062853
+https://commons.wikimedia.org/wiki/File:Andrea_solario,_testa_del_battista.jpg
+https://commons.wikimedia.org/wiki/Category:The_Head_of_Saint_John_the_Baptist_on_a_Charger_-_Andrea_Solario_-_Louvre_MI_735
+
+710 · Solario · 查理二世·德·昂布瓦兹像 · 75 × 52 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010067572
+https://commons.wikimedia.org/wiki/File:Andrea_Solario_-_Charles_d%27Amboise_-_WGA21597.jpg
+https://commons.wikimedia.org/wiki/Category:Portrait_of_Charles_II_d%27Amboise_-_Andrea_Solario_-_Louvre_INV_674
+
+710 · Mantegna · 美德的胜利 · 160 × 192 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010059311
+https://commons.wikimedia.org/wiki/File:VicesVertusMantegna.jpg
+https://commons.wikimedia.org/wiki/Category:Triumph_of_the_Virtues_by_Andrea_Mantegna
+
+710 · Giulio Romano · 提图斯与韦斯帕芗的凯旋 · 120 × 170 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010066777
+https://commons.wikimedia.org/wiki/File:Romano_-_Triumph_of_Titus_and_Vespasian_02.jpg
+https://commons.wikimedia.org/wiki/Category:Triumph_of_Titus_and_Vespasian_-_Giulio_Romano_-_Louvre_INV_423
+
+710 · Giulio Romano · 牧羊人的朝拜 · 275 × 212 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010066776
+https://commons.wikimedia.org/wiki/File:L%27Adoration_des_bergers_entre_saint_Longin_et_saint_Jean_l%27%C3%89vang%C3%A9liste_-_Giulio_Romano_-_Mus%C3%A9e_du_Louvre_Peintures_INV_3693_;_MR_1430.jpg
+https://commons.wikimedia.org/wiki/Category:Adoration_of_the_Shepherds_with_Sts._Longinus_and_John_-_Giulio_Romano_-_Louvre_INV_421
+
+710 · Costa · 伊莎贝拉加冕寓言 · 164.5 × 197.5 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010059310
+https://commons.wikimedia.org/wiki/File:All%C3%A9gorie_de_la_cour_d%27Isabelle_d%27Este_-_Lorenzo_Costa_-_Mus%C3%A9e_du_Louvre_Peintures_INV_255_;_MR_168.jpg
+https://commons.wikimedia.org/wiki/Category:Allegory_of_Isabella_d%27Este%27s_Coronation_-_Lorenzo_Costa_the_Elder_-_Louvre_INV_255
+
+710 · Antonello da Messina · 男子肖像 · 36.2 × 30 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010065016
+https://commons.wikimedia.org/wiki/File:Antonello_da_Messina_-_Portrait_of_a_Man_(Il_Condottiere)_cleaned_version.jpg
+https://commons.wikimedia.org/wiki/Category:Portrait_of_a_Man_-_Antonello_da_Messina_-_Louvre_MI_693
+
+710 · Biagio d’Antonio · 背负十字架 · 190.5 × 191 cm · CC0
+https://collections.louvre.fr/ark:/53355/cl010064441
+https://commons.wikimedia.org/wiki/File:The_Carrying_of_the_Cross_-_Biagio_d%27Antonio_-_Louvre_INV_296.jpg
+https://commons.wikimedia.org/wiki/Category:The_Carrying_of_the_Cross_-_Biagio_d%27Antonio_-_Louvre_INV_296
+
+710 · Antonello da Messina · 柱边的基督 · 30 × 21 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010065042
+https://commons.wikimedia.org/wiki/File:Christ_at_the_Column_by_Antonello_da_Messina_(Louvre_RF_1992-10).jpg
+https://commons.wikimedia.org/wiki/Category:Christ_at_the_Column_by_Antonello_da_Messina_(Louvre_RF_1992-10)
+
+710 · Bartolomeo Veneto · 割礼 · 86.5 × 141.5 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010063527
+https://commons.wikimedia.org/wiki/File:Veneto_0001.jpg
+https://commons.wikimedia.org/wiki/Category:Circumcision_-_Bartolomeo_Veneto_-_Louvre_RF_2485
+
+710 · Perugino · 爱与贞洁之战 · 160 × 191 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010059230
+https://commons.wikimedia.org/wiki/File:Le_Combat_de_l%27Amour_et_de_la_Chastet%C3%A9_-_Le_P%C3%A9rugin_-_Mus%C3%A9e_du_Louvre_Peintures_INV_722_;_MR_401.jpg
+https://commons.wikimedia.org/wiki/Category:Combat_of_Love_and_Chastity_by_Perugino
+
+710 · Solario · 基督受难 · 110 × 80.5 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010064512
+https://commons.wikimedia.org/wiki/File:La_Crucifixion,_par_Andrea_Solari.jpg
+https://commons.wikimedia.org/wiki/Category:Crucifixion_-_Andrea_Solario_-_Louvre_INV_61
+
+710 · Palmezzano · 死去的基督 · 81 × 79 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010064906
+https://commons.wikimedia.org/wiki/File:Le_Christ_mort_soutenu_par_deux_anges_-_Marco_Palmezzano_-_Mus%C3%A9e_du_Louvre_Peintures_MI_680.jpg
+https://commons.wikimedia.org/wiki/Category:Dead_Christ_-_Marco_Palmezzano_-_Louvre_MI_680
+
+710 · Franciabigio · 男子肖像 · 76 × 59.5 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010062430
+https://commons.wikimedia.org/wiki/File:Franciabigio_008.JPG
+https://commons.wikimedia.org/wiki/Category:Portrait_of_a_Man_-_Franciabigio_-_Louvre_INV_517
+
+710 · Luini · 圣家族 · 51 × 43.5 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010062366
+https://commons.wikimedia.org/wiki/File:La_Sainte_Famille_-_Bernardino_Luini_-_Mus%C3%A9e_du_Louvre_Peintures_INV_359_;_MR_332.jpg
+https://commons.wikimedia.org/wiki/Category:The_Holy_Family_-_Bernardino_Luini_-_Louvre_INV_359
+
+710 · Cariani · 圣母子与圣塞巴斯蒂安 · 74 × 85 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010062379
+https://commons.wikimedia.org/wiki/File:Cariani_-_Louvre_INV_102.jpg
+https://commons.wikimedia.org/wiki/Category:Madonna_and_Child_with_St._Sebastian_-_Giovanni_Cariani_-_Louvre_INV_102
+
+710 · Leonardo da Vinci · 施洗者圣约翰 · 69 × 57 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010062374
+https://commons.wikimedia.org/wiki/File:Leonardo_da_Vinci_-_Saint_John_the_Baptist_C2RMF_retouched.jpg
+https://commons.wikimedia.org/wiki/Category:John_the_Baptist_by_Leonardo_da_Vinci_(Louvre)
+
+710 · Jacopo de’ Barbari · 喷泉边的圣母 · 47.2 × 55.8 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010066614
+https://commons.wikimedia.org/wiki/File:Jacopo_de%27_Barbari_-_Virgin_and_Child_Flanked_by_St_John_the_Baptist_and_St_Anthony_Abbot_-_WGA1268.jpg
+https://commons.wikimedia.org/wiki/Category:The_Virgin_at_the_Fountain_-_Jacopo_de%27_Barbari_-_Louvre_RF_2219
+
+710 · Romanino · 圣母子 · 76 × 61 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010061300
+https://commons.wikimedia.org/wiki/File:Vierge_%C3%A0_l%27Enfant_-_Il_Romanino_-_Mus%C3%A9e_du_Louvre_Peintures_RF_1984_1.jpg
+https://commons.wikimedia.org/wiki/Category:Madonna_and_Child_-_Romanino_-_Louvre_RF_1984-1
+
+710 · Marco Zoppo · 圣母子与天使 · 89 × 72.5 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010065663
+https://commons.wikimedia.org/wiki/File:La_Vierge_et_l%27Enfant_entour%C3%A9s_de_huit_anges_-_Marco_Zoppo_-_Mus%C3%A9e_du_Louvre_Peintures_RF_1980_1.jpg
+https://commons.wikimedia.org/wiki/Category:Madonna_and_Child_with_Angels_-_Marco_Zoppo_-_Louvre_RF_1980-1
+
+710 · Bellini · 圣母子与众圣徒 · 73 × 124 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010059455
+https://commons.wikimedia.org/wiki/File:Madonna_and_Child_with_Saints_-_Giovanni_Bellini_-_Louvre_RF_2097.jpg
+https://commons.wikimedia.org/wiki/Category:Madonna_and_Child_with_Saints_-_Giovanni_Bellini_-_Louvre_RF_2097
+
+710 · Mantegna · 胜利圣母 · 285 × 168 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010064434
+https://commons.wikimedia.org/wiki/File:La_Vierge_de_la_Victoire_-_Andrea_Mantegna_-_Mus%C3%A9e_du_Louvre_Peintures_INV_369_;_MR_337.jpg
+https://commons.wikimedia.org/wiki/Category:Madonna_della_Vittoria_by_Mantegna
+
+710 · Raffaello 与画室 · 伊莎贝尔·德·雷克森斯像 · 120 × 95 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010066006
+https://commons.wikimedia.org/wiki/File:Portrait_de_Jeanne_d%27Aragon,_by_Raffaello_Sanzio,_from_C2RMF_retouched.jpg
+https://commons.wikimedia.org/wiki/Category:Portrait_of_Do%C3%B1a_Isabel_de_Requesens_y_Enriquez_de_Cardona-Anglesola_-_Raphael_-_Louvre_INV_612
+
+710 · Bellini · 圣安东尼 · 125 × 40 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010064112
+https://commons.wikimedia.org/wiki/File:Bellini_-_Saint_Antoine,_Louvre_DL_1980-2.jpg
+https://commons.wikimedia.org/wiki/Category:Saint_Anthony_-_Giovanni_Bellini_-_Louvre_DL_1980-2
+
+711 · Lotto · 行淫被捕的妇人 · 124 × 156 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010062368
+https://commons.wikimedia.org/wiki/File:Lotto_-_La_Femme_adult%C3%A8re,_1527_-_1529,_INV_353_;_MR_329.jpg
+https://commons.wikimedia.org/wiki/Category:The_Woman_Taken_in_Adultery_-_Lorenzo_Lotto_-_Louvre_INV_353
+
+711 · Véronèse · 以马忤斯的朝圣者 · 242 × 416 cm · Public domain
+https://collections.louvre.fr/ark:/53355/cl010067589
+https://commons.wikimedia.org/wiki/File:Les_P%C3%A8lerins_d%27Emma%C3%BCs_-_Paolo_Veronese_-_Mus%C3%A9e_du_Louvre_Peintures_INV_146_;_MR_385.jpg
+https://commons.wikimedia.org/wiki/Category:P%C3%A8lerins_d%27Emma%C3%BCs_by_Veronese
+
+711 · Tintoretto · 自画像 · 62.5 × 52 cm · CC0
+https://collections.louvre.fr/ark:/53355/cl010062253
+https://commons.wikimedia.org/wiki/File:Tintoretto-selfport.jpg
+https://commons.wikimedia.org/wiki/Category:Self-Portrait_-_Jacopo_Tintoretto_-_Louvre_INV_572
+
+Salle 345 • Vitrine 1 • Three-dimensional interpretations, not scans.
+Ma 400 · https://collections.louvre.fr/ark:/53355/cl010277640
+Ma 401 · https://collections.louvre.fr/ark:/53355/cl010277651
+
+雅法的拿破仑 · 格罗 · 523.0 × 715.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062570
+https://commons.wikimedia.org/wiki/File:Antoine-Jean_Gros_-_Bonaparte_Visiting_the_Plague_Victims_of_Jaffa.jpeg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+荷马的神化 · 安格尔 · 386.0 × 512.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065748
+https://commons.wikimedia.org/wiki/File:Hom%C3%A8re_d%C3%A9ifi%C3%A9,_dit_aussi_L%27apoth%C3%A9ose_d%27Hom%C3%A8re_-_Jean-Auguste_Dominique_Ingres_-_Mus%C3%A9e_du_Louvre_Peintures_INV_5417_;_C_196.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+十字军进入君士坦丁堡 · 德拉克洛瓦 · 411.0 × 497.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065702
+https://commons.wikimedia.org/wiki/File:Prise_de_Constantinople_par_les_crois%C3%A9s_(12_avril_1204)_-_Eug%C3%A8ne_Delacroix_-_Mus%C3%A9e_du_Louvre_Peintures_INV_3821_;_LP_4674_-_apr%C3%A8s_restauration_2026.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+阿佩莱斯画室 · 让·布罗克 · 375.0 × 480.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063138
+https://commons.wikimedia.org/wiki/File:L%27%C3%89cole_d%27Apelle_-_Jean_Broc_-_Mus%C3%A9e_du_Louvre_Peintures_RF_27.jpg
+Public domain/PDM
+
+帕尔多的维纳斯 · 提香 · 196.0 × 385.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062278
+https://commons.wikimedia.org/wiki/File:Jupiter_et_Antiope,_dit_aussi_La_V%C3%A9nus_du_Pardo_-_Titien_-_Mus%C3%A9e_du_Louvre_Sculptures_INV_752_;_MR_521.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+囚于明图尔奈的马略 · 德鲁埃 · 271.0 × 365.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064837
+https://commons.wikimedia.org/wiki/File:Marius_prisonnier_%C3%A0_Minturnes_-_Jean-Germain_Drouais_-_INV_4143_;_L_3486.jpg
+Public domain/PDM
+
+天堂 · 丁托列托 · 143.0 × 362.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064392
+https://commons.wikimedia.org/wiki/File:Jacopo_Tintoretto_026.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+希俄斯岛的屠杀 · 德拉克洛瓦 · 419.0 × 354.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065870
+https://commons.wikimedia.org/wiki/File:Sc%C3%A8ne_des_massacres_de_Scio,_Eug%C3%A8ne_Delacroix_-_Mus%C3%A9e_du_Louvre_Peintures_INV_3823_;_C3.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+洪水中的一家 · 吉罗代 · 432.0 × 341.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064830
+https://commons.wikimedia.org/wiki/File:Une_Sc%C3%A8ne_de_D%C3%A9luge_Girodet.jpg
+Public domain/PDM
+
+以斯帖与亚哈随鲁 · 委罗内塞 · 206.0 × 334.0 cm
+https://collections.louvre.fr/ark:/53355/cl010061270
+https://commons.wikimedia.org/wiki/File:Esther_et_Assu%C3%A9rus_-_Paul_V%C3%A9ron%C3%A8se_-_Mus%C3%A9e_du_Louvre_Peintures_INV_138_;_MR_387_-_photo_2.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+克吕泰涅斯特拉的犹豫 · 皮埃尔-纳西斯·盖兰 · 342.0 × 325.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065590
+https://commons.wikimedia.org/wiki/File:Murder_of_agamemnon.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+正义与神罚追逐罪恶 · 普吕东 · 244.0 × 294.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064491
+https://commons.wikimedia.org/wiki/File:Pierre-Paul_Prud%27hon_-_Justice_and_Divine_Vengeance_Pursuing_Crime.JPG
+Public domain/PDM
+
+爱神与普赛克 · 皮科 · 233.0 × 291.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063515
+https://commons.wikimedia.org/wiki/File:Cupid_and_Psyche_by_Fran%C3%A7ois-%C3%89douard_Picot.jpg
+CC0/Public domain/PDM
+
+阿塔拉的葬礼 · 吉罗代 · 207.0 × 267.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064829
+https://commons.wikimedia.org/wiki/File:Atala_au_tombeau_-_Anne-Louis_Girodet_-_Mus%C3%A9e_du_Louvre_Peintures_INV_4958,_louvre_1.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+冲锋的近卫骑兵军官 · 籍里柯 · 349.0 × 266.0 cm
+https://collections.louvre.fr/ark:/53355/cl010059198
+https://commons.wikimedia.org/wiki/File:An_Officer_of_the_Imperial_Horse_Guards_Charging_-_G%C3%A9ricault_(Louvre_INV_4885).jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+维纳斯与火神休憩 · 阿尔巴尼 · 203.0 × 252.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062425
+https://commons.wikimedia.org/wiki/File:Le_Repos_de_V%C3%A9nus_et_de_Vulcain_%E2%80%93_L%27Albane_%E2%80%93_Mus%C3%A9e_du_Louvre,_INV_10_%E2%80%93_Q18572396.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+割礼 · 巴罗奇 · 356.0 × 251.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064437
+https://commons.wikimedia.org/wiki/File:Barocci-Circoncision-Louvre.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+以马忤斯的朝圣者 · 提香 · 169.0 × 244.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062280
+https://commons.wikimedia.org/wiki/File:Les_P%C3%A8lerins_d%27Emma%C3%BCs_-_Titien_-_Mus%C3%A9e_du_Louvre_Peintures_INV_746_;_MR_517.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+马库斯·塞克斯图斯归来 · 盖兰 · 217.0 × 243.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065587
+https://commons.wikimedia.org/wiki/File:The_Return_of_Marcus_Sextus_1799_Pierre-Narcisse_Gu%C3%A9rin.jpg
+Public domain/PDM
+
+但丁之舟 · 德拉克洛瓦 · 189.0 × 241.5 cm
+https://collections.louvre.fr/ark:/53355/cl010065871
+https://commons.wikimedia.org/wiki/File:Eug%C3%A8ne_Delacroix_-_The_Barque_of_Dante.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+圣婴受拜 · 洛托 · 150.0 × 237.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062367
+https://commons.wikimedia.org/wiki/File:Lotto,_sacra_famiglia,_angeli_e_santi_louvre.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+牧羊人的朝拜 · 布卢马特 · 288.0 × 229.0 cm
+https://collections.louvre.fr/ark:/53355/cl010059329
+https://commons.wikimedia.org/wiki/File:Abraham_Bloemaert_-_Adoration_of_the_Shepherds_-_WGA2272.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+七行星神祇·维纳斯与萨图恩 · 委罗内塞 · 310.0 × 228.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063686
+https://commons.wikimedia.org/wiki/File:Veronese_-_Les_Sept_Divinit%C3%A9s_plan%C3%A9taires_V%C3%A9nus,_Saturne_et_Mercure,_RF_2183_bis.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+七行星神祇·朱庇特与阿波罗 · 委罗内塞 · 310.0 × 228.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063649
+https://commons.wikimedia.org/wiki/File:Veronese_-_Les_Sept_Divinit%C3%A9s_plan%C3%A9taires_Jupiter,_Apollon,_Diane_et_Mars,_RF_2183.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+圣母向圣雅辛托显现 · 卢多维科·卡拉奇 · 375.0 × 223.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064443
+https://commons.wikimedia.org/wiki/File:Lodovico_Carracci_-_The_Virgin_Appearing_to_St_Hyacinth_-_WGA4475.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+阿姆斯特丹港 · 巴克豪森 · 128.0 × 221.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063552
+https://commons.wikimedia.org/wiki/File:Ludolf_Bakhuizen_-_View_of_Amsterdam_with_Ships_on_the_IJ_-_WGA01134.jpg
+Public domain
+
+喀戎教导阿喀琉斯 · 雷尼奥 · 261.0 × 215.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062529
+https://commons.wikimedia.org/wiki/File:Jean-Baptiste_Regnault_001.jpg
+Public domain/PDM
+
+基督下葬 · 提香 · 148.0 × 212.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062279
+https://commons.wikimedia.org/wiki/File:Le_Transport_du_Christ_vers_le_tombeau_-_Titien_-_Mus%C3%A9e_du_Louvre_Peintures_INV_749_;_MR_516.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+牧羊人的朝拜与女捐赠者 · 老帕尔马 · 140.0 × 210.0 cm
+https://collections.louvre.fr/ark:/53355/cl010061939
+https://commons.wikimedia.org/wiki/File:Palma_Vecchio_-_L%27Adoration_des_bergers_avec_une_donatrice,_1584,_INV_402.jpg
+Public domain/PDM
+
+安德洛玛刻哀悼赫克托耳 · 大卫 · 275.0 × 203.0 cm
+https://collections.louvre.fr/ark:/53355/cl010061833
+https://commons.wikimedia.org/wiki/File:Andromache_mourns_Hector.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+苏珊娜与长老 · 委罗内塞 · 200.0 × 203.0 cm
+https://collections.louvre.fr/ark:/53355/cl010061271
+https://commons.wikimedia.org/wiki/File:Suzanne_et_les_Vieillards_-_Paolo_Caliari,_dit_Veronese_-_Mus%C3%A9e_du_Louvre_Peintures_INV_137_;_MR_388.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+赫利奥多罗斯被逐出神殿 · 索利梅纳 · 150.0 × 200.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062255
+https://commons.wikimedia.org/wiki/File:H%C3%A9liodore_chass%C3%A9_du_Temple_-_Francesco_Solimena_-_Mus%C3%A9e_du_Louvre_Peintures_INV_676_;_MR_486.jpg
+Public domain/PDM
+
+沐浴的苏珊娜 · 夏塞里奥 · 255.0 × 196.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063644
+https://commons.wikimedia.org/wiki/File:Th%C3%A9odore_Chass%C3%A9riau_-_Susanna_and_the_Elders.JPG
+Historical painting, 2D reproduction. See linked file for provenance.
+
+海克夫妇像 · 尼古拉斯·赫尔特 · 180.0 × 196.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060286
+https://commons.wikimedia.org/wiki/File:Portrait_de_Hendryck_Henck_et_de_sa_femme_Catharina_Browers_-_Nicolaes_Helt_-_Mus%C3%A9e_du_Louvre.jpg
+Public domain
+
+唐璜遇难 · 德拉克洛瓦 · 135.0 × 196.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062961
+https://commons.wikimedia.org/wiki/File:Don_Juan_by_Eug%C3%A8ne_Delacroix.jpg
+Public domain/PDM/CC0
+
+辛布里人的溃败 · 德康 · 130.0 × 195.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066429
+https://commons.wikimedia.org/wiki/File:The_defeat_of_the_Cimbri.jpg
+Public domain/PDM
+
+圣方济各与抹大拉的马利亚哀悼基督 · 安尼巴莱·卡拉奇 · 277.0 × 186.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064445
+https://commons.wikimedia.org/wiki/File:Annibale_Carracci_-_Piet%C3%A0_with_Sts_Francis_and_Mary_Magdalen_-_WGA4443.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+战神、维纳斯与爱神 · 朗贝尔·叙斯特里斯 · 132.0 × 184.0 cm
+https://collections.louvre.fr/ark:/53355/cl010061294
+https://commons.wikimedia.org/wiki/File:Mars,_V%C3%A9nus_et_l%27amour_-_Lambert_Sustris_-_Mus%C3%A9e_du_Louvre_Peintures_INV_1978_;_MR_1129.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+帕里斯与海伦之爱 · 大卫 · 146.0 × 181.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063647
+https://commons.wikimedia.org/wiki/File:Les_amours_de_P%C3%A2ris_et_d%27H%C3%A9l%C3%A8ne_-_Jacques-Louis_David_-_Mus%C3%A9e_du_Louvre_Peintures_INV_3696_;_MR_1439.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+荆冠加冕 · 提香 · 303.0 × 180.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064395
+https://commons.wikimedia.org/wiki/File:Titian_-_Crowning_with_Thorns_-_WGA22806.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+十字架上的基督 · 普吕东 · 278.0 × 166.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062510
+https://commons.wikimedia.org/wiki/File:Pierre-Paul_Prud%27hon_-_Crucifixion_-_WGA18462.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+为女子辩护的基督 · 梅曲 · 134.0 × 165.0 cm
+https://collections.louvre.fr/ark:/53355/cl010059295
+https://commons.wikimedia.org/wiki/File:Paris_-_Mus%C3%A9e_du_Louvre_-_Gabriel_Metsu_-_Le_Christ_prenant_la_d%C3%A9fense_de_la_femme_adult%C3%A8re_-_INV_1459_-_001.jpg
+Public domain
+
+圣母子与众圣人 · 洛伦佐·迪·克雷迪 · 163.0 × 164.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064448
+https://commons.wikimedia.org/wiki/File:Pala_Jacopi_by_Lorenzo_di_Credi.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+瓦尔河畔的奈梅亨 · 扬·凡·戈延 · 110.0 × 161.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060268
+https://commons.wikimedia.org/wiki/File:Paris_-_Mus%C3%A9e_du_Louvre_-_Jan_van_Goyen_-_Vue_de_la_ville_n%C3%A9erlandaise_de_Nim%C3%A8gue_-_INV_3151_-_001.jpg
+Public domain
+
+圣米迦勒战胜恶魔 · 拉斐尔 · 268.0 × 160.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060771
+https://commons.wikimedia.org/wiki/File:Le_Grand_Saint_Michel,_by_Raffaello_Sanzio,_from_C2RMF_retouched.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+普赛克被劫 · 普吕东 · 195.0 × 157.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060092
+https://commons.wikimedia.org/wiki/File:Pierre-Paul_Prud%27hon_003.jpg
+Public domain/PDM
+
+风景中的花果 · 贝尔韦德雷 · 122.0 × 152.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066764
+https://commons.wikimedia.org/wiki/File:Landscape_with_Vases_of_Flowers_and_Fruits_-_Abate_Andrea_Belvedere_-_Louvre_INV_20383_-_02.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+河岸与教堂 · 萨洛蒙·凡·雷斯达尔 · 111.0 × 152.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064785
+https://commons.wikimedia.org/wiki/File:Bord_de_rivi%C3%A8re_avec_une_%C3%A9glise_-_Salomon_van_Ruysdael_-_Mus%C3%A9e_du_Louvre_.jpg
+Public domain
+
+忒提斯的行列 · 巴尔托洛梅奥·迪·乔瓦尼 · 42.7 × 150.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063506
+https://commons.wikimedia.org/wiki/File:Le_Cort%C3%A8ge_de_Th%C3%A9tis_-_Bartolomeo_di_Giovanni_-_Mus%C3%A9e_du_Louvre_Peintures_RF_1347.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+摩洛哥的犹太婚礼 · 德拉克洛瓦 · 105.0 × 140.5 cm
+https://collections.louvre.fr/ark:/53355/cl010065868
+https://commons.wikimedia.org/wiki/File:Eug%C3%A8ne_Ferdinand_Victor_Delacroix_020.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+弗朗索瓦一世的圣家族 · 拉斐尔 · 207.0 × 140.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060752
+https://commons.wikimedia.org/wiki/File:La_Sainte_Famille_-_Rapha%C3%ABl_-_Mus%C3%A9e_du_Louvre_Peintures_INV_604.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+河畔巨塔 · 萨洛蒙·凡·雷斯达尔 · 98.0 × 139.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064784
+https://commons.wikimedia.org/wiki/File:Paris_-_Mus%C3%A9e_du_Louvre_-_Salomon_van_Ruysdael_-_La_grosse_tour,_paysage_fluvial_-_INV_1483_-_001.jpg
+Public domain
+
+田园合奏 · 提香 · 105.0 × 137.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062281
+https://commons.wikimedia.org/wiki/File:Le_Concert_champ%C3%AAtre,_by_Titian,_from_C2RMF_retouched.jpg
+Public domain/PDM
+
+圣母往见圣妇依撒伯尔 · 塞巴斯蒂亚诺·德尔·皮翁博 · 168.0 × 132.0 cm
+https://collections.louvre.fr/ark:/53355/cl010061082
+https://commons.wikimedia.org/wiki/File:Piombo,_Sebastiano_del_-_The_Visitation_-_1518-19.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+熟睡的圣婴 · 特雷维萨尼 · 148.5 × 126.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062288
+https://commons.wikimedia.org/wiki/File:Francesco_Trevisani_-_The_Infant_Jesus_Sleeping,_1706_-_Louvre_INV_697.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+自画像 · 萨沃尔多 · 91.0 × 123.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066782
+https://commons.wikimedia.org/wiki/File:Giovanni_Gerolamo_Savoldo_004.jpg
+Public domain/PDM
+
+奥尔良公爵像 · 安格尔 · 158.0 × 122.0 cm
+https://collections.louvre.fr/ark:/53355/cl010067016
+https://commons.wikimedia.org/wiki/File:75_-_Mus%C3%A9e_du_Louvre_-_Ferdinand-Philippe_d%27Orl%C3%A9ans_par_Ingres_-_RF_2005-13.jpg
+Photograph: Didier Descouens · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/ · resized and converted to WebP
+
+动物登上方舟 · 莱安德罗·巴萨诺 · 101.0 × 121.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062385
+https://commons.wikimedia.org/wiki/File:Jacopo_Bassano_workshop_-_Animals_boarding_the_Noah%27s_Ark_-_Louvre.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+维尔芒齐伯爵像 · 格罗 · 145.0 × 115.0 cm
+https://collections.louvre.fr/ark:/53355/cl010067377
+https://commons.wikimedia.org/wiki/File:Portrait_de_Pierre-Jacques_Orillard,_comte_de_Villemanzy,_par_Antoine-Jean_Gros.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+乞讨的贝利撒留 · 大卫 · 101.0 × 115.0 cm
+https://collections.louvre.fr/ark:/53355/cl010059281
+https://commons.wikimedia.org/wiki/File:Louvre_david_belisaire_reconnu.JPG
+Historical painting, 2D reproduction. See linked file for provenance.
+
+圣母子与圣安妮 · 达·芬奇 · 168.0 × 113.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066107
+https://commons.wikimedia.org/wiki/File:Sainte_Anne_Leonard.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+多德雷赫特风光 · 扬·凡·戈延 · 74.0 × 108.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066101
+https://commons.wikimedia.org/wiki/File:Jan_van_Goyen_013.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+婚姻的寓言 · 提香 · 123.0 × 107.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066480
+https://commons.wikimedia.org/wiki/File:Titian_-_Allegory_of_Marriage_(Allegory_of_Separation),_incorrectly_referred_to_as_Allegory_of_Alfonso_de_Avalos.JPG
+Historical painting, 2D reproduction. See linked file for provenance.
+
+美丽的娜妮 · 委罗内塞 · 119.0 × 103.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065927
+https://commons.wikimedia.org/wiki/File:Paolo_Veronese_040.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+南特伊骑士像 · 帕涅 · 129.0 × 102.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064747
+https://commons.wikimedia.org/wiki/File:Le_chevalier_de_Nanteuil-Lanorville_(1754-1834),_administrateur_g%C3%A9n%C3%A9ral_des_Messageries_royales.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+基督受难 · 委罗内塞 · 102.0 × 102.0 cm
+https://collections.louvre.fr/ark:/53355/cl010061292
+https://commons.wikimedia.org/wiki/File:Paolo_Veronese_010.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+忏悔的圣哲罗姆 · 提香 · 80.0 × 102.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062277
+https://commons.wikimedia.org/wiki/File:Tiziano,_san_girolamo_penitente.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+圣家族与圣安妮及幼年圣约翰 · 布龙齐诺 · 133.0 × 101.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063507
+https://commons.wikimedia.org/wiki/File:Bronzino_-_La_Sainte_Famille_avec_sainte_Anne_et_le_petit_saint_Jean-Baptiste_02.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+奥尔维利耶侯爵夫人像 · 大卫 · 131.0 × 98.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060243
+https://commons.wikimedia.org/wiki/File:La_marquise_d%27Orvilliers,_n%C3%A9e_Jeanne-Robertine_Rilliet_-_Jacques-Louis_David_-_Mus%C3%A9e_du_Louvre_Peintures_RF_2418.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+卡尔·韦尔内像 · 罗贝尔·勒费弗尔 · 129.5 × 97.5 cm
+https://collections.louvre.fr/ark:/53355/cl010059913
+https://commons.wikimedia.org/wiki/File:Carle_Vernet_by_Robert_Lefevre.jpg
+Public domain/PDM
+
+手扶腰带的男子 · 提香 · 118.0 × 96.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062291
+https://commons.wikimedia.org/wiki/File:Titian_131.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+基督受难 · 曼特尼亚 · 76.0 × 96.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064446
+https://commons.wikimedia.org/wiki/File:Andrea_Mantegna_002_(26871273409).jpg
+Public domain/PDM
+
+妇人、孩子与狗 · 委罗内塞 · 115.0 × 95.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064380
+https://commons.wikimedia.org/wiki/File:Paolo_Veronese_038.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+爱神引领维纳斯走向阿多尼斯 · 贝尔托亚 · 120.0 × 92.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065048
+https://commons.wikimedia.org/wiki/File:V%C3%A9nus_conduite_par_l%27Amour_vers_Adonis_mort_-_Giacomo_Zanguidi_-_Mus%C3%A9e_du_Louvre_Peintures_RF_1995_8.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+弗朗索瓦一世像 · 提香 · 109.0 × 89.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062269
+https://commons.wikimedia.org/wiki/File:Titian_francis_I_of_france.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+戴手套的男子 · 提香 · 100.0 × 89.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062290
+https://commons.wikimedia.org/wiki/File:Tizian_079.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+兔子圣母 · 提香 · 71.0 × 87.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062261
+https://commons.wikimedia.org/wiki/File:La_Vierge_au_Lapin_%C3%A0_la_Loupe.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+男子肖像 · 巴黎斯·博尔多内 · 107.0 × 86.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062330
+https://commons.wikimedia.org/wiki/File:Paris_Bordone_-_Portrait_of_Hans_Ulrich_Krafft_1540,_Louvre_Inv._126.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+火鸡静物 · 萨洛蒙·凡·雷斯达尔 · 112.0 × 85.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065692
+https://commons.wikimedia.org/wiki/File:Salomon_van_Ruysdael_-_Still-Life_with_a_Turkey_-_WGA20583.jpg
+Public domain
+
+花神 · 巴黎斯·博尔多内 · 105.0 × 85.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063508
+https://commons.wikimedia.org/wiki/File:Flore,_par_P%C3%A2ris_Bordone.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+厩中相斗的阿拉伯马 · 德拉克洛瓦 · 65.5 × 81.0 cm
+https://collections.louvre.fr/ark:/53355/cl010059763
+https://commons.wikimedia.org/wiki/File:Eug%C3%A8ne_Delacroix_-_Arab_Horses_Fighting_in_a_Stable_-_WGA6227.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+拴在树桩上的两只猎犬 · 雅各布·巴萨诺 · 61.0 × 80.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065678
+https://commons.wikimedia.org/wiki/File:Bassano-Chiens-Louvre.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+天使报喜 · 安德烈亚·索拉里奥 · 76.0 × 79.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064514
+https://commons.wikimedia.org/wiki/File:Andrea_solario,_annunciazione,_1506.JPG
+Historical painting, 2D reproduction. See linked file for provenance.
+
+男子肖像 · 多索·多西 · 95.0 × 77.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062417
+https://commons.wikimedia.org/wiki/File:Dosso_dossi_004.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+歌唱的人们 · 布洛克兰特 · 55.3 × 70.7 cm
+https://collections.louvre.fr/ark:/53355/cl010067087
+https://commons.wikimedia.org/wiki/File:Anthonie_Blocklandt_-_Singing_characters.jpg
+Public domain
+
+拖鞋 · 萨缪尔·范·霍赫斯特拉滕 · 103.0 × 70.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064282
+https://commons.wikimedia.org/wiki/File:The_slippers,_by_Samuel_van_Hoogstraten.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+坐着的青年女子 · 费尔斯普龙克 · 91.0 × 70.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066718
+https://commons.wikimedia.org/wiki/File:Verspronck_-_Jeune_femme_assise_(1650).jpg
+Public domain
+
+施洗者圣约翰的诞生 · 西尼奥雷利 · 31.5 × 70.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065238
+https://commons.wikimedia.org/wiki/File:Signorelli,_birth_of_st._john_the_baptist.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+格拉古兄弟的母亲科尔内利娅 · 朱塞佩·卡代斯 · 55.0 × 68.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063002
+https://commons.wikimedia.org/wiki/File:Corn%C3%A9lie,_m%C3%A8re_des_Gracques_-_Giuseppe_Cades_-_Mus%C3%A9e_du_Louvre_Peintures_RF_1980_192.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+渔船与沿海帆船 · 巴克豪森 · 46.0 × 66.0 cm
+https://collections.louvre.fr/ark:/53355/cl010061925
+https://commons.wikimedia.org/wiki/File:Ludolf_Bakhuizen_-_Fishing_Boats_and_Coasting_Vessel_in_Rough_Weather_-_WGA01132.jpg
+Public domain
+
+出猎 · 弗雷德里克·德·穆谢龙 · 79.0 × 65.5 cm
+https://collections.louvre.fr/ark:/53355/cl010062486
+https://commons.wikimedia.org/wiki/File:Le_D%C3%A9part_pour_la_chasse_-_Frederik_de_Moucheron_-_Mus%C3%A9e_du_Louvre.jpg
+Public domain
+
+墓地中的哈姆雷特和霍拉旭 · 德拉克洛瓦 · 82.0 × 65.0 cm
+https://collections.louvre.fr/ark:/53355/cl010059638
+https://commons.wikimedia.org/wiki/File:Hamlet_et_Horatio_au_cimeti%C3%A8re_-_Eug%C3%A8ne_Delacroix_-_Mus%C3%A9e_du_Louvre_Peintures_RF_1942_-_photo_2.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+圣母子与施洗者约翰及圣凯瑟琳 · 佩鲁吉诺 · 81.0 × 63.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064920
+https://commons.wikimedia.org/wiki/File:Pietro_Perugino_cat34.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+两位青年 · 佚名 · 45.0 × 63.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062378
+https://commons.wikimedia.org/wiki/File:Portrait_de_deux_jeunes_hommes_-_anonyme_ou_Giovanni_Cariani_ou_Giovanni_Bellini_-_Mus%C3%A9e_du_Louvre_Peintures_INV_101_;_MR_59.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+壁龛中的花瓶 · 扬·范·海瑟姆 · 80.0 × 61.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060280
+https://commons.wikimedia.org/wiki/File:Jan_van_Huijsum_-_Vase_of_Flowers_in_a_Niche_-_WGA11828.jpg
+Public domain
+
+建筑师拉图尔像 · 兰皮 · 75.0 × 61.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060090
+https://commons.wikimedia.org/wiki/File:Lampi_-_Portrait_de_l%27architecte_La_Tour_02.jpg
+Public domain/PDM
+
+船上的人物 · 扬·韦尼克斯 · 68.0 × 61.0 cm
+https://collections.louvre.fr/ark:/53355/cl010059863
+https://commons.wikimedia.org/wiki/File:Personnages_de_fantaisie_dans_une_barque_-_Jan_Weenix_-_Mus%C3%A9e_du_Louvre.jpg
+Public domain
+
+饮酒的女子 · 彼得·德·霍赫 · 69.0 × 60.0 cm
+https://collections.louvre.fr/ark:/53355/cl010063553
+https://commons.wikimedia.org/wiki/File:Hooch,_Woman_Drinking_with_Soldiers.jpg
+Public domain/PDM
+
+背负十字架 · 洛托 · 66.0 × 60.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065466
+https://commons.wikimedia.org/wiki/File:Lotto-lorenzo_Keresztet_cipel%C5%91_Krisztus_(1526).jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+挤奶的牧羊女 · 贝尔赫姆 · 63.5 × 59.5 cm
+https://collections.louvre.fr/ark:/53355/cl010064901
+https://commons.wikimedia.org/wiki/File:Berchem,_Nicolaes_Pietersz._-_.Shepherdesses_milking_a_goat.jpeg
+Public domain
+
+圣安东尼 · 奥塞尔万扎大师 · 73.0 × 59.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066148
+https://commons.wikimedia.org/wiki/File:Master_of_the_Osservanza_-_Saint_Anthony_Abbot_(Saint_Antoine_abb%C3%A9)_1425-50_Louvre.JPG
+Historical painting, 2D reproduction. See linked file for provenance.
+
+鸽子圣母 · 皮耶罗·迪·科西莫 · 87.0 × 58.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064427
+https://commons.wikimedia.org/wiki/File:Vierge_et_l%27Enfant_%C3%A0_la_colombe_-_Piero_di_Cosimo_-_Mus%C3%A9e_du_Louvre_Peintures_INV_817_;_MR_241.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+冬之寓言 · 布卢马特 · 70.5 × 57.6 cm
+https://collections.louvre.fr/ark:/53355/cl010066406
+https://commons.wikimedia.org/wiki/File:Abraham_Bloemaert_-_Allegory_of_Winter_-_WGA2273.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+银色海景 · 范贝耶伦 · 34.5 × 57.2 cm
+https://collections.louvre.fr/ark:/53355/cl010064277
+https://commons.wikimedia.org/wiki/File:Abraham_van_Beijeren_-_The_Silver_Seascape_-_WGA2134.jpg
+Public domain
+
+欢乐的情侣 · 朱迪思·莱斯特 · 68.0 × 57.0 cm
+https://collections.louvre.fr/ark:/53355/cl010059447
+https://commons.wikimedia.org/wiki/File:Judith_Leyster_-_Carousing_Couple_-_WGA12954.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+莫加多尔的犹太乐师 · 德拉克洛瓦 · 46.0 × 55.5 cm
+https://collections.louvre.fr/ark:/53355/cl010064040
+https://commons.wikimedia.org/wiki/File:Musiciens_juifs_de_Mogador_-_Eug%C3%A8ne_Delacroix_-_Mus%C3%A9e_du_Louvre_Peintures_RF_1651.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+石榴圣母 · 菲利皮诺·利皮 · 79.8 × 55.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060103
+https://commons.wikimedia.org/wiki/File:La_Vierge_et_l%27Enfant_avec_deux_anges_-_Filippino_Lippi_-_Mus%C3%A9e_du_Louvre_Peintures_RF_1265.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+点心之后 · 赫达 · 44.0 × 55.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066609
+https://commons.wikimedia.org/wiki/File:Willem_Claesz._Heda_-_Breakfast_Still-Life_-_WGA11232.jpg
+Public domain
+
+池塘 · 德拉克洛瓦 · 28.0 × 54.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064532
+https://commons.wikimedia.org/wiki/File:L%27%C3%A9tang,_pr%C3%A8s_du_Louroux_-_Delacroix_-_without_border.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+宝石雕刻师像 · 蓬托尔莫 · 70.0 × 53.0 cm
+https://collections.louvre.fr/ark:/53355/cl010061054
+https://commons.wikimedia.org/wiki/File:Portrait_d%27un_graveur_en_pierres_fines_-_Pontormo_-_Mus%C3%A9e_du_Louvre_Peintures_INV_233_;_MR_423.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+医生来访 · 布雷克伦卡姆 · 57.0 × 52.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060276
+https://commons.wikimedia.org/wiki/File:La_Consultation_-_Quirijn_van_Brekelenkam_-_Mus%C3%A9e_du_Louvre.jpg
+Public domain
+
+意大利的江湖卖艺人 · 卡雷尔·杜雅尔丹 · 45.0 × 52.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062129
+https://commons.wikimedia.org/wiki/File:Karel_Dujardin_-_A_Party_of_Charlatans_in_an_Italian_Landscape_-_WGA6861.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+乡村厨房 · 卡尔夫 · 40.0 × 52.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062151
+https://commons.wikimedia.org/wiki/File:Int%C3%A9rieur_d%27une_cuisine_rustique_-_Willem_Kalf_-_Mus%C3%A9e_du_Louvre.jpg
+Public domain
+
+圣哲罗姆的异象 · 圭尔奇诺 · 42.0 × 48.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062365
+https://commons.wikimedia.org/wiki/File:Guercino_Visione_Ger.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+老人与男孩 · 吉兰达约 · 62.7 × 46.3 cm
+https://collections.louvre.fr/ark:/53355/cl010064987
+https://commons.wikimedia.org/wiki/File:Ghirlandaio,_Domenico_-_An_Old_Man_and_His_Grandson_-_Louvre_-_Google_Art_Project.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+赐福的基督 · 乔瓦尼·贝利尼 · 58.0 × 46.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065762
+https://commons.wikimedia.org/wiki/File:Blessing_Christ_by_Giovanni_Bellini_(Louvre_RF_2039).jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+花篮 · 范德阿斯特 · 35.0 × 45.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064649
+https://commons.wikimedia.org/wiki/File:Ast,_Balthasar_van_der_-_Corbeille_de_fleurs_-_Louvre.jpg
+Public domain
+
+起舞的仙女 · 范德韦尔夫兄弟 · 58.5 × 44.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066311
+https://commons.wikimedia.org/wiki/File:Adriaen_and_Pieter_van_der_Werff_-_Nymphes_dansant.jpg
+Public domain
+
+花卉与贝壳 · 范德阿斯特 · 52.7 × 42.0 cm
+https://collections.louvre.fr/ark:/53355/cl010067252
+https://commons.wikimedia.org/wiki/File:Flowers,_Shells,_Butterflies,_and_Grasshopper_by_Balthasar_van_der_Ast_Mus%C3%A9e_du_Louvre_RF2001-1.jpg
+Public domain
+
+声乐课 · 内切尔 · 48.0 × 38.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062482
+https://commons.wikimedia.org/wiki/File:La_Le%C3%A7on_de_chant_-_Caspar_Netscher_-_Mus%C3%A9e_du_Louvre.jpg
+Public domain
+
+哺乳圣母 · 巴尔托洛梅奥·维瓦里尼 · 55.5 × 37.6 cm
+https://collections.louvre.fr/ark:/53355/cl010067631
+https://commons.wikimedia.org/wiki/File:Nursing_Madonna_-_Bartolomeo_Vivarini_-_Louvre_RF_2011-51.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+喂鸡的农夫 · 埃赫贝特·范德普尔 · 26.0 × 37.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060458
+https://commons.wikimedia.org/wiki/File:Paysan_donnant_%C3%A0_manger_%C3%A0_des_poules_-_Egbert_van_der_Poel_-_Mus%C3%A9e_du_Louvre.jpg
+Public domain
+
+米开朗基罗像 · 传班迪内利 · 49.0 × 36.4 cm
+https://collections.louvre.fr/ark:/53355/cl010062309
+https://commons.wikimedia.org/wiki/File:Baccio_bandinelli_(attr.),_ritratto_di_michelangelo,_1522.JPG
+Historical painting, 2D reproduction. See linked file for provenance.
+
+乡村教师 · 奥斯塔德 · 40.0 × 33.0 cm
+https://collections.louvre.fr/ark:/53355/cl010062479
+https://commons.wikimedia.org/wiki/File:Adriaen_van_Ostade_-_The_School_Master_-_WGA16751.jpg
+Public domain
+
+小圣家族 · 拉斐尔 · 38.0 × 32.0 cm
+https://collections.louvre.fr/ark:/53355/cl010066798
+https://commons.wikimedia.org/wiki/File:La_Petite_Sainte_Famille_-_Rapha%C3%ABl_-_Mus%C3%A9e_du_Louvre_Peintures_INV_605_-_photo_2.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+牡蛎与榅桲 · 雷科 · 32.0 × 31.0 cm
+https://collections.louvre.fr/ark:/53355/cl010064490
+https://commons.wikimedia.org/wiki/File:Still-Life_with_Oysters_and_Quinces_-_Giuseppe_Recco_-_Louvre_RF_1977-11.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+结冰的运河 · 阿德里安·范德费尔德 · 23.0 × 30.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060811
+https://commons.wikimedia.org/wiki/File:Adriaen_van_de_Velde_-_Frozen_Canal_with_Skaters_and_Hockey_Players_-_WGA24483.jpg
+Public domain
+
+善良的撒玛利亚人 · 雅各布·皮纳斯 · 21.0 × 26.0 cm
+https://collections.louvre.fr/ark:/53355/cl010061074
+https://commons.wikimedia.org/wiki/File:Jacob_Pynas_(attr.)_-_The_good_Samaritan_(Louvre).jpg
+Public domain
+
+圣乔治与龙 · 拉斐尔 · 29.4 × 25.5 cm
+https://collections.louvre.fr/ark:/53355/cl010060772
+https://commons.wikimedia.org/wiki/File:Saint_Georges_luttant_avec_le_dragon_-_Rapha%C3%ABl_-_Mus%C3%A9e_du_Louvre_Peintures_INV_609_;_MR_440.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+哈姆雷特与奥菲利娅 · 德拉克洛瓦 · 29.0 × 22.0 cm
+https://collections.louvre.fr/ark:/53355/cl010059496
+https://commons.wikimedia.org/wiki/File:Delacroix_-_Hamlet_et_Oph%C3%A9lie,_RF2638.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+朝拜的天使 · 安杰利科 · 38.7 × 20.3 cm
+https://collections.louvre.fr/ark:/53355/cl010067323
+https://commons.wikimedia.org/wiki/File:Ange_en_adoration_-_Fra_Angelico_-_Mus%C3%A9e_du_Louvre_Peintures_RF_2002_3.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+圣托马斯的怀疑 · 佚名 · 29.0 × 20.0 cm
+https://collections.louvre.fr/ark:/53355/cl010065661
+https://commons.wikimedia.org/wiki/File:Padova,_incredulit%C3%A0_di_s._tommaso,_1305-1350_ca..JPG
+Historical painting, 2D reproduction. See linked file for provenance.
+
+抱小狗的少女 · 马泰斯·奈弗 · 20.5 × 17.5 cm
+https://collections.louvre.fr/ark:/53355/cl010064119
+https://commons.wikimedia.org/wiki/File:Portrait_d%27une_jeune_femme_tenant_un_petit_chien_-_Matthys_Naiveu_-_Mus%C3%A9e_du_Louvre.jpg
+Public domain
+
+厨房用具 · 卡尔夫 · 13.0 × 16.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060264
+https://commons.wikimedia.org/wiki/File:Paris_-_Mus%C3%A9e_du_Louvre_-_Willem_Kalf_-_Ustensiles_de_cuisine_-_INV_938_-_001.jpg
+Public domain
+
+烛光下的恋人 · 斯哈尔肯 · 20.0 × 14.0 cm
+https://collections.louvre.fr/ark:/53355/cl010060801
+https://commons.wikimedia.org/wiki/File:Godfried_Schalcken_-_Lovers_Lit_by_a_Candle_-_WGA20947.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+圣阿波罗尼娅 · 埃尔科莱·德·罗伯蒂 · 26.5 × 11.0 cm
+https://collections.louvre.fr/ark:/53355/cl010067056
+https://commons.wikimedia.org/wiki/File:Ercole_de%27_roberti,_sant%27apollonia_01.jpg
+Historical painting, 2D reproduction. See linked file for provenance.
+
+Photographic credits (resized and converted to WebP):
+cl010065661 — Sailko, Wikimedia Commons, CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+cl010067056 — Sailko, Wikimedia Commons, public domain reproduction.
