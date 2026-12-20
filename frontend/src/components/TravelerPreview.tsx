@@ -1,8 +1,32 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as T from 'three';
 import { Rotate3D } from 'lucide-react';
-import { buildTravelerRig, disposeTravelerRig } from '../engine/AvatarBuilder';
+import { buildTravelerRig, disposeTravelerRig, updateRigFaceSculpt } from '../engine/AvatarBuilder';
 import type { AvatarConfig } from '../types';
+
+export type PreviewZoomMode = 'face' | 'close' | 'full';
+
+function nonSculptSignature(c: AvatarConfig): string {
+  return JSON.stringify([
+    c.bodyModel ?? 'female',
+    c.skinColor,
+    c.hairCut ?? 'original',
+    c.hairColor,
+    c.hairStyle,
+    c.hatColor,
+    c.eyewear ?? 'none',
+    c.topStyle ?? 'plain',
+    c.bottomStyle ?? '',
+    c.shoeStyle ?? 'classic',
+    c.trouserFit ?? 'straight',
+    c.primaryColor,
+    c.accentColor,
+    c.trouserColor ?? '',
+    c.shoeColor ?? '',
+    c.outfitStyle,
+    c.accessory,
+  ]);
+}
 
 function createStudio(host: HTMLDivElement, status: (message: string) => void) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
@@ -17,41 +41,75 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
   rim.position.set(-3, 2.4, -2.7);
   scene.add(key, rim, new T.HemisphereLight('#fff8f2', '#d7e4ff', 1.29));
   let current: ReturnType<typeof buildTravelerRig> | undefined;
+  let currentSig = '';
   let pending: typeof current;
   let frame = 0;
-  let yaw = -0.06;
-  let close = true;
-  // No second continuous game loop. Draw on a change to the outfit, view or size.
+  let yaw = -0.04;
+  let zoomMode: PreviewZoomMode = 'face';
+
   function draw() {
     if (!current || !host.clientHeight || !host.clientWidth) return;
     const female = current.bodyModel === 'female';
-    const y = close ? (female ? 1.54 : 1.66) : 0.92;
-    const distance = close ? (female ? 1.16 : 1.26) : 4.42;
+    const isFace = zoomMode === 'face';
+    const isClose = zoomMode === 'close';
+    const y = isFace
+      ? female
+        ? 1.565
+        : 1.675
+      : isClose
+        ? female
+          ? 1.54
+          : 1.66
+        : 0.92;
+    const distance = isFace
+      ? female
+        ? 0.72
+        : 0.78
+      : isClose
+        ? female
+          ? 1.18
+          : 1.28
+        : 4.42;
+    const minAspectDist = isFace ? 0.44 : isClose ? 0.72 : 1.72;
     camera.aspect = host.clientWidth / host.clientHeight;
-    camera.position.set(0, y, Math.max(distance, (close ? 0.72 : 1.72) / camera.aspect));
-    camera.lookAt(0, close ? y - 0.02 : 0.92, 0);
+    camera.position.set(0, y, Math.max(distance, minAspectDist / camera.aspect));
+    camera.lookAt(0, isFace ? y - 0.01 : isClose ? y - 0.02 : 0.92, 0);
     camera.updateProjectionMatrix();
     current.root.rotation.y = yaw;
     renderer.render(scene, camera);
   }
+
   const observer = new ResizeObserver(() => {
     renderer.setSize(host.clientWidth, host.clientHeight);
     draw();
   });
   observer.observe(host);
+
   function discardPending() {
     cancelAnimationFrame(frame);
     if (pending) disposeTravelerRig(pending);
     pending = undefined;
   }
+
   return {
     show(config: AvatarConfig, onReady: (avatar: AvatarConfig) => void) {
-      if (current?.bodyModel !== config.bodyModel) status('正在加载模型…');
+      const nextSig = nonSculptSignature(config);
+      // Fast 120 FPS in-place facial sculpting update when only face sliders / faceShape / expression changed!
+      if (current && current.ready && !pending && nextSig === currentSig) {
+        updateRigFaceSculpt(current, config);
+        draw();
+        onReady(config);
+        return;
+      }
+
+      if (current?.bodyModel !== (config.bodyModel === 'male' ? 'male' : 'female')) {
+        status('正在加载模型…');
+      }
       discardPending();
       const next = (pending = buildTravelerRig(config));
       const renderReady = () => {
         if (next.failed) {
-          status('模型加载失败，请重新选择体型');
+          status('模型加载失败，请重试');
           return;
         }
         if (!next.ready) {
@@ -63,6 +121,7 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
         const old = current;
         old?.root.removeFromParent();
         current = next;
+        currentSig = nextSig;
         pending = undefined;
         status('');
         draw();
@@ -71,12 +130,16 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
       };
       frame = requestAnimationFrame(renderReady);
     },
-    setClose(value: boolean) {
-      close = value;
+    setZoomMode(value: PreviewZoomMode) {
+      zoomMode = value;
       draw();
     },
     rotate(delta: number) {
       yaw += delta;
+      draw();
+    },
+    resetYaw() {
+      yaw = -0.04;
       draw();
     },
     dispose() {
@@ -92,13 +155,13 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
 
 export default function TravelerPreview({
   avatar,
-  close,
-  onZoom,
+  zoomMode,
+  onZoomMode,
   onReady,
 }: {
   avatar: AvatarConfig;
-  close: boolean;
-  onZoom: (value: boolean) => void;
+  zoomMode: PreviewZoomMode;
+  onZoomMode: (value: PreviewZoomMode) => void;
   onReady: (avatar: AvatarConfig) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -120,8 +183,8 @@ export default function TravelerPreview({
     studio.current?.show(avatar, onReady);
   }, [avatar, onReady]);
   useEffect(() => {
-    studio.current?.setClose(close);
-  }, [close]);
+    studio.current?.setZoomMode(zoomMode);
+  }, [zoomMode]);
   return (
     <section className="fitting">
       <div
@@ -145,15 +208,18 @@ export default function TravelerPreview({
       />
       {message && <span role="status">{message}</span>}
       <div className="fitting-view">
-        <button aria-pressed={close} onClick={() => onZoom(true)}>
+        <button aria-pressed={zoomMode === 'face'} onClick={() => onZoomMode('face')}>
+          特写
+        </button>
+        <button aria-pressed={zoomMode === 'close'} onClick={() => onZoomMode('close')}>
           近景
         </button>
-        <button aria-pressed={!close} onClick={() => onZoom(false)}>
+        <button aria-pressed={zoomMode === 'full'} onClick={() => onZoomMode('full')}>
           全身
         </button>
       </div>
       <button className="fitting-turn" onClick={() => studio.current?.rotate(Math.PI / 2)}>
-        <Rotate3D size={16} /> 拖动旋转
+        <Rotate3D size={16} /> 拖动旋转 / 90°
       </button>
     </section>
   );

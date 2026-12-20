@@ -11,8 +11,10 @@ const shapes: Record<FaceShape, number[]> = {
   long: [-0.022, -0.026, 0.005, 0.0015],
 };
 export const faceShapes = Object.keys(shapes) as FaceShape[];
-export const cuts: HairCut[] = ['original', 'short', 'swept', 'wavy'];
-export const tops: TopStyle[] = ['plain', 'stripe', 'varsity', 'vest'];
+export const femaleCuts: HairCut[] = ['original', 'short', 'swept', 'wavy', 'pixie', 'lob', 'sleek'];
+export const maleCuts: HairCut[] = ['original', 'short', 'swept', 'crop', 'wavy', 'bun'];
+export const cuts: HairCut[] = ['original', 'short', 'swept', 'wavy', 'pixie', 'lob', 'sleek'];
+export const tops: TopStyle[] = ['plain', 'trench', 'turtleneck', 'stripe', 'varsity', 'vest'];
 
 export function styleValues(face?: FaceShape, cut?: HairCut, top?: TopStyle) {
   return {

@@ -4,6 +4,16 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { AvatarConfig, HumanBodyModel, TopStyle, TravelerPose } from '../types';
+import {
+  FacialLandmarks,
+  FaceSculptTarget,
+  measureFacialLandmarks,
+  collectFaceSculptTargets,
+  applyFaceSculptTargets,
+  applyAnalyticalHairVariant,
+  apply3DGarmentStyling,
+  apply3DTrouserSilhouette,
+} from './FaceSculptor';
 
 export interface MorphMeshEntry {
   mesh: THREE.Mesh;
@@ -28,6 +38,8 @@ export interface TravelerRig {
   accessoryGroup: THREE.Group;
   headAccessoryGroup: THREE.Group;
   morphMeshes: MorphMeshEntry[];
+  facialLandmarks?: FacialLandmarks;
+  faceSculptTargets?: FaceSculptTarget[];
   baseSmile: number;
   blinkSeed: number;
   wasAirborne: boolean;
@@ -60,6 +72,20 @@ gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
 const visitorCache: Partial<Record<HumanBodyModel, Promise<LoadedHumanAsset>>> = {};
 const assetCache: Partial<Record<HumanBodyModel, Promise<LoadedHumanAsset>>> = {};
+const wardrobePackCache: Record<string, Promise<THREE.Group>> = {};
+
+function loadWardrobePack(packId: string): Promise<THREE.Group> {
+  if (!wardrobePackCache[packId]) {
+    wardrobePackCache[packId] = gltfLoader
+      .loadAsync(`./models/wardrobe/${packId}.glb`)
+      .then((g) => g.scene)
+      .catch((err) => {
+        delete wardrobePackCache[packId];
+        throw err;
+      });
+  }
+  return wardrobePackCache[packId];
+}
 
 // Maps Character Creator 4 (`CC_Base_*`) bone names to our unified humanoid bone keys
 const CC4_BONE_ALIASES: Record<string, string> = {
@@ -248,9 +274,13 @@ function resolveOutfitColors(config: AvatarConfig) {
     { top: string; accent: string; trouser: string; shoe: string }
   > = {
     parisian: { top: '#1d3557', accent: '#e9c46a', trouser: '#263040', shoe: '#f5f5f4' },
-    arctic: { top: '#3b6e8c', accent: '#e2e8f0', trouser: '#1e293b', shoe: '#334155' },
-    resort: { top: '#e7dfd3', accent: '#d4a373', trouser: '#334155', shoe: '#fafaf9' },
+    louvre: { top: '#8b2635', accent: '#f8fafc', trouser: '#19202b', shoe: '#f5f5f4' },
+    arctic: { top: '#bc6c25', accent: '#e2e8f0', trouser: '#1e293b', shoe: '#3b2f26' },
+    resort: { top: '#3877ac', accent: '#f4efe6', trouser: '#dcd4c4', shoe: '#fafaf9' },
     royal: { top: '#7f1d32', accent: '#eab308', trouser: '#1e2430', shoe: '#27272a' },
+    nordic: { top: '#d8cfc2', accent: '#6b7280', trouser: '#2d3440', shoe: '#f8fafc' },
+    academy: { top: '#1e3a5f', accent: '#e8e2d5', trouser: '#24344d', shoe: '#f8fafc' },
+    midnight: { top: '#1f232a', accent: '#8b2635', trouser: '#161920', shoe: '#1c1917' },
   };
   const preset = styleDefaults[config.outfitStyle] || styleDefaults.parisian;
   return {
@@ -258,45 +288,6 @@ function resolveOutfitColors(config: AvatarConfig) {
     accentColor: config.accentColor || preset.accent,
     trouserColor: config.trouserColor || preset.trouser,
     shoeColor: config.shoeColor || preset.shoe,
-  };
-}
-
-function applyTopPattern(
-  mat: THREE.MeshStandardMaterial,
-  topStyle: TopStyle | undefined,
-  primaryHex: string,
-  accentHex: string
-): void {
-  const primary = new THREE.Color(primaryHex);
-  if (!topStyle || topStyle === 'plain') {
-    mat.color.copy(primary);
-    return;
-  }
-  const accent = new THREE.Color(accentHex);
-  mat.color.set('#ffffff');
-  mat.customProgramCacheKey = () => 'cc4-top-pattern-' + topStyle;
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uPrimaryCol = { value: primary };
-    shader.uniforms.uAccentCol = { value: accent };
-    shader.vertexShader =
-      'varying vec3 vBindPos;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBindPos = position;');
-    let mixExpr = '0.0';
-    if (topStyle === 'stripe') {
-      mixExpr = 'smoothstep(0.15, 0.25, sin(vBindPos.y * 112.0))';
-    } else if (topStyle === 'varsity') {
-      mixExpr = 'smoothstep(0.16, 0.185, abs(vBindPos.x))';
-    } else if (topStyle === 'vest') {
-      mixExpr = 'smoothstep(0.15, 0.175, abs(vBindPos.x))';
-    }
-    shader.fragmentShader =
-      'uniform vec3 uPrimaryCol;\nuniform vec3 uAccentCol;\nvarying vec3 vBindPos;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        float patMix = clamp(${mixExpr}, 0.0, 1.0);
-        diffuseColor.rgb *= mix(uPrimaryCol, uAccentCol, patMix);`
-      );
   };
 }
 
@@ -442,6 +433,57 @@ function attachBoneAccessories(
       hatWrap.add(ribbon);
 
       rig.headAccessoryGroup.add(hatWrap);
+    }
+
+    // 1b. Sculpted 3D Eyewear (`eyewear`: `sunglasses` | `roundGlasses`) aligned to exact eye bridge
+    if (config.eyewear && config.eyewear !== 'none') {
+      const isSun = config.eyewear === 'sunglasses';
+      const eyeYWorld = headBox.max.y - (female ? 0.111 : 0.132);
+      const bridgeZRel = (headBox.max.z - headCenter.z) - 0.005;
+      const glassYRel = eyeYWorld - crownAnchor.y;
+
+      const frameMat = new THREE.MeshStandardMaterial({
+        color: isSun ? '#2a2623' : '#d4af37',
+        roughness: 0.24,
+        metalness: 0.86,
+      });
+      const lensMat = new THREE.MeshPhysicalMaterial({
+        color: isSun ? '#121822' : '#e6f4ff',
+        transparent: true,
+        opacity: isSun ? 0.86 : 0.24,
+        roughness: 0.06,
+        metalness: 0.12,
+        clearcoat: 1.0,
+      });
+
+      const gw = new THREE.Group();
+      gw.position.set(0, glassYRel, bridgeZRel);
+      const eyeHalfSpan = female ? 0.0305 : 0.034;
+      const lensR = isSun ? 0.0235 : 0.0205;
+
+      for (const s of [-1, 1]) {
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(lensR, 0.0022, 10, 28), frameMat);
+        rim.scale.set(isSun ? 1.14 : 1.04, isSun ? 0.92 : 1.0, 1);
+        rim.position.set(s * eyeHalfSpan, 0, 0);
+        gw.add(rim);
+
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(lensR - 0.001, lensR - 0.001, 0.0018, 24), lensMat);
+        lens.rotation.x = Math.PI / 2;
+        lens.scale.set(isSun ? 1.14 : 1.04, 1, isSun ? 0.92 : 1.0);
+        lens.position.set(s * eyeHalfSpan, 0, 0);
+        gw.add(lens);
+
+        // Temple arms back toward ears
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.0024, 0.0028, 0.095), frameMat);
+        arm.position.set(s * (eyeHalfSpan + lensR * (isSun ? 1.12 : 1.02)), 0.003, -0.047);
+        gw.add(arm);
+      }
+      const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0018, 0.016, 8), frameMat);
+      bridge.rotation.z = Math.PI / 2;
+      bridge.position.set(0, 0.004, 0.001);
+      gw.add(bridge);
+
+      rig.headAccessoryGroup.add(gw);
     }
   }
 
@@ -762,18 +804,38 @@ function upgradeCharacterMaterial(
     return sMat;
   }
 
-  // 7. Primary Outerwear / Top (`Jacket_Material`, `Fit_shirts`, `Wolf3D_Outfit_Top`)
-  if (mn === 'jacket_material' || mn === 'fit_shirts' || meshName === 'Wolf3D_Outfit_Top') {
+  // 7. Primary Outerwear / Top (`Jacket_Material`, `Fit_shirts`, `Garment_Outer`, `Wolf3D_Outfit_Top`)
+  if (
+    mn === 'jacket_material' ||
+    mn === 'fit_shirts' ||
+    mn === 'garment_outer' ||
+    meshName === 'Wolf3D_Outfit_Top'
+  ) {
     const tMat = std.clone();
     tMat.transparent = false;
+    tMat.color.set(topColor);
     tMat.roughness = 0.76;
     tMat.metalness = 0.02;
-    applyTopPattern(tMat, topStyle, topColor, accentColor);
     return tMat;
   }
 
-  // 8. Tailored Trousers / Denim Jeans (`Pants_Material`, `Slim_Jeans`, `Wolf3D_Outfit_Bottom`)
-  if (mn === 'pants_material' || mn === 'slim_jeans' || meshName === 'Wolf3D_Outfit_Bottom') {
+  // 7b. Layered Inner Knit / Shirt (`Garment_Inner`)
+  if (mn === 'garment_inner') {
+    const iMat = std.clone();
+    iMat.transparent = false;
+    iMat.color.set(topStyle === 'plain' ? '#f8fafc' : accentColor);
+    iMat.roughness = 0.8;
+    iMat.metalness = 0.01;
+    return iMat;
+  }
+
+  // 8. Tailored Trousers / Denim Jeans (`Pants_Material`, `Slim_Jeans`, `Garment_Bottom`, `Wolf3D_Outfit_Bottom`)
+  if (
+    mn === 'pants_material' ||
+    mn === 'slim_jeans' ||
+    mn === 'garment_bottom' ||
+    meshName === 'Wolf3D_Outfit_Bottom'
+  ) {
     const bMat = std.clone();
     bMat.transparent = false;
     bMat.color.set(trouserColor);
@@ -782,19 +844,107 @@ function upgradeCharacterMaterial(
     return bMat;
   }
 
-  // 9. Footwear (`High_Heels`, `Sport_sneakers`, `Wolf3D_Outfit_Footwear`)
-  if (mn === 'high_heels' || mn === 'sport_sneakers' || meshName === 'Wolf3D_Outfit_Footwear') {
+  // 8b. Leather Waist Belt (`Belt_Material`, `Garment_Belt`)
+  if (mn === 'belt_material' || mn === 'garment_belt') {
+    const beltMat = std.clone();
+    beltMat.transparent = false;
+    beltMat.color.set('#221f20');
+    beltMat.roughness = 0.44;
+    beltMat.metalness = 0.24;
+    return beltMat;
+  }
+
+  // 9. Footwear (`High_Heels`, `Sport_sneakers`, `Garment_Shoe`, `Garment_Boot`, `Wolf3D_Outfit_Footwear`)
+  if (
+    mn === 'high_heels' ||
+    mn === 'sport_sneakers' ||
+    mn === 'garment_shoe' ||
+    mn === 'garment_boot' ||
+    meshName === 'Wolf3D_Outfit_Footwear'
+  ) {
+    const isBoot = mn === 'garment_boot';
     const fMat = std.clone();
+    // Smooth leather finish for Chelsea ankle boots (ignore sneaker canvas seam contrast)
+    if (isBoot) fMat.map = null;
     fMat.transparent = false;
     fMat.color.set(shoeColor);
-    fMat.roughness = 0.52;
-    fMat.metalness = 0.05;
+    fMat.roughness = isBoot ? 0.36 : 0.52;
+    fMat.metalness = isBoot ? 0.09 : 0.05;
     return fMat;
   }
 
   const fallback = std.clone();
   fallback.transparent = false;
   return fallback;
+}
+
+export function updateRigFaceSculpt(rig: TravelerRig, config: AvatarConfig): void {
+  if (!rig.facialLandmarks || !rig.faceSculptTargets) return;
+  applyFaceSculptTargets(rig.faceSculptTargets, rig.facialLandmarks, config);
+  const smileByPortrait: Record<string, number> = {
+    lin: 0.18,
+    chen: 0.08,
+    arya: 0.28,
+    classic: 0.14,
+  };
+  const cornerSmile = Math.max(0, Number(config.mouthCorner || 0)) * 0.28;
+  rig.baseSmile = Math.min(0.65, (smileByPortrait[config.portrait ?? 'lin'] ?? 0.16) + cornerSmile);
+  for (const entry of rig.morphMeshes) {
+    if (entry.smileL !== undefined && entry.mesh.morphTargetInfluences) {
+      entry.mesh.morphTargetInfluences[entry.smileL] = rig.baseSmile;
+    }
+    if (entry.smileR !== undefined && entry.mesh.morphTargetInfluences) {
+      entry.mesh.morphTargetInfluences[entry.smileR] = rig.baseSmile;
+    }
+  }
+}
+
+function resolveModularPacks(bodyModel: HumanBodyModel, config: AvatarConfig, visitor: boolean) {
+  if (visitor) return { hairPack: null, topPack: null, botPack: null, shoePack: null };
+  const female = bodyModel === 'female';
+  const cut = config.hairCut ?? 'original';
+  const top = config.topStyle;
+  const bot = config.bottomStyle;
+  const shoe = config.shoeStyle;
+
+  let hairPack: string | null = null;
+  if (female) {
+    if (cut === 'short') hairPack = 'hair_f_bob';
+    else if (cut === 'swept' || cut === 'bun') hairPack = 'hair_f_bun';
+    else if (cut === 'wavy') hairPack = 'hair_f_halfup';
+    else if (cut === 'pixie') hairPack = 'hair_f_pixie';
+  } else {
+    if (cut === 'short' || cut === 'swept') hairPack = 'hair_m_quiff';
+    else if (cut === 'wavy') hairPack = 'hair_m_wolf';
+    else if (cut === 'bun') hairPack = 'hair_m_bun';
+  }
+
+  let topPack: string | null = null;
+  if (female) {
+    if (top === 'trench') topPack = 'top_f_trench';
+    else if (top === 'turtleneck' || top === 'stripe' || top === 'vest') topPack = 'top_f_turtleneck';
+  } else {
+    if (top === 'trench') topPack = 'top_m_trench';
+    else if (top === 'turtleneck' || top === 'vest') topPack = 'top_m_turtleneck';
+  }
+
+  let botPack: string | null = null;
+  if (female) {
+    if (bot === 'jeans') botPack = 'bot_f_jeans';
+    else if (bot === 'cargo') botPack = 'bot_f_cargo';
+  } else {
+    if (bot === 'cargo') botPack = 'bot_m_cargo';
+  }
+
+  let shoePack: string | null = null;
+  if (female) {
+    if (shoe === 'sneakers') shoePack = 'shoe_f_sneakers';
+    else if (shoe === 'boots') shoePack = 'shoe_f_boots';
+  } else {
+    if (shoe === 'boots') shoePack = 'shoe_m_boots';
+  }
+
+  return { hairPack, topPack, botPack, shoePack };
 }
 
 export function buildTravelerRig(config: AvatarConfig, showLabel = false, visitor = false): TravelerRig {
@@ -849,9 +999,21 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
     root.add(rig.labelSprite);
   }
 
-  loadHumanAsset(bodyModel, false)
-    .then((asset) => {
+  const modReq = resolveModularPacks(bodyModel, config, visitor);
+  const packIds = [modReq.hairPack, modReq.topPack, modReq.botPack, modReq.shoePack].filter(
+    Boolean
+  ) as string[];
+
+  Promise.all([
+    loadHumanAsset(bodyModel, false),
+    ...packIds.map((pid) => loadWardrobePack(pid).then((scene) => [pid, scene] as const).catch(() => null)),
+  ])
+    .then(([asset, ...loadedPacks]) => {
       if (rig.disposed) return;
+      const packMap = new Map<string, THREE.Group>();
+      for (const entry of loadedPacks) {
+        if (entry) packMap.set(entry[0], entry[1]);
+      }
       rig.naturalWalkSpeed = asset.naturalWalkSpeed;
       rig.naturalRunSpeed = asset.naturalRunSpeed;
 
@@ -972,6 +1134,193 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         }
       });
 
+      // Locate reference SkinnedMesh & Skeleton for modular 3D hair/garment binding
+      let refSkinnedMesh: THREE.SkinnedMesh | null = null;
+      let headJointIdx = 0;
+      cloned.traverse((n) => {
+        if (!refSkinnedMesh && (n as THREE.SkinnedMesh).isSkinnedMesh) {
+          refSkinnedMesh = n as THREE.SkinnedMesh;
+          refSkinnedMesh.skeleton.bones.forEach((b, idx) => {
+            if ((b.name || '').toLowerCase() === 'cc_base_head') headJointIdx = idx;
+          });
+        }
+      });
+
+      // Measure anatomical facial landmarks in bind pose BEFORE sculpting
+      const landmarks = measureFacialLandmarks(cloned, bodyModel === 'female');
+      rig.facialLandmarks = landmarks;
+
+      // Bind loaded modular 3D CC4 hairstyles & garments directly onto the live 101-bone skeleton!
+      const bindModularGroup = (packId: string | null) => {
+        if (!packId || !packMap.has(packId) || !refSkinnedMesh) return false;
+        const tpl = packMap.get(packId)!;
+        const baseSkel = refSkinnedMesh.skeleton;
+        const baseBind = refSkinnedMesh.bindMatrix;
+        const hostParent = refSkinnedMesh.parent || cloned;
+
+        tpl.traverse((srcNode) => {
+          if (!(srcNode as THREE.Mesh).isMesh) return;
+          const srcMesh = srcNode as THREE.Mesh;
+          const geo = srcMesh.geometry.clone();
+          const vCount = geo.attributes.position.count;
+          const jAttr = geo.getAttribute('_joints_0');
+          const wAttr = geo.getAttribute('_weights_0');
+          if (jAttr && wAttr) {
+            geo.setAttribute('skinIndex', jAttr);
+            geo.setAttribute('skinWeight', wAttr);
+            geo.deleteAttribute('_joints_0');
+            geo.deleteAttribute('_weights_0');
+          } else {
+            const jArr = new Uint16Array(vCount * 4);
+            const wArr = new Float32Array(vCount * 4);
+            for (let i = 0; i < vCount; i++) {
+              jArr[i * 4] = headJointIdx;
+              wArr[i * 4] = 1.0;
+            }
+            geo.setAttribute('skinIndex', new THREE.BufferAttribute(jArr, 4));
+            geo.setAttribute('skinWeight', new THREE.BufferAttribute(wArr, 4));
+          }
+
+          const origMat = Array.isArray(srcMesh.material) ? srcMesh.material[0] : srcMesh.material;
+          const roleName = (origMat?.name || '').toLowerCase();
+          const upMat = upgradeCharacterMaterial(
+            origMat,
+            srcMesh.name,
+            skinTint,
+            eyeTint,
+            hairColor,
+            topColor,
+            accentColor,
+            trouserColor,
+            shoeColor,
+            config.topStyle
+          );
+
+          const sk = new THREE.SkinnedMesh(geo, upMat);
+          sk.name = srcMesh.name;
+          sk.userData.__clonedGeo = true;
+          sk.userData.__modularPack = packId;
+          sk.castShadow = !visitor && !roleName.includes('scalp');
+          sk.receiveShadow = true;
+          sk.frustumCulled = false;
+          hostParent.add(sk);
+          sk.bind(baseSkel, baseBind);
+        });
+        return true;
+      };
+
+      const hasModHair = bindModularGroup(modReq.hairPack);
+      const hasModTop = bindModularGroup(modReq.topPack);
+      const hasModBot = bindModularGroup(modReq.botPack);
+      const hasModShoe = bindModularGroup(modReq.shoePack);
+
+      // Hide replaced base hair / garment / shoe primitives ONLY when their modular 3D pack is bound!
+      cloned.traverse((n) => {
+        if (!(n as THREE.Mesh).isMesh || n.userData.__modularPack) return;
+        const mesh = n as THREE.Mesh;
+        const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) =>
+          (m?.name || '').toLowerCase()
+        );
+        if (hasModHair && mats.some((m) => m.includes('hair_transparency') || m.includes('scalp_transparency'))) {
+          mesh.visible = false;
+        }
+        if (
+          hasModTop &&
+          mats.some((m) => m === 'jacket_material' || m === 'shirt_material' || m === 'fit_shirts')
+        ) {
+          mesh.visible = false;
+        }
+        // Tuck hidden upper-arm/forearm skin (`|x| < 0.56m`, keeping wrists & hands intact!) inward under Male long sleeves
+        if (bodyModel === 'male' && mats.some((m) => m.includes('skin_arm'))) {
+          mesh.geometry = mesh.geometry.clone();
+          mesh.userData.__clonedGeo = true;
+          const pA = mesh.geometry.attributes.position as THREE.BufferAttribute;
+          const nA = mesh.geometry.attributes.normal as THREE.BufferAttribute;
+          if (pA && nA) {
+            for (let vi = 0; vi < pA.count; vi++) {
+              const vx = pA.getX(vi);
+              const absVx = Math.abs(vx);
+              if (absVx < 0.575) {
+                const tuck = 0.011 * (1 - THREE.MathUtils.smoothstep(absVx, 0.52, 0.575));
+                pA.setXYZ(
+                  vi,
+                  vx - nA.getX(vi) * tuck,
+                  pA.getY(vi) - nA.getY(vi) * tuck,
+                  pA.getZ(vi) - nA.getZ(vi) * tuck
+                );
+              }
+            }
+            pA.needsUpdate = true;
+          }
+        }
+        if (
+          hasModBot &&
+          mats.some((m) => m === 'pants_material' || m === 'belt_material' || m === 'slim_jeans')
+        ) {
+          mesh.visible = false;
+        }
+        if (
+          hasModShoe &&
+          mats.some(
+            (m) =>
+              m === 'high_heels' ||
+              m === 'sport_sneakers' ||
+              m.includes('skin_leg') ||
+              m.includes('std_nails')
+          )
+        ) {
+          mesh.visible = false;
+        }
+      });
+
+      // Apply 3D analytical hair styling, 3D garment color-blocking/vest puff, and 3D trouser silhouette on visible meshes
+      const hairCut = config.hairCut ?? 'original';
+      cloned.traverse((n) => {
+        if (!(n as THREE.Mesh).isMesh || !n.visible) return;
+        const mesh = n as THREE.Mesh;
+        const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+        const mn = (mat?.name || '').toLowerCase();
+
+        if (mn.includes('hair_transparency') || mn.includes('scalp_transparency')) {
+          // Clone indicator for safe GPU disposal if analytical hair modifies geometry
+          applyAnalyticalHairVariant(mesh, landmarks, bodyModel === 'female', hairCut);
+          mesh.userData.__clonedGeo = true;
+        } else if (mn === 'jacket_material' || mn === 'fit_shirts' || mn === 'garment_outer') {
+          apply3DGarmentStyling(
+            mesh,
+            mat,
+            landmarks,
+            bodyModel === 'female',
+            config.topStyle,
+            topColor,
+            accentColor,
+            false
+          );
+          mesh.userData.__clonedGeo = true;
+        } else if (mn === 'shirt_material' || mn === 'garment_inner') {
+          apply3DGarmentStyling(
+            mesh,
+            mat,
+            landmarks,
+            bodyModel === 'female',
+            config.topStyle,
+            topColor,
+            accentColor,
+            true
+          );
+        } else if (mn === 'pants_material' || mn === 'slim_jeans' || mn === 'garment_bottom') {
+          apply3DTrouserSilhouette(mesh, landmarks, config.bottomStyle, config.trouserFit);
+          mesh.userData.__clonedGeo = true;
+        }
+      });
+
+      // Collect & apply 5-region fine-grained facial sculpting (`眉毛 · 眼睛 · 鼻子 · 轮廓 · 嘴巴`)
+      if (!visitor) {
+        rig.faceSculptTargets = collectFaceSculptTargets(cloned);
+        for (const t of rig.faceSculptTargets) t.mesh.userData.__clonedGeo = true;
+        updateRigFaceSculpt(rig, config);
+      }
+
       const mixer = new THREE.AnimationMixer(cloned);
       rig.mixer = mixer;
 
@@ -992,17 +1341,24 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
       }
       cloned.updateMatrixWorld(true);
 
-      // Plant footwear soles flush at y = 0.000m using live posed SkinnedMesh vertices
+      // Plant active visible footwear soles flush at y = 0.000m using live posed SkinnedMesh vertices
       let minSoleY = Infinity;
       const tmpV = new THREE.Vector3();
       cloned.traverse((n) => {
-        if (!(n as THREE.SkinnedMesh).isSkinnedMesh) return;
+        if (!(n as THREE.SkinnedMesh).isSkinnedMesh || !n.visible) return;
         const sm = n as THREE.SkinnedMesh;
         const mats = (Array.isArray(sm.material) ? sm.material : [sm.material]).map((m) =>
           (m?.name || '').toLowerCase()
         );
         if (
-          mats.some((m) => m.includes('high_heels') || m.includes('sport_sneakers') || sm.name.includes('Footwear'))
+          mats.some(
+            (m) =>
+              m.includes('high_heels') ||
+              m.includes('sport_sneakers') ||
+              m.includes('garment_shoe') ||
+              m.includes('garment_boot') ||
+              sm.name.includes('Footwear')
+          )
         ) {
           const posAttr = sm.geometry.attributes.position;
           if (posAttr) {
@@ -1016,31 +1372,17 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
           }
         }
       });
-      if (Number.isFinite(minSoleY) && Math.abs(minSoleY) < 0.22) {
+      if (Number.isFinite(minSoleY) && Math.abs(minSoleY) < 0.25) {
         cloned.position.y -= minSoleY;
         cloned.updateMatrixWorld(true);
       }
 
-      // Subtle head shape & trouser fit proportions
       const headBone = rig.bones['Head'];
-      if (headBone) {
-        const shapeScales: Record<string, [number, number, number]> = {
-          natural: [1, 1, 1],
-          round: [1.03, 0.985, 1.02],
-          angular: [1.018, 0.992, 1.01],
-          heart: [1.015, 0.995, 1.0],
-          long: [0.978, 1.022, 0.99],
-        };
-        const hs = shapeScales[config.faceShape ?? 'natural'] ?? [1, 1, 1];
-        headBone.scale.multiply(new THREE.Vector3(hs[0], hs[1], hs[2]));
-      }
-      cloned.updateMatrixWorld(true);
-
       // Measure exact upright head & torso world bounding boxes for 1:1 world-meter accessory fitting
       const headBox = new THREE.Box3();
       const torsoBox = new THREE.Box3();
       cloned.traverse((n) => {
-        if (!(n as THREE.Mesh).isMesh) return;
+        if (!(n as THREE.Mesh).isMesh || !n.visible) return;
         const mesh = n as THREE.Mesh;
         const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) =>
           (m?.name || '').toLowerCase()
@@ -1054,6 +1396,7 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
               m.includes('jacket') ||
               m.includes('fit_shirts') ||
               m.includes('shirt_material') ||
+              m.includes('garment_outer') ||
               mesh.name === 'Wolf3D_Outfit_Top'
           )
         ) {
@@ -1066,22 +1409,6 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
       if (spineBone) spineBone.add(rig.accessoryGroup);
 
       attachBoneAccessories(rig, config, headBox, torsoBox);
-
-      // Apply hair volume / cut variation cleanly on hair meshes so Wardrobe hairCut buttons stay responsive
-      const hairCut = config.hairCut ?? 'original';
-      if (hairCut !== 'original') {
-        cloned.traverse((n) => {
-          if (!(n as THREE.Mesh).isMesh) return;
-          const mn = (((n as THREE.Mesh).material as THREE.Material)?.name || '').toLowerCase();
-          if (mn.includes('hair_transparency')) {
-            // Secondary long hair layer (`Hair_Transparency` vs `Hair_Transparency.001` crown/bangs)
-            if (hairCut === 'short' && mn === 'hair_transparency' && bodyModel === 'female') {
-              // Tuck long shoulder strands slightly for a sleek collar-length cut
-              n.visible = false;
-            }
-          }
-        });
-      }
 
       if (visitor) {
         cloned.traverse((n) => {
@@ -1115,6 +1442,7 @@ export function disposeTravelerRig(rig: TravelerRig) {
     if (!(n instanceof THREE.Mesh)) return;
     if (
       n === rig.contactShadow ||
+      n.userData.__clonedGeo ||
       rig.accessoryGroup.getObjectById(n.id) !== undefined ||
       rig.headAccessoryGroup.getObjectById(n.id) !== undefined
     ) {

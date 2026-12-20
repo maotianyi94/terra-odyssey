@@ -1060,6 +1060,11 @@ button {
   gap: 4px;
 }
 
+.fp-action-link.fp-action-danger {
+  color: #fca5a5;
+  margin-left: auto;
+}
+
 /* SLR Camera Viewfinder */
 .camera-viewfinder-overlay {
   position: fixed;
@@ -2335,6 +2340,112 @@ button {
   .fitting-turn { right:6px; left:auto; transform:none; }
 }
 .wardrobe-studio:focus { outline: none; }
+
+/* 五官精雕微调滑杆面板 */
+.sculpt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: rgba(15, 29, 46, 0.72);
+  border: 1px solid rgba(134, 220, 255, 0.16);
+}
+.sculpt-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: #a9d8f5;
+}
+.sculpt-card-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.sculpt-reset-btn {
+  padding: 3px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(134, 220, 255, 0.3);
+  background: rgba(32, 69, 93, 0.55);
+  color: #cbeeff;
+  font-size: 11px;
+  cursor: pointer;
+}
+.sculpt-region-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  padding: 3px;
+  border-radius: 11px;
+  background: rgba(8, 17, 29, 0.65);
+}
+.sculpt-region-pill {
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9cb3c9;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+.sculpt-region-pill[aria-selected=true] {
+  background: #204864;
+  border-color: rgba(115, 217, 250, 0.55);
+  color: #ffffff;
+}
+.sculpt-slider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.sculpt-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sculpt-slider-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.sculpt-slider-label {
+  color: #d7e6f5;
+  cursor: pointer;
+}
+.sculpt-slider-val {
+  font-size: 11px;
+  color: #7dd3fc;
+  font-variant-numeric: tabular-nums;
+  min-width: 32px;
+  text-align: right;
+}
+.sculpt-slider-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sculpt-slider-track small {
+  font-size: 10px;
+  color: #7c95ad;
+  white-space: nowrap;
+}
+.sculpt-slider-track input[type=range] {
+  flex: 1;
+  min-width: 0;
+  height: 5px;
+  accent-color: #5fcaed;
+  cursor: pointer;
+}
+@media(max-width:720px) and (orientation:portrait) {
+  .wardrobe-studio { grid-template-rows: 40% minmax(0,1fr); }
+  .sculpt-card { padding: 10px 11px; gap: 8px; }
+  .sculpt-region-pill { padding: 5px 2px; font-size: 11.5px; }
+}
 
 .tour-guide,.tour-options,.tour-stop {display:flex;align-items:center;gap:5px}
 .tour-guide {padding:7px 9px;border-radius:14px;color:#ccfff3;font-size:11px;line-height:1.6;background:rgba(9,23,32,.88)}

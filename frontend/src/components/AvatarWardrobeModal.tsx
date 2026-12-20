@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
-import { Check, Dices, RotateCcw, X } from 'lucide-react';
-import type { AvatarConfig, OutfitStyleId } from '../types';
-import { faceShapes, cuts, tops } from '../engine/TravelerStyle';
+import { Check, Dices, RotateCcw, Sparkles, X } from 'lucide-react';
+import type {
+  AvatarConfig,
+  BottomStyle,
+  EyewearId,
+  FaceSculptKey,
+  OutfitStyleId,
+  ShoeStyle,
+} from '../types';
+import { faceShapes, femaleCuts, maleCuts, tops } from '../engine/TravelerStyle';
 import { portraits } from '../engine/Portrait';
-import TravelerPreview from './TravelerPreview';
+import TravelerPreview, { type PreviewZoomMode } from './TravelerPreview';
 
 const palette = [
   '#1d3557',
@@ -13,50 +20,178 @@ const palette = [
   '#3a86ff',
   '#5e548e',
   '#323235',
-  '#e7e1d4',
+  '#d8cfc2',
+  '#6b4c35',
+  '#f4efe6',
 ];
-const skin = ['#f4dac9', '#f3cfb6', '#e2b99a', '#cba086', '#af826b', '#916c59', '#765547'];
-const hair = ['#211c1c', '#2c221e', '#664336', '#a05835', '#bd9564', '#a8a39c', '#69334b'];
+const skin = [
+  '#f7e4d6',
+  '#f4dac9',
+  '#f3cfb6',
+  '#e2b99a',
+  '#cba086',
+  '#af826b',
+  '#916c59',
+  '#765547',
+];
+const hair = [
+  '#181515',
+  '#211c1c',
+  '#2c221e',
+  '#4e3328',
+  '#664336',
+  '#a05835',
+  '#bd9564',
+  '#a8a39c',
+  '#69334b',
+];
+
 const kits: {
   id: OutfitStyleId;
   label: string;
-  colors: string[];
-  top: AvatarConfig['topStyle'];
-  fit: AvatarConfig['trouserFit'];
+  colors: [string, string, string, string];
+  top: NonNullable<AvatarConfig['topStyle']>;
+  bottom: BottomStyle;
+  shoe: ShoeStyle;
+  fit: NonNullable<AvatarConfig['trouserFit']>;
 }[] = [
   {
     id: 'parisian',
-    label: '左岸漫步',
-    colors: ['#1d3557', '#eee0c7', '#665b50', '#efeadf'],
-    top: 'stripe',
+    label: '左岸风衣',
+    colors: ['#4a3b32', '#efe7da', '#24344d', '#2b231e'],
+    top: 'trench',
+    bottom: 'jeans',
+    shoe: 'boots',
     fit: 'straight',
   },
   {
+    id: 'louvre',
+    label: '卢浮雅集',
+    colors: ['#8b2635', '#f8fafc', '#181f2a', '#f5f5f4'],
+    top: 'plain',
+    bottom: 'tailored',
+    shoe: 'classic',
+    fit: 'taper',
+  },
+  {
     id: 'arctic',
-    label: '极地暖橙',
-    colors: ['#bc6c25', '#303745', '#29303b', '#503c30'],
-    top: 'varsity',
+    label: '极地探险',
+    colors: ['#bc6c25', '#2a3342', '#262e3a', '#3b2d23'],
+    top: 'vest',
+    bottom: 'cargo',
+    shoe: 'boots',
     fit: 'wide',
   },
   {
     id: 'resort',
-    label: '爱琴海岸',
-    colors: ['#3877ac', '#e6f1eb', '#dad2be', '#f3f0e6'],
-    top: 'vest',
+    label: '爱琴假日',
+    colors: ['#1d3557', '#f4efe6', '#dfd7c7', '#fafaf9'],
+    top: 'stripe',
+    bottom: 'palazzo',
+    shoe: 'sneakers',
     fit: 'wide',
   },
   {
     id: 'royal',
     label: '凡尔赛红',
-    colors: ['#8b2635', '#e9c46a', '#302c33', '#241f1f'],
-    top: 'plain',
+    colors: ['#7f1d32', '#e9c46a', '#1e2430', '#241f1f'],
+    top: 'trench',
+    bottom: 'tailored',
+    shoe: 'classic',
     fit: 'taper',
   },
+  {
+    id: 'nordic',
+    label: '北欧极简',
+    colors: ['#d8cfc2', '#f8fafc', '#2c333f', '#f8fafc'],
+    top: 'turtleneck',
+    bottom: 'tailored',
+    shoe: 'sneakers',
+    fit: 'straight',
+  },
+  {
+    id: 'academy',
+    label: '塞纳学院',
+    colors: ['#1e3a5f', '#ebe4d6', '#283c59', '#f8fafc'],
+    top: 'varsity',
+    bottom: 'jeans',
+    shoe: 'sneakers',
+    fit: 'straight',
+  },
+  {
+    id: 'midnight',
+    label: '午夜画廊',
+    colors: ['#1f232a', '#8b2635', '#161920', '#1c1917'],
+    top: 'trench',
+    bottom: 'palazzo',
+    shoe: 'boots',
+    fit: 'wide',
+  },
 ];
+
+const FACE_REGIONS: {
+  id: string;
+  label: string;
+  sliders: { key: FaceSculptKey; label: string; minHint: string; maxHint: string }[];
+}[] = [
+  {
+    id: 'brow',
+    label: '眉毛',
+    sliders: [
+      { key: 'browHeight', label: '眉位高低', minHint: '低敛', maxHint: '高挑' },
+      { key: 'browTilt', label: '眉峰挑度', minHint: '平柔', maxHint: '扬峰' },
+      { key: 'browSpacing', label: '眉头间距', minHint: '紧凑', maxHint: '舒展' },
+    ],
+  },
+  {
+    id: 'eye',
+    label: '眼睛',
+    sliders: [
+      { key: 'eyeSize', label: '眼睛大小', minHint: '内敛', maxHint: '灵动' },
+      { key: 'eyeOpen', label: '眼睑开合', minHint: '细长', maxHint: '圆杏' },
+      { key: 'eyeSpacing', label: '眼距宽窄', minHint: '聚拢', maxHint: '宽距' },
+      { key: 'eyeTilt', label: '眼尾弧度', minHint: '微垂', maxHint: '上扬' },
+    ],
+  },
+  {
+    id: 'nose',
+    label: '鼻子',
+    sliders: [
+      { key: 'noseBridge', label: '山根鼻梁', minHint: '柔和', maxHint: '高挺' },
+      { key: 'noseWidth', label: '鼻翼宽窄', minHint: '精致', maxHint: '饱满' },
+      { key: 'noseTip', label: '鼻尖翘度', minHint: '微垂', maxHint: '微翘' },
+    ],
+  },
+  {
+    id: 'contour',
+    label: '轮廓',
+    sliders: [
+      { key: 'cheekWidth', label: '颧骨立体', minHint: '平缓', maxHint: '骨感' },
+      { key: 'jawWidth', label: '下颌宽窄', minHint: 'V脸', maxHint: '方颌' },
+      { key: 'chinLength', label: '下巴长短', minHint: '短巧', maxHint: '修长' },
+    ],
+  },
+  {
+    id: 'mouth',
+    label: '嘴巴',
+    sliders: [
+      { key: 'mouthWidth', label: '唇形宽窄', minHint: '小巧', maxHint: '舒展' },
+      { key: 'lipFullness', label: '嘴唇厚薄', minHint: '清薄', maxHint: '丰盈' },
+      { key: 'mouthCorner', label: '嘴角弧度', minHint: '清冷', maxHint: '微笑' },
+    ],
+  },
+];
+
+const ALL_SCULPT_KEYS: FaceSculptKey[] = FACE_REGIONS.flatMap((r) => r.sliders.map((s) => s.key));
+
 const titles = ['追光漫游者', '人文艺术巡礼家', '北极圈观星师', '环球机长', '四海摄影师'];
-const tabs = ['面容与发型', '穿搭', '配饰', '名片'];
-const pick = <T,>(values: T[]) => values[Math.floor(Math.random() * values.length)];
+const tabs = ['五官', '发型', '穿搭', '配饰', '名片'];
+const pick = <T,>(values: readonly T[]) => values[Math.floor(Math.random() * values.length)];
 const fits = ['straight', 'taper', 'wide'] as const;
+const bottoms: BottomStyle[] = ['tailored', 'jeans', 'cargo', 'palazzo'];
+const shoes: ShoeStyle[] = ['classic', 'sneakers', 'boots'];
+const eyewears: EyewearId[] = ['none', 'sunglasses', 'roundGlasses'];
+
 type Props = {
   avatar: AvatarConfig;
   onSave: (changes: Partial<AvatarConfig>) => Promise<boolean>;
@@ -64,11 +199,11 @@ type Props = {
 };
 
 export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
-  // The initial profile may arrive after the user starts editing.
   const [changes, setChanges] = useState<Partial<AvatarConfig>>({});
   const draft = React.useMemo(() => ({ ...avatar, ...changes }), [avatar, changes]);
   const [previewed, setPreviewed] = useState<AvatarConfig>();
   const dialog = React.useRef<HTMLDivElement>(null);
+
   React.useEffect(() => {
     const previous = document.activeElement;
     dialog.current?.focus();
@@ -76,6 +211,13 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
       if (previous instanceof HTMLElement) previous.focus();
     };
   }, []);
+
+  const [tab, setTab] = useState(0);
+  const [faceRegionIdx, setFaceRegionIdx] = useState(0);
+  const [zoomMode, setZoomMode] = useState<PreviewZoomMode>('face');
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
   function handleKeys(e: React.KeyboardEvent) {
     e.stopPropagation();
     if (e.key === 'Escape' && !saving) onClose();
@@ -92,35 +234,51 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
       first.focus();
     }
   }
-  const [tab, setTab] = useState(0);
-  const [close, setClose] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+
   const patch = (update: Partial<AvatarConfig>) => setChanges((prev) => ({ ...prev, ...update }));
   const female = draft.bodyModel !== 'male';
+  const activeCuts = female ? femaleCuts : maleCuts;
+
+  function resetFaceSculpt() {
+    const zeroed: Partial<AvatarConfig> = { faceShape: 'natural' };
+    for (const k of ALL_SCULPT_KEYS) zeroed[k] = 0;
+    patch(zeroed);
+  }
+
   function randomize() {
+    const kit = pick(kits);
+    const randSculpt: Partial<AvatarConfig> = {};
+    for (const k of ALL_SCULPT_KEYS) {
+      randSculpt[k] = Math.round((Math.random() * 0.8 - 0.4) * 20) / 20;
+    }
     patch({
-      portrait: pick([...portraits]),
+      ...randSculpt,
+      portrait: pick(portraits),
       faceShape: pick(faceShapes),
-      hairCut: pick(cuts),
+      hairCut: pick(activeCuts),
       hairColor: pick(hair),
       skinColor: pick(skin),
-      hairStyle: 'natural',
-      facialHair: Math.random() < 0.5 ? 'full' : 'light',
-      primaryColor: pick(palette),
-      accentColor: pick(palette),
-      topStyle: pick(tops),
-      trouserColor: pick(palette),
-      trouserFit: pick([...fits]),
-      shoeColor: pick(palette),
+      hairStyle: Math.random() < 0.7 ? 'natural' : pick(['beret', 'explorerHat'] as const),
+      eyewear: Math.random() < 0.72 ? 'none' : pick(['sunglasses', 'roundGlasses'] as const),
+      outfitStyle: kit.id,
+      topStyle: kit.top,
+      bottomStyle: kit.bottom,
+      shoeStyle: kit.shoe,
+      trouserFit: kit.fit,
+      primaryColor: kit.colors[0],
+      accentColor: kit.colors[1],
+      trouserColor: kit.colors[2],
+      shoeColor: kit.colors[3],
     });
   }
+
   function choices<K extends keyof AvatarConfig>(
     label: string,
     field: K,
     values: readonly AvatarConfig[K][],
     names: readonly string[]
   ) {
+    const curVal = draft[field] ?? values[0];
     return (
       <div className="form-group">
         <label>{label}</label>
@@ -130,7 +288,7 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
               key={String(id)}
               type="button"
               className="choice-chip"
-              aria-pressed={(draft[field] ?? values[0]) === id}
+              aria-pressed={curVal === id}
               onClick={() => patch({ [field]: id })}
             >
               {names[i]}
@@ -140,6 +298,7 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
       </div>
     );
   }
+
   function swatches(
     label: string,
     field:
@@ -152,7 +311,7 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
       | 'hatColor',
     colors = palette
   ) {
-    const value = draft[field] ?? (field === 'trouserColor' ? '#303c52' : '#e7e1d4');
+    const value = draft[field] ?? (field === 'trouserColor' ? '#263040' : '#f4efe6');
     return (
       <div className="form-group">
         <label>{label}</label>
@@ -160,6 +319,7 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
           {colors.map((color) => (
             <button
               key={color}
+              type="button"
               className="color-swatch"
               aria-label={label + color}
               aria-pressed={color === value}
@@ -178,6 +338,12 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
       </div>
     );
   }
+
+  const activeRegion = FACE_REGIONS[faceRegionIdx] ?? FACE_REGIONS[0];
+  const hasAnySculpt =
+    (draft.faceShape && draft.faceShape !== 'natural') ||
+    ALL_SCULPT_KEYS.some((k) => Math.abs(Number(draft[k] || 0)) > 0.01);
+
   return (
     <div className="modal-backdrop wardrobe-wrap" onKeyDown={handleKeys}>
       <div
@@ -188,15 +354,21 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
         aria-label="旅人衣橱"
         className="hud-glass wardrobe-studio"
       >
-        <TravelerPreview avatar={draft} close={close} onZoom={setClose} onReady={setPreviewed} />
+        <TravelerPreview
+          avatar={draft}
+          zoomMode={zoomMode}
+          onZoomMode={setZoomMode}
+          onReady={setPreviewed}
+        />
         <section className="wardrobe-options">
           <header>
             <h2>旅人衣橱</h2>
-            <button className="tailor-tool" disabled={saving} onClick={randomize}>
+            <button type="button" className="tailor-tool" disabled={saving} onClick={randomize}>
               <Dices size={16} />
               随机搭配
             </button>
             <button
+              type="button"
               className="icon-ghost-btn"
               disabled={saving}
               aria-label="放弃更改"
@@ -209,10 +381,11 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
             {tabs.map((t, i) => (
               <button
                 key={t}
+                type="button"
                 aria-pressed={tab === i}
                 onClick={() => {
                   setTab(i);
-                  setClose(i === 0);
+                  setZoomMode(i === 0 ? 'face' : i === 2 ? 'full' : 'close');
                 }}
               >
                 {t}
@@ -222,42 +395,147 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
           <fieldset className="wardrobe-scroll" disabled={saving} key={tab}>
             {tab === 0 && (
               <>
-                {choices('体型', 'bodyModel', ['female', 'male'], ['女性', '男性'])}
-                {choices('神态', 'portrait', portraits, [
+                <div className="sculpt-card">
+                  <div className="sculpt-card-head">
+                    <span>
+                      <Sparkles size={13} /> 五官精雕微调
+                    </span>
+                    {hasAnySculpt && (
+                      <button type="button" className="sculpt-reset-btn" onClick={resetFaceSculpt}>
+                        重置五官
+                      </button>
+                    )}
+                  </div>
+                  <div className="sculpt-region-bar" role="tablist" aria-label="五官分区">
+                    {FACE_REGIONS.map((r, idx) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={faceRegionIdx === idx}
+                        className="sculpt-region-pill"
+                        onClick={() => {
+                          setFaceRegionIdx(idx);
+                          setZoomMode('face');
+                        }}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="sculpt-slider-list">
+                    {activeRegion.sliders.map((s) => {
+                      const raw = Number(draft[s.key] ?? 0);
+                      const pct = Math.round(raw * 100);
+                      return (
+                        <div className="sculpt-slider-row" key={s.key}>
+                          <div className="sculpt-slider-top">
+                            <span
+                              className="sculpt-slider-label"
+                              title="点击归零"
+                              onClick={() => patch({ [s.key]: 0 })}
+                            >
+                              {s.label}
+                            </span>
+                            <output className="sculpt-slider-val">
+                              {pct > 0 ? `+${pct}` : pct}
+                            </output>
+                          </div>
+                          <div className="sculpt-slider-track">
+                            <small>{s.minHint}</small>
+                            <input
+                              type="range"
+                              min={-100}
+                              max={100}
+                              step={2}
+                              aria-label={s.label}
+                              value={pct}
+                              onChange={(e) => {
+                                if (zoomMode === 'full') setZoomMode('face');
+                                patch({ [s.key]: Number(e.target.value) / 100 });
+                              }}
+                            />
+                            <small>{s.maxHint}</small>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+                {choices('基础脸型', 'faceShape', faceShapes, ['自然', '圆润', '立体', '鹅蛋', '修长'])}
+                {choices('神态气质', 'portrait', portraits, [
                   '温婉 · 微笑',
                   '沉静 · 清冷',
                   '明朗 · 活力',
                   '典雅 · 从容',
                 ])}
-                {choices('脸型', 'faceShape', faceShapes, ['自然', '圆润', '立体', '鹅蛋', '修长'])}
                 {swatches('肤色', 'skinColor', skin)}
-                {choices(
-                  '发型',
-                  'hairCut',
-                  cuts,
-                  female
-                    ? ['浪漫卷发', '法式短波波', '高扎丸子头', '蓬松微卷']
-                    : ['清爽侧分', '利落短寸', '自然纹理', '随性微卷']
-                )}
-                {swatches('发色', 'hairColor', hair)}
               </>
             )}
             {tab === 1 && (
               <>
                 <div className="form-group">
-                  <label>整套搭配</label>
+                  <label>体型</label>
+                  <div className="chip-grid">
+                    {(['female', 'male'] as const).map((bm, idx) => (
+                      <button
+                        key={bm}
+                        type="button"
+                        className="choice-chip"
+                        aria-pressed={(draft.bodyModel ?? 'female') === bm}
+                        onClick={() =>
+                          patch({
+                            bodyModel: bm,
+                            hairCut: 'original',
+                          })
+                        }
+                      >
+                        {idx === 0 ? '女性' : '男性'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {choices(
+                  '三维发型',
+                  'hairCut',
+                  activeCuts,
+                  female
+                    ? [
+                        '浪漫大波浪',
+                        '法式短波波',
+                        '高扎丸子头',
+                        '公主半扎长发',
+                        '甜酷碎刘海',
+                        '知性锁骨发',
+                        '清冷直发',
+                      ]
+                    : [
+                        '蓬松微卷',
+                        '清爽露额背头',
+                        '雅痞三七侧分',
+                        '利落美式短寸',
+                        '文艺中长碎发',
+                        '艺术家丸子头',
+                      ]
+                )}
+                {swatches('发色', 'hairColor', hair)}
+              </>
+            )}
+            {tab === 2 && (
+              <>
+                <div className="form-group">
+                  <label>整套主题穿搭</label>
                   <div className="outfit-grid">
                     {kits.map((k) => {
                       const [primaryColor, accentColor, trouserColor, shoeColor] = k.colors;
                       const selected =
                         draft.topStyle === k.top &&
-                        draft.primaryColor === primaryColor &&
-                        draft.accentColor === accentColor &&
-                        draft.trouserColor === trouserColor &&
-                        draft.shoeColor === shoeColor &&
-                        draft.trouserFit === k.fit;
+                        (draft.bottomStyle ?? (female ? 'tailored' : 'jeans')) === k.bottom &&
+                        (draft.shoeStyle ?? 'classic') === k.shoe &&
+                        draft.primaryColor === primaryColor;
                       return (
                         <button
+                          type="button"
                           className="outfit-card"
                           key={k.id}
                           aria-pressed={selected}
@@ -265,6 +543,8 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
                             patch({
                               outfitStyle: k.id,
                               topStyle: k.top,
+                              bottomStyle: k.bottom,
+                              shoeStyle: k.shoe,
                               trouserFit: k.fit,
                               primaryColor,
                               accentColor,
@@ -275,8 +555,8 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
                         >
                           {k.label}
                           <span>
-                            {k.colors.slice(0, 3).map((c) => (
-                              <i key={c} style={{ background: c }} />
+                            {k.colors.slice(0, 3).map((c, ci) => (
+                              <i key={ci} style={{ background: c }} />
                             ))}
                           </span>
                         </button>
@@ -284,33 +564,58 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
                     })}
                   </div>
                 </div>
-                {choices('上衣', 'topStyle', tops, ['纯色', '海魂条纹', '运动拼色', '撞色叠穿'])}
-                {swatches('上衣颜色', 'primaryColor')}
-                {swatches('拼色与配饰', 'accentColor')}
-                {choices('裤型', 'trouserFit', fits, ['直筒', '收脚', '宽松'])}
-                {swatches('裤子颜色', 'trouserColor')}
-                {swatches('鞋子颜色', 'shoeColor')}
+                {choices('上衣款式', 'topStyle', tops, [
+                  '法式西装叠穿',
+                  '巴黎长款风衣',
+                  '高领羊绒针织',
+                  '海魂条纹针织',
+                  '撞色学院夹克',
+                  '机能马甲叠穿',
+                ])}
+                {swatches('上衣主色', 'primaryColor')}
+                {swatches('内搭与撞色', 'accentColor')}
+                {choices(
+                  '下装款式',
+                  'bottomStyle',
+                  bottoms,
+                  ['高腰西装裤', '经典修身牛仔', '街头廓形工装', '垂感阔腿长裤']
+                )}
+                {choices('裤型剪裁', 'trouserFit', fits, ['直筒', '收脚', '宽松'])}
+                {swatches('下装颜色', 'trouserColor')}
+                {choices(
+                  '鞋履款式',
+                  'shoeStyle',
+                  shoes,
+                  [female ? '法式高跟鞋' : '经典休闲鞋', '复古运动板鞋', '切尔西马丁靴']
+                )}
+                {swatches('鞋履颜色', 'shoeColor')}
               </>
             )}
-            {tab === 2 && (
+            {tab === 3 && (
               <>
                 {choices(
                   '帽饰',
                   'hairStyle',
                   ['natural', 'beret', 'explorerHat'],
-                  ['不戴帽', '贝雷帽', '宽檐帽']
+                  ['不戴帽', '法式贝雷帽', '探险宽檐帽']
                 )}
                 {swatches('帽子颜色', 'hatColor')}
+                {choices(
+                  '眼镜',
+                  'eyewear',
+                  eyewears,
+                  ['不戴眼镜', '复古飞行墨镜', '金丝圆框眼镜']
+                )}
                 {choices(
                   '随身装备',
                   'accessory',
                   ['none', 'camera', 'backpack', 'scarf'],
-                  ['无', '相机', '背包', '围巾']
+                  ['无', '徕卡相机', '复古双肩包', '羊绒围巾']
                 )}
                 {swatches('配饰颜色', 'accentColor')}
               </>
             )}
-            {tab === 3 && (
+            {tab === 4 && (
               <>
                 <div className="form-group">
                   <label htmlFor="avatar-nickname">旅人署名</label>
@@ -329,6 +634,7 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
           {failed && <p role="alert">保存失败，搭配仍在。请重试。</p>}
           <footer>
             <button
+              type="button"
               className="tailor-tool"
               disabled={saving}
               onClick={() => {
@@ -340,6 +646,7 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
               还原
             </button>
             <button
+              type="button"
               disabled={
                 saving ||
                 ((draft.bodyModel !== avatar.bodyModel || draft.portrait !== avatar.portrait) &&

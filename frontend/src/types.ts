@@ -2,13 +2,51 @@ export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
 
 export type HumanBodyModel = 'female' | 'male';
 export type FaceShape = 'natural' | 'round' | 'angular' | 'heart' | 'long';
-export type HairCut = 'original' | 'short' | 'swept' | 'wavy';
-export type TopStyle = 'plain' | 'stripe' | 'varsity' | 'vest';
+export type HairCut =
+  | 'original'
+  | 'short'
+  | 'swept'
+  | 'wavy'
+  | 'lob'
+  | 'pixie'
+  | 'sleek'
+  | 'crop'
+  | 'bun';
+export type TopStyle = 'plain' | 'trench' | 'turtleneck' | 'stripe' | 'varsity' | 'vest';
+export type BottomStyle = 'tailored' | 'jeans' | 'cargo' | 'palazzo';
+export type ShoeStyle = 'classic' | 'sneakers' | 'boots';
+export type EyewearId = 'none' | 'sunglasses' | 'roundGlasses';
 export type TrouserFit = 'straight' | 'wide' | 'taper';
 export type HairStyleId = 'natural' | 'beret' | 'explorerHat';
-export type OutfitStyleId = 'parisian' | 'arctic' | 'resort' | 'royal';
+export type OutfitStyleId =
+  | 'parisian'
+  | 'louvre'
+  | 'arctic'
+  | 'resort'
+  | 'royal'
+  | 'nordic'
+  | 'academy'
+  | 'midnight';
 export type AccessoryId = 'camera' | 'backpack' | 'scarf' | 'none';
 export type TravelerPose = 'idle' | 'walk' | 'run' | 'sit' | 'wave' | 'photo';
+
+export type FaceSculptKey =
+  | 'browHeight'
+  | 'browTilt'
+  | 'browSpacing'
+  | 'eyeSize'
+  | 'eyeOpen'
+  | 'eyeSpacing'
+  | 'eyeTilt'
+  | 'noseBridge'
+  | 'noseWidth'
+  | 'noseTip'
+  | 'cheekWidth'
+  | 'jawWidth'
+  | 'chinLength'
+  | 'mouthWidth'
+  | 'lipFullness'
+  | 'mouthCorner';
 
 export interface AvatarConfig {
   nickname: string;
@@ -19,6 +57,9 @@ export interface AvatarConfig {
   hairCut?: HairCut;
   facialHair?: 'full' | 'light';
   topStyle?: TopStyle;
+  bottomStyle?: BottomStyle;
+  shoeStyle?: ShoeStyle;
+  eyewear?: EyewearId;
   trouserFit?: TrouserFit;
   trouserColor?: string;
   shoeColor?: string;
@@ -30,6 +71,23 @@ export interface AvatarConfig {
   primaryColor: string;
   accentColor: string;
   accessory: AccessoryId;
+  // 5-Region Fine-Grained Facial Micro-Sculpting (-1.0 .. +1.0)
+  browHeight?: number;
+  browTilt?: number;
+  browSpacing?: number;
+  eyeSize?: number;
+  eyeOpen?: number;
+  eyeSpacing?: number;
+  eyeTilt?: number;
+  noseBridge?: number;
+  noseWidth?: number;
+  noseTip?: number;
+  cheekWidth?: number;
+  jawWidth?: number;
+  chinLength?: number;
+  mouthWidth?: number;
+  lipFullness?: number;
+  mouthCorner?: number;
 }
 
 export interface ArtworkDetail {
