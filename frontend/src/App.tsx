@@ -170,13 +170,13 @@ const LOCAL_SEED_FOOTPRINTS: FootprintItem[] = [
     id: 107,
     authorName: '林晚 · 海派漫游者',
     landmarkId: 'shanghai',
-    ...shanghaiLocationAt(-60, 12),
-    posX: -60,
-    posY: 1.6,
-    posZ: 12,
+    ...shanghaiLocationAt(-198, 28),
+    posX: -198,
+    posY: 1.85,
+    posZ: 28,
     season: 'autumn',
     timeOfDay: 19.5,
-    message: '华灯初上站在外滩亲水平台吹着黄浦江的晚风，身后是海关大钟的鎏金灯光，对岸东方明珠与陆家嘴三件套像未来之城一样亮起！',
+    message: '华灯初上站在外滩亲水平台吹着黄浦江的晚风，身后是一整排万国建筑群与海关大钟的鎏金灯光，对岸380米江面外东方明珠与陆家嘴天际线太震撼了！',
     mood: '惊艳',
     likes: 64,
     createdAt: new Date().toISOString(),
@@ -185,13 +185,13 @@ const LOCAL_SEED_FOOTPRINTS: FootprintItem[] = [
     id: 108,
     authorName: 'Mia · 童话追光人',
     landmarkId: 'shanghai',
-    ...shanghaiLocationAt(735, 22),
-    posX: 735,
+    ...shanghaiLocationAt(1045, 42),
+    posX: 1045,
     posY: 0.2,
-    posZ: 22,
+    posZ: 42,
     season: 'spring',
     timeOfDay: 20.3,
-    message: '刚从新天地石库门和东方明珠259米全透明悬空廊一路逛到迪士尼！晚上八点奇幻童话城堡上空绽放3D烟花，旁边的创极速光轮蓝光太酷了！',
+    message: '刚从外滩万国建筑群和东方明珠259米全透明悬空廊逛到迪士尼！晚上八点奇幻童话城堡上空绽放3D烟花，旁边的创极速光轮蓝光太酷了！',
     mood: '浪漫',
     likes: 58,
     createdAt: new Date().toISOString(),
@@ -367,7 +367,7 @@ function Journey() {
   // 不能在每次渲染时用 state 回写 stateRef，否则任何中间渲染都会把时间拉回上次提交值。
   const timeOfDayRef = useRef<number>(origin.recommendedTime);
   const [timeSpeed, setTimeSpeed] = useState<number>(1);
-  const [weather,setWeather]=useState<ParisWeather>('overcast');
+  const [weather,setWeather]=useState<ParisWeather>('clear');
   const [season, setSeason] = useState<SeasonId>(origin.recommendedSeason);
   const [forceAurora, setForceAurora] = useState<boolean>(false);
   const [showConstellations, setShowConstellations] = useState<boolean>(true);
@@ -398,6 +398,8 @@ function Journey() {
   const [ridingBike, setRidingBike] = useState<boolean>(false);
   const [aboardBoat, setAboardBoat] = useState<boolean>(false);
   const [boatZone, setBoatZone] = useState<string>('');
+  const [nearbySeatLabel, setNearbySeatLabel] = useState<string | null>(null);
+  const [seatedLabel, setSeatedLabel] = useState<string | null>(null);
   const [isFirstPerson, setIsFirstPerson] = useState<boolean>(false);
   const [cloudTransition, setCloudTransition] = useState<{
     dir: 'climbing' | 'diving';
@@ -733,7 +735,7 @@ function Journey() {
       setTimeOfDay(target.recommendedTime);
       setSeason(target.recommendedSeason);
       setForceAurora(target.auroraCapable);
-      const defaultWeather: ParisWeather = target.id === 'louvre' ? 'overcast' : 'clear';
+      const defaultWeather: ParisWeather = 'clear';
       setWeather(defaultWeather);
       if (worldCtrlRef.current) worldCtrlRef.current.weather = defaultWeather;
       setDirectInspectArt(null);
@@ -883,6 +885,65 @@ function Journey() {
         : '已乘观光电梯返回东方明珠塔下环形广场'
     );
   }, [showToast]);
+
+  const handleGoEiffelDeck = useCallback(
+    (target: '1F' | '2F' | 'summit' | 'ground') => {
+      const ctrl = worldCtrlRef.current;
+      if (!ctrl || stateRef.current.destination.id !== 'louvre') return;
+      const deck = ctrl.goToEiffelDeck(target);
+      setRidingBike(false);
+      setAboardBoat(false);
+      const vp = ctrl.viewpoint;
+      setPlayerCoords([vp.x, vp.y, vp.z]);
+      setPlayerRotY(vp.heading);
+      const msgMap = {
+        '1F': '已乘斜向电梯登上埃菲尔铁塔 1F 玻璃观景层 (57.6 m) · 可环绕四面俯瞰战神广场',
+        '2F': '已登上埃菲尔铁塔 2F 露天全景廊 (121.8 m) · 360° 饱览塞纳河与荣军院金顶',
+        summit: '已乘顶层直梯直达埃菲尔铁塔 282 m 香槟观景台 · 整个巴黎尽收眼底！',
+        ground: '已乘电梯返回埃菲尔铁塔底层前广场',
+      } as const;
+      showToast(msgMap[deck ?? 'ground']);
+    },
+    [showToast]
+  );
+
+  // Paris 8-Landmark Discovery Check-in Stamps (subtle one-time celebration toast as player explores Paris)
+  const visitedParisRef = useRef<Set<string>>(
+    (() => {
+      try {
+        return new Set<string>(JSON.parse(localStorage.getItem('terra_paris_stamps_v1') || '[]'));
+      } catch {
+        return new Set<string>();
+      }
+    })()
+  );
+  useEffect(() => {
+    if (destination.id !== 'louvre' || mode !== 'world') return;
+    const [px, py, pz] = playerCoords;
+    const checks: [string, string, number, number, number][] = [
+      ['pyramid', '卢浮宫玻璃金字塔', 0, 0, 55],
+      ['tuileries', '杜乐丽花园法式花坛', -680, -35, 110],
+      ['concorde', '协和广场 · 卢克索方尖碑', -1186, -87, 95],
+      ['grandpalais', '大皇宫 · 亚历山大三世桥', -1720, 150, 145],
+      ['orsay', '奥赛博物馆大钟', -599, 344, 110],
+      ['arc', '巴黎凯旋门 · 星形广场', -3302, -282, 115],
+      ['eiffel', '埃菲尔铁塔', -2735, 1349, 130],
+      ['notredame', '巴黎圣母院 · 零公里原点', 1230, 470, 140],
+    ];
+    for (const [id, name, cx, cz, rad] of checks) {
+      if (visitedParisRef.current.has(id)) continue;
+      if (Math.hypot(px - cx, pz - cz) <= rad || (id === 'eiffel' && py > 45)) {
+        visitedParisRef.current.add(id);
+        try {
+          localStorage.setItem('terra_paris_stamps_v1', JSON.stringify(Array.from(visitedParisRef.current)));
+        } catch {
+          // ignore storage quota
+        }
+        showToast(`✨ 巴黎打卡 (${visitedParisRef.current.size}/8)：已抵达「${name}」`);
+        break;
+      }
+    }
+  }, [destination.id, mode, playerCoords, showToast]);
   const landRef = useRef(landAtDestination);
   landRef.current = landAtDestination;
 
@@ -1217,6 +1278,12 @@ function Journey() {
           setRidingBike(frame.ridingBike);
           setAboardBoat(frame.aboardSeineBoat);
           setBoatZone(frame.boatZone);
+          setNearbySeatLabel((prev) =>
+            prev === frame.nearbySeatLabel ? prev : frame.nearbySeatLabel
+          );
+          setSeatedLabel((prev) =>
+            prev === frame.seatedLabel ? prev : frame.seatedLabel
+          );
           setIsFirstPerson(frame.firstPerson);
           setActiveHotspot((prev) =>
             prev?.id === frame.activeHotspot?.id ? prev : frame.activeHotspot
@@ -1308,6 +1375,14 @@ function Journey() {
       if (target.id === 'louvre' && params.get('boat') === '1' && worldCtrlRef.current?.setSeineBoatBoarding(true, deckSpot)) {
         setAboardBoat(true);
       }
+      // &eiffel=1F|2F|summit：直达埃菲尔铁塔高空观景台
+      const eiffelParam = params.get('eiffel');
+      if (
+        target.id === 'louvre' &&
+        (eiffelParam === '1F' || eiffelParam === '2F' || eiffelParam === 'summit')
+      ) {
+        worldCtrlRef.current?.goToEiffelDeck(eiffelParam);
+      }
       const pitchP = params.has('pitch') ? Number(params.get('pitch')) : undefined;
       const zoomP = params.has('zoom') ? Number(params.get('zoom')) : undefined;
       if (pitchP !== undefined || zoomP !== undefined) {
@@ -1358,8 +1433,11 @@ function Journey() {
           stateRef.current.destination.id === 'shanghai')
       ) {
         handleToggleBicycle();
-      } else if (e.code === 'KeyF' && stateRef.current.mode === 'world') {
-        worldCtrlRef.current?.triggerPose('sit');
+      } else if (e.code === 'KeyF' && !e.repeat && stateRef.current.mode === 'world') {
+        const res = worldCtrlRef.current?.triggerPose('sit');
+        if (res?.seated && res.label) {
+          showToast(`已落座：${res.label} · 移动或按 F 起身`);
+        }
       } else if (e.code === 'KeyH' && stateRef.current.mode === 'world') {
         worldCtrlRef.current?.triggerPose('wave');
       } else if (e.code === 'KeyR' && stateRef.current.mode === 'world') {
@@ -2459,6 +2537,44 @@ function Journey() {
                       : '登塞纳河游船'}
                   </span>
                 </button>
+                {destination.id === 'louvre' && (
+                  <button
+                    type="button"
+                    className={`hud-glass mobility-chip ${playerCoords[1] > 45 ? 'active' : ''}`}
+                    onClick={() => handleGoEiffelDeck(playerCoords[1] > 45 ? 'ground' : 'summit')}
+                    title="乘观光电梯直达埃菲尔铁塔 1F (57m) / 2F (122m) / 塔顶 (282m)，360° 俯瞰塞纳河与全巴黎"
+                  >
+                    <ArrowUpFromLine size={14} />
+                    <span>{playerCoords[1] > 45 ? '乘梯下铁塔' : '登埃菲尔铁塔'}</span>
+                  </button>
+                )}
+                {destination.id === 'louvre' && playerCoords[1] > 45 && (
+                  <div
+                    className="boat-deck-bar"
+                    role="group"
+                    aria-label="埃菲尔铁塔观景层切换"
+                    style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}
+                  >
+                    {(
+                      [
+                        ['1F', '1F 57m', playerCoords[1] >= 45 && playerCoords[1] <= 95],
+                        ['2F', '2F 122m', playerCoords[1] > 95 && playerCoords[1] <= 240],
+                        ['summit', '塔顶 282m', playerCoords[1] > 240],
+                        ['ground', '回地面', false],
+                      ] as const
+                    ).map(([deck, label, active]) => (
+                      <button
+                        key={deck}
+                        type="button"
+                        className={`hud-glass mobility-chip ${active ? 'active' : ''}`}
+                        style={{ padding: '4px 9px', fontSize: 11 }}
+                        onClick={() => handleGoEiffelDeck(deck)}
+                      >
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {destination.id === 'shanghai' && (
                   <button
                     type="button"
@@ -2499,6 +2615,27 @@ function Journey() {
                 )}
               </div>
             )}
+
+          {/* Interactive Chair / Bench Proximity & Seated Prompt Pill */}
+          {!pureView && !cameraOpen && !anyUiOpen && (nearbySeatLabel || seatedLabel) && (
+            <button
+              type="button"
+              className={`hud-glass seat-prompt-pill ${seatedLabel ? 'is-seated' : ''}`}
+              onClick={() => {
+                const res = worldCtrlRef.current?.triggerPose('sit');
+                if (res?.seated && res.label) {
+                  showToast(`已落座：${res.label} · 移动或按 F 起身`);
+                }
+              }}
+            >
+              <Armchair size={14} className="accent-icon" />
+              <span>
+                {seatedLabel
+                  ? `已在「${seatedLabel}」就座 · 按 F 或移动起身`
+                  : `按 F 坐上「${nearbySeatLabel}」`}
+              </span>
+            </button>
+          )}
 
           {/* 3D Raycast Hover Artwork Tooltip */}
           {!pureView && !cameraOpen && !anyUiOpen && hoveredArtTitle && (
@@ -2589,11 +2726,24 @@ function Journey() {
               <button
                 type="button"
                 className={`hud-glass fab-btn ${pose === 'sit' ? 'active' : ''}`}
-                onClick={() => worldCtrlRef.current?.triggerPose('sit')}
-                title="坐下看海/看日出/观星 (F)"
+                onClick={() => {
+                  const res = worldCtrlRef.current?.triggerPose('sit');
+                  if (res?.seated) {
+                    if (res.label) {
+                      showToast(`已落座：${res.label} · 移动或按 F 起身`);
+                    } else if (destination.id === 'louvre' && !isIndoors) {
+                      showToast(
+                        playerCoords[1] > 45
+                          ? '已在埃菲尔铁塔观景廊小憩 · 静赏巴黎全景'
+                          : '已就地坐下小憩 · 漫赏巴黎风景'
+                      );
+                    }
+                  }
+                }}
+                title="坐上附近椅子 / 原地坐下 (F)"
               >
                 <Armchair size={18} />
-                <span>{pose === 'sit' ? '起身' : '坐下'}</span>
+                <span>{pose === 'sit' ? '起身' : nearbySeatLabel ? '入座' : '坐下'}</span>
               </button>
 
               <button

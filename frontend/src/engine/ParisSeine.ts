@@ -32,14 +32,28 @@ const waterTests = S.water.map((p) => polygon(p));
 export const inSeine = (x: number, z: number) => riverTests.some((t) => t(x, z));
 
 // ---------------------------------------------------------------- boat route
+// Extend cruise eastward from Pont des Arts along the North Arm past Pont Neuf to Notre-Dame de Paris!
+// Aligned dead-center through the central arches of Pont Neuf N (534, 184), Pont au Change (835, 236), and Pont Notre-Dame (1085, 312).
+const EAST_CRUISE_PATH = [
+  1410, 446,
+  1260, 376,
+  1085, 312,
+  960, 274,
+  835, 236,
+  680, 204,
+  534, 184,
+  410, 186,
+  305, 202,
+];
+const FULL_PATH = [...EAST_CRUISE_PATH, ...S.path];
 const px: number[] = [], pz: number[] = [], cum: number[] = [0];
-for (let i = 0; i < S.path.length; i += 2) {
-  px.push(S.path[i]);
-  pz.push(S.path[i + 1]);
+for (let i = 0; i < FULL_PATH.length; i += 2) {
+  px.push(FULL_PATH[i]);
+  pz.push(FULL_PATH[i + 1]);
   if (i) cum.push(cum[cum.length - 1] + Math.hypot(px[px.length - 1] - px[px.length - 2], pz[pz.length - 1] - pz[pz.length - 2]));
 }
 const ROUTE = cum[cum.length - 1];
-const SPEED = 4.6, DWELL = 24;
+const SPEED = 5.4, DWELL = 22;
 function along(s: number) {
   s = Math.min(ROUTE, Math.max(0, s));
   let i = 1;
@@ -54,8 +68,8 @@ function along(s: number) {
 /** Tour boat pose: out along the route, U-turn, back, U-turn. Pure function of time. */
 export function seineBoatTransform(time: number) {
   const travel = ROUTE / SPEED, period = 2 * (travel + DWELL);
-  // Start in open sunlit water between Pont des Arts and Pont du Carrousel (not under a bridge deck)
-  const t = (((time + 28) % period) + period) % period;
+  // Start in open sunlit water near Pont Neuf / Louvre so both Notre-Dame and the Historic Axis shine
+  const t = (((time + 228) % period) + period) % period;
   let s: number, back: boolean, turn = 0;
   if (t < travel) { s = t * SPEED; back = false; }
   else if (t < travel + DWELL) { s = ROUTE; back = false; turn = (t - travel) / DWELL; }
@@ -66,10 +80,15 @@ export function seineBoatTransform(time: number) {
   yaw += Math.PI * (turn * turn * (3 - 2 * turn));
   return { x: p.x, y: S.waterY + 0.1 + 0.045 * Math.sin(time * 1.4), z: p.z, yaw };
 }
-/** Nearest bank (bridge abutment) to step off the boat. */
+/** Nearest bank (bridge abutment / Parvis Notre-Dame) to step off the boat. */
 export function seineLanding(x: number, z: number): [number, number] {
-  let best = S.landings[0], bd = Infinity;
-  for (const l of S.landings) {
+  const allLandings: [number, number][] = [
+    ...S.landings,
+    [534, 240],
+    [1160, 466],
+  ];
+  let best = allLandings[0], bd = Infinity;
+  for (const l of allLandings) {
     const d = Math.hypot(l[0] - x, l[1] - z);
     if (d < bd) { bd = d; best = l; }
   }
@@ -202,15 +221,58 @@ function wallStrip(line: number[], y0: number, y1: number, inside: (x: number, z
 }
 
 // ---------------------------------------------------------------- bridges
+function bridgeProfile(b: (typeof S.bridges)[number]) {
+  const deckTop = 0.06;
+  const stoneLike = b.style === 'stone';
+  // Authentic slim Parisian segmental arches so Bateaux-Mouches clear every span with generous headroom
+  const thick = stoneLike ? 0.62 : b.style === 'iron' ? 0.42 : 0.58;
+  const crown = deckTop - thick;
+  const pier = stoneLike ? 3.8 : b.style === 'iron' ? 1.4 : 0;
+  const n = b.n;
+  const span = (b.t1 - b.t0 - 2 - (n - 1) * pier) / n;
+  const spring = b.style === 'stone' ? S.waterY + 2.2 : b.style === 'iron' ? S.waterY + 2.8 : S.waterY + 2.0;
+  const rise = crown - spring;
+  const half = span / 2;
+  const R = (half * half + rise * rise) / (2 * rise);
+  const cy = crown - R;
+  return { deckTop, stoneLike, thick, crown, pier, n, span, spring, rise, half, R, cy };
+}
+
+/** Underside arch clearance Y when beneath (or within marginZ of) a Seine bridge in parisSeine.json, else null. */
+export function seineBridgeCeiling(x: number, z: number, marginZ = 3.2): number | null {
+  let best: number | null = null;
+  for (const b of S.bridges) {
+    const dx = x - b.c[0];
+    const dz = z - b.c[1];
+    if (Math.abs(dx) > b.L && Math.abs(dz) > b.L) continue;
+    const cos = Math.cos(b.yaw);
+    const sin = Math.sin(b.yaw);
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+    if (Math.abs(lz) > b.W * 0.5 + marginZ || lx < b.t0 - 2 || lx > b.t1 + 2) continue;
+    const p = bridgeProfile(b);
+    let archY = p.crown;
+    for (let i = 0; i < p.n; i++) {
+      const a = b.t0 + 1 + i * (p.span + p.pier);
+      const c = a + p.span;
+      if (lx >= a && lx <= c) {
+        const off = lx - (a + c) * 0.5;
+        const disc = p.R * p.R - off * off;
+        if (disc > 0) archY = p.cy + Math.sqrt(disc);
+        break;
+      }
+    }
+    best = best === null ? archY : Math.min(best, archY);
+  }
+  return best;
+}
+
 function buildBridge(b: (typeof S.bridges)[number], mats: Record<string, T.Material>, gold: T.Material) {
   const g = new T.Group();
   const batch = new Batch(); // in bridge-local coordinates
   g.position.set(b.c[0], 0, b.c[1]);
   g.rotation.y = b.yaw;
-  const deckTop = 0.06;
-  const stoneLike = b.style === 'stone';
-  const thick = stoneLike ? 1.3 : b.style === 'iron' ? 0.55 : 1.0;
-  const crown = deckTop - thick;
+  const { deckTop, stoneLike, crown, pier, n, span, spring, half, R, cy } = bridgeProfile(b);
   const s0 = b.t0 - (stoneLike ? 3 : 1), s1 = b.t1 + (stoneLike ? 3 : 1);
   const bottom = S.waterY - 1.2;
   const shape = new T.Shape();
@@ -219,14 +281,8 @@ function buildBridge(b: (typeof S.bridges)[number], mats: Record<string, T.Mater
   shape.lineTo(s1, deckTop);
   shape.lineTo(s0, deckTop);
   shape.closePath();
-  const pier = stoneLike ? 4.2 : b.style === 'iron' ? 1.4 : 0;
-  const n = b.n;
-  const span = (b.t1 - b.t0 - 2 - (n - 1) * pier) / n;
-  const spring = b.style === 'stone' ? S.waterY + 0.9 : b.style === 'iron' ? S.waterY + 2.4 : S.waterY + 0.6;
   for (let i = 0; i < n; i++) {
     const a = b.t0 + 1 + i * (span + pier), c = a + span, mid = (a + c) / 2;
-    const rise = crown - spring, half = span / 2;
-    const R = (half * half + rise * rise) / (2 * rise), cy = crown - R;
     const ang = Math.atan2(spring - cy, half);
     const hole = new T.Path();
     hole.moveTo(a, S.waterY - 0.7);

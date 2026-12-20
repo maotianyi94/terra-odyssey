@@ -68,16 +68,17 @@ function getBiomeSchematics(biome: DestinationConfig['biomeType']): SchematicSha
       ];
     case 'shanghai_metropolis':
       return [
-        { key: 'huangpu', label: '黄浦江', rect: [33, 0, 170, 560], fill: 'rgba(14, 165, 233, 0.34)', stroke: 'rgba(56, 189, 248, 0.45)' },
-        { key: 'waibaidu', label: '外白渡桥', rect: [33, -195, 210, 26], fill: 'rgba(148, 163, 184, 0.55)', stroke: '#cbd5e1' },
-        { key: 'bund', label: '外滩', rect: [-110, 20, 95, 360], fill: 'rgba(251, 191, 36, 0.22)', stroke: '#f59e0b' },
-        { key: 'xintiandi', label: '新天地', rect: [-275, 104, 130, 165], fill: 'rgba(244, 63, 94, 0.24)', stroke: '#fb7185' },
-        { key: 'pearl', label: '东方明珠', circle: [235, -15, 48], fill: 'rgba(244, 63, 94, 0.32)', stroke: '#f43f5e' },
-        { key: 'lujiazui', label: '陆家嘴', rect: [358, 0, 115, 250], fill: 'rgba(56, 189, 248, 0.2)', stroke: '#38bdf8' },
-        { key: 'blvd', rect: [480, 0, 150, 46], fill: 'rgba(74, 222, 128, 0.18)' },
-        { key: 'castleMoat', rect: [735, -45, 100, 96], fill: 'rgba(14, 165, 233, 0.28)' },
-        { key: 'castle', label: '迪士尼城堡', rect: [735, -45, 66, 62], fill: 'rgba(59, 130, 246, 0.34)', stroke: '#fbbf24' },
-        { key: 'tron', label: '创极速光轮', rect: [848, 38, 96, 70], fill: 'rgba(6, 182, 212, 0.28)', stroke: '#22d3ee' },
+        { key: 'huangpu', label: '黄浦江(380m)', rect: [0, 0, 380, 700], fill: 'rgba(14, 165, 233, 0.34)', stroke: 'rgba(56, 189, 248, 0.45)' },
+        { key: 'suzhou', label: '外白渡桥', rect: [-238, -196, 96, 28], fill: 'rgba(148, 163, 184, 0.5)', stroke: '#cbd5e1' },
+        { key: 'crossBridge', rect: [0, -312, 410, 24], fill: 'rgba(148, 163, 184, 0.45)', stroke: '#94a3b8' },
+        { key: 'bund', label: '外滩万国建筑群', rect: [-256, 20, 120, 520], fill: 'rgba(251, 191, 36, 0.24)', stroke: '#f59e0b' },
+        { key: 'xintiandi', label: '新天地', rect: [-422, 104, 115, 165], fill: 'rgba(244, 63, 94, 0.24)', stroke: '#fb7185' },
+        { key: 'pearl', label: '东方明珠', circle: [365, -92, 52], fill: 'rgba(244, 63, 94, 0.32)', stroke: '#f43f5e' },
+        { key: 'lujiazui', label: '陆家嘴摩天群', rect: [450, 45, 360, 440], fill: 'rgba(56, 189, 248, 0.2)', stroke: '#38bdf8' },
+        { key: 'blvd', rect: [740, 0, 210, 44], fill: 'rgba(74, 222, 128, 0.18)' },
+        { key: 'castleMoat', rect: [1045, -45, 100, 96], fill: 'rgba(14, 165, 233, 0.28)' },
+        { key: 'castle', label: '迪士尼城堡', rect: [1045, -45, 68, 64], fill: 'rgba(59, 130, 246, 0.34)', stroke: '#fbbf24' },
+        { key: 'tron', label: '创极速光轮', rect: [1158, 38, 96, 70], fill: 'rgba(6, 182, 212, 0.28)', stroke: '#22d3ee' },
       ];
     default:
       return [
@@ -137,15 +138,17 @@ export const ScenicRadarMapWidget: React.FC<ScenicRadarMapWidgetProps> = ({
   const shanghaiZoneBadge = isShanghai
     ? py > 160
       ? '259m 悬空廊'
-      : px < -175
+      : px < -350
       ? '上海新天地'
-      : px < -50
-      ? '黄浦江·外滩'
-      : px < 120
-      ? Math.abs(pz + 195) < 16
-        ? '外白渡桥'
+      : px < -188
+      ? pz < -175
+        ? '外白渡桥·北外滩'
+        : '黄浦江·外滩'
+      : px < 190
+      ? pz < -290
+        ? '跨江观光大桥'
         : '黄浦江游轮'
-      : px < 470
+      : px < 780
       ? '陆家嘴·东方明珠'
       : '上海迪士尼'
     : null;

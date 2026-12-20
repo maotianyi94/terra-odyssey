@@ -5,6 +5,7 @@ import { Batch, polygon, stone } from './ParisGeometry';
 import {createTram, type Track} from './ParisTram';
 import { createTraffic, type RoadGraph } from './ParisTraffic';
 import { createPedestrians } from './ParisPedestrians';
+import type { WorldSeat } from './WorldArchitectures';
 
 // Paris street district v2 (scripts/paris_city.py → scripts/bake-city.mjs → public/paris/city-v2.bin).
 //
@@ -46,6 +47,7 @@ export interface ParisCity {
   group: T.Group;
   blocked(x: number, z: number, r?: number): boolean;
   groundAt(x: number, z: number): number;
+  findNearestSeat(x: number, z: number, maxDist?: number): WorldSeat | null;
   update(x: number, z: number, economy: boolean): void;
   tick(dt: number, elapsed: number, share: number, local: boolean): void;
   setNight(night: number): void;
@@ -575,7 +577,48 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
   const hoopMat = hoopMaterial();
   const paintMat = new T.MeshStandardMaterial({ color: '#e9e8e2', roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const iron = stone('#1f2a24', 0.5, 0.55);
+  const balconyStone = stone('#d8cfbc', 0.84, 0.02);
   const lantern = new T.MeshStandardMaterial({ color: '#fff3d6', emissive: '#ffcf8a', emissiveIntensity: 0, roughness: 0.3 });
+  // Soft warm radial night streetlamp halo (AdditiveBlending, zero dynamic PointLights!)
+  const lampHaloTex = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 64; cv.height = 64;
+    const g = cv.getContext('2d')!;
+    const rg = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+    rg.addColorStop(0, 'rgba(255, 224, 152, 0.95)');
+    rg.addColorStop(0.35, 'rgba(255, 194, 102, 0.42)');
+    rg.addColorStop(1, 'rgba(255, 165, 60, 0.0)');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, 64, 64);
+    const t = new T.CanvasTexture(cv);
+    t.colorSpace = T.SRGBColorSpace;
+    return t;
+  })();
+  const lampHaloMat = new T.MeshBasicMaterial({
+    map: lampHaloTex,
+    transparent: true,
+    opacity: 0,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  const lampHaloGeo = (() => {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const r = 1.65;
+    // Crossed billboard planes so glow looks spherical from every camera orbit angle
+    for (let p = 0; p < 2; p++) {
+      const b0 = p * 4;
+      if (p === 0) pos.push(-r, -r, 0, r, -r, 0, r, r, 0, -r, r, 0);
+      else pos.push(0, -r, -r, 0, -r, r, 0, r, r, 0, r, -r);
+      uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  })();
   const wood = stone('#6b4a2f', 0.7);
   const chimneyMat = stone('#b9a58e', 0.85);
   const potMat = stone('#a5583d', 0.8);
@@ -704,6 +747,7 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
     cx: number; cz: number; r: number; base: T.Group; detail: T.Group | null;
     grassDetail: T.Group | null; groundGeo: T.BufferGeometry | null;
     groundTris: Float32Array | null | undefined;
+    seats: WorldSeat[];
     fence: T.Mesh | null; spec: Meta['chunks'][number];
   }[] = [];
   const paintByChunk = buildPaint(meta);
@@ -738,7 +782,7 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
       base.add(fence);
     }
     group.add(base);
-    chunks.push({ cx: spec.cx, cz: spec.cz, r: spec.r, base, detail: null, grassDetail: null, groundGeo, groundTris: undefined, fence, spec });
+    chunks.push({ cx: spec.cx, cz: spec.cz, r: spec.r, base, detail: null, grassDetail: null, groundGeo, groundTris: undefined, seats: [], fence, spec });
   }
   const tram=meta.tram && createTram(group,meta.tram,night,small);
   const traffic = createTraffic(meta.road, meta.signals, group, small, ROAD_Y);
@@ -755,11 +799,30 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
       b.box(iron, x, y + 4.12, z, 0.5, 0.06, 0.5, yaw); // lantern roof
       b.box(lantern, x, y + 3.8, z, 0.38, 0.55, 0.38, yaw);
     }
-    for (const [x, z, yaw] of c.spec.benches) {
+    c.seats = [];
+    for (let bi = 0; bi < c.spec.benches.length; bi++) {
+      const [x, z, yaw] = c.spec.benches[bi];
       const y = walks.hit(x, z) ? SIDEWALK_Y : 0;
+      const sy = Math.sin(yaw), cy = Math.cos(yaw);
+      const rx = cy, rz = -sy;
       b.box(wood, x, y + 0.45, z, 1.8, 0.06, 0.45, yaw);
-      b.box(wood, x - Math.sin(yaw + Math.PI / 2) * 0, y + 0.75, z, 1.8, 0.4, 0.05, yaw);
-      for (const s of [-0.75, 0.75]) b.box(iron, x + Math.cos(yaw) * s, y + 0.22, z - Math.sin(yaw) * s, 0.06, 0.44, 0.5, yaw);
+      b.box(wood, x - sy * 0.2, y + 0.74, z - cy * 0.2, 1.8, 0.4, 0.05, yaw);
+      for (const s of [-0.75, 0.75]) b.box(iron, x + rx * s, y + 0.22, z + rz * s, 0.06, 0.44, 0.5, yaw);
+      for (const [si, off] of ([-0.42, 0.42] as const).entries()) {
+        const sx = x + rx * off;
+        const sz = z + rz * off;
+        c.seats.push({
+          id: `paris-bench-${c.spec.key}-${bi}-${si}`,
+          x: sx,
+          y,
+          z: sz,
+          seatHeight: 0.48,
+          heading: yaw,
+          standX: sx + sy * 0.68,
+          standZ: sz + cy * 0.68,
+          label: '巴黎街角木长椅',
+        });
+      }
     }
     for (const [x, y, z] of chimneysByChunk.get(c.spec.key) ?? []) {
       b.box(chimneyMat, x, y + 0.9, z, 0.9, 1.8, 0.55);
@@ -818,16 +881,58 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
         b.column(marbleTop, px, y + 0.74, pz, 0.32, 0.045);
         // Two café chairs flanking the table
         const cMat = (ai + (side > 0 ? 1 : 0)) % 2 === 0 ? bistroChairMat : bistroRattan;
-        for (const cs of [-0.46, 0.46]) {
+        for (const [ci, cs] of ([-0.46, 0.46] as const).entries()) {
           const cx = px + tx * cs;
           const cz = pz + tz * cs;
           b.box(cMat, cx, y + 0.45, cz, 0.36, 0.04, 0.36, yaw);
           b.box(cMat, cx + tx * cs * 0.34, y + 0.68, cz + tz * cs * 0.34, 0.04, 0.42, 0.34, yaw);
           b.column(iron, cx, y + 0.22, cz, 0.04, 0.44);
+          const fx = -Math.sign(cs) * tx;
+          const fz = -Math.sign(cs) * tz;
+          c.seats.push({
+            id: `paris-cafe-${c.spec.key}-${ai}-${side > 0 ? 1 : 0}-${ci}`,
+            x: cx,
+            y,
+            z: cz,
+            seatHeight: 0.47,
+            heading: Math.atan2(fx, fz),
+            standX: cx + nx * 0.62,
+            standZ: cz + nz * 0.62,
+            label: '巴黎街头咖啡座',
+          });
+        }
+      }
+    }
+    // Near-range 3D Haussmann wrought-iron balconies (2F & 5F balcons filants) & cornice ledges!
+    if (!small) {
+      for (let ai = 0; ai < c.spec.awn.length; ai += 2) {
+        const [ax, az, yaw] = c.spec.awn[ai];
+        const nx = Math.sin(yaw), nz = Math.cos(yaw); // outward from wall
+        // 2nd-floor & 5th-floor projecting limestone slab + wrought-iron railing bar
+        for (const by of [6.85, 16.05]) {
+          const bx = ax + nx * 0.28;
+          const bz = az + nz * 0.28;
+          b.box(balconyStone, bx, by, bz, 3.6, 0.22, 0.72, yaw);
+          b.box(iron, bx + nx * 0.3, by + 0.52, bz + nz * 0.3, 3.55, 0.92, 0.06, yaw);
         }
       }
     }
     b.finish(g, false);
+    // Warm golden night halos on streetlamp lanterns (single InstancedMesh per near chunk!)
+    if (c.spec.lamps.length && !small) {
+      const haloInst = new T.InstancedMesh(lampHaloGeo, lampHaloMat, c.spec.lamps.length);
+      const ho = new T.Object3D();
+      c.spec.lamps.forEach(([x, z], i) => {
+        const y = walks.hit(x, z) ? SIDEWALK_Y : 0;
+        ho.position.set(x, y + 3.85, z);
+        ho.rotation.set(0, 0, 0);
+        ho.scale.setScalar(1);
+        ho.updateMatrix();
+        haloInst.setMatrixAt(i, ho.matrix);
+      });
+      haloInst.frustumCulled = false;
+      g.add(haloInst);
+    }
     // Awnings: sloped canvas over a shop window, colour per shop.
     const byColor = new Map<number, [number, number, number][]>();
     for (const [x, z, yaw, k] of c.spec.awn) {
@@ -1019,6 +1124,22 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
     group,
     blocked: (x, z) => blocks.hit(x, z),
     groundAt: surfaceGroundAt,
+    findNearestSeat(x, z, maxDist = 2.6) {
+      let best: WorldSeat | null = null;
+      let bestD = maxDist;
+      for (const c of chunks) {
+        if (!c.detail || !c.detail.visible || c.seats.length === 0) continue;
+        if (Math.hypot(c.cx - x, c.cz - z) > c.r + maxDist + 2) continue;
+        for (const s of c.seats) {
+          const d = Math.hypot(s.x - x, s.z - z);
+          if (d < bestD) {
+            bestD = d;
+            best = s;
+          }
+        }
+      }
+      return best;
+    },
     update(x, z, economy) {
       // Vehicle detail uses the current position even when the buildings are unchanged.
       viewerX = x; viewerZ = z;
@@ -1044,6 +1165,7 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
     setNight(n) {
       night.value = n;
       lantern.emissiveIntensity = n * 2.2;
+      lampHaloMat.opacity = Math.max(0, (n - 0.15) * 0.78);
       metroSignMat.emissiveIntensity = 0.12 + n * 0.95;
       morrisPosterMat.emissiveIntensity = 0.08 + n * 0.75;
     },
@@ -1073,7 +1195,8 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
       traffic.dispose();
       walkersOnPavement.dispose();
       const resources = new Set<{ dispose(): void }>([
-        facade, pave, hoopMat, paintMat, iron, lantern, wood, chimneyMat, potMat,
+        facade, pave, hoopMat, paintMat, iron, balconyStone, lantern, lampHaloTex, lampHaloMat, lampHaloGeo,
+        wood, chimneyMat, potMat,
         guimardGreen, stairDark, marbleTop, bistroChairMat, bistroRattan,
         metroSignTex, metroSignMat, morrisPosterTex, morrisPosterMat,
         grassBladeTex, grassTuftGeo, grassTuftMat, lawnAccentGeo, lawnAccentMat,

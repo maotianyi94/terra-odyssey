@@ -18,9 +18,18 @@ import {
 import { paving, stone, polygon } from './ParisGeometry';
 import type { ParisCity } from './ParisCity';
 import { arcBlocked, buildArcDeTriomphe, type BuiltArc } from './ArcDeTriomphe';
-import { buildEiffelTower, eiffelBlocked, type BuiltEiffel } from './EiffelTower';
+import { buildEiffelTower, eiffelBlocked, eiffelDeckBlocked, eiffelDeckGround, type BuiltEiffel } from './EiffelTower';
 import { buildParisSquares, squaresBlocked, type BuiltSquares } from './ParisSquares';
 import { buildParisFlora, type BuiltParisFlora } from './ParisFlora';
+import { buildParisLandmarks, parisLandmarksBlocked, type BuiltParisLandmarks } from './ParisLandmarks';
+import {
+  buildParisEast,
+  EAST_SEINE_HOLES,
+  eastGroundAt,
+  inEastSeine,
+  parisEastBlocked,
+  type BuiltParisEast,
+} from './ParisEast';
 import { buildSeine, inSeine, SEINE_WATER_Y } from './ParisSeine';
 import { buildAvenue } from './ParisTrees';
 import { buildGalleries } from './LouvreGalleries';
@@ -70,7 +79,9 @@ function outdoorBlocked(x: number, z: number, r: number) {
       ((dz > 3.21 - r && dz < 5.6 + r) || (dz > 8.45 - r && dz < 11.5 + r))) ||
     arcBlocked(x, z, r) ||
     eiffelBlocked(x, z, r) ||
-    squaresBlocked(x, z, r)
+    squaresBlocked(x, z, r) ||
+    parisLandmarksBlocked(x, z, r) ||
+    parisEastBlocked(x, z, r)
   );
 }
 export function buildParis(): BuiltWorldBiome {
@@ -101,7 +112,7 @@ export function buildParis(): BuiltWorldBiome {
   })();
   const outerGround = [-4900, -2100, 4004, -2100, 4004, 2100, -4900, 2100];
   const pyramidVoid = [-136, -64, -136, 64, 136, 64, 136, -64];
-  paving(city, [[outerGround, pyramidVoid, seineRing]], gravel, -0.035);
+  paving(city, [[outerGround, pyramidVoid, seineRing, ...EAST_SEINE_HOLES]], gravel, -0.035);
   // The camera initially faces east into the courtyard. Wait for a frame
   // before constructing the monuments behind it. Teleports must not wait.
   let seineBoat: ReturnType<typeof riverTraffic> | undefined;
@@ -116,6 +127,10 @@ export function buildParis(): BuiltWorldBiome {
     squares = buildParisSquares(city, mineral);
     flora = buildParisFlora(city);
     flora.applySeason(lastSeason);
+    landmarks = buildParisLandmarks(city, mineral);
+    landmarks.setNight(lastNight);
+    eastParis = buildParisEast(city, mineral);
+    eastParis.setNight(lastNight);
     seineBoat = riverTraffic(city);
     seineBoat.setNight(lastNight);
     seineBoat.update(clock);
@@ -124,6 +139,8 @@ export function buildParis(): BuiltWorldBiome {
   let eiffel: BuiltEiffel | undefined;
   let squares: BuiltSquares | undefined;
   let flora: BuiltParisFlora | undefined;
+  let landmarks: BuiltParisLandmarks | undefined;
+  let eastParis: BuiltParisEast | undefined;
   let lastSeason: import('../types').SeasonId = 'autumn';
   const water = banks(city, bankData);
   const seine = buildSeine(city, mineral);
@@ -174,15 +191,17 @@ export function buildParis(): BuiltWorldBiome {
   let lastNight = 0;
   const limited = slowLink();
   const ground = (x: number, z: number, y = 0) => {
+    const eDeck = eiffelDeckGround(x, z, y);
+    if (eDeck !== undefined) return eDeck;
     const ramp = rampAt(x, z, y);
     if (ramp !== undefined) return ramp;
     const room = roomAt(x, z, y);
     if (room) return levels[room.floor];
-    // Aboard the tour boat / camera over the sunken Seine.
-    if (y < -1.9 && inSeine(x, z)) return SEINE_WATER_Y + 0.2;
-    // Exact visual ground elevation (lawn 0.02, path 0.055, plazas 0.064..0.072, road 0.088, sidewalk/Étoile 0.15).
+    // Aboard the tour boat / camera over the sunken Seine (including East Île de la Cité arms).
+    if (y < -1.9 && (inSeine(x, z) || inEastSeine(x, z))) return SEINE_WATER_Y + 0.2;
+    // Exact visual ground elevation (lawn 0.02, path 0.055, plazas 0.064..0.08, road 0.088, sidewalk/Étoile 0.15).
     if (y > -2.5 && y < 2) {
-      let g = districtAt(x)?.groundAt(x, z) ?? 0;
+      let g = Math.max(districtAt(x)?.groundAt(x, z) ?? 0, eastGroundAt(x, z));
       const cdx = Math.abs(x - paris.concorde[0]), cdz = Math.abs(z - paris.concorde[1]);
       if (cdx <= 95 && cdz <= 87.5 && cdx + cdz <= 156.5) g = Math.max(g, 0.072);
       if (Math.abs(x - paris.eiffel[0]) <= 78 && Math.abs(z - paris.eiffel[1]) <= 78) g = Math.max(g, 0.064);
@@ -216,8 +235,10 @@ export function buildParis(): BuiltWorldBiome {
     }
     const room = roomAt(x, z, y);
     if (!room) {
+      // Eiffel Tower walkable observation decks (1F 57.6 m / 2F 121.8 m / Summit 282 m).
+      if (y >= 45) return eiffelDeckBlocked(x, z, y, r);
       // Below the street only the river bed is open (tour boat deck and its camera).
-      if (y < -1.9) return !inSeine(x, z);
+      if (y < -1.9) return !(inSeine(x, z) || inEastSeine(x, z));
       if (Math.abs(y) > 1.9) return true;
       return (
         garden.blocked(x, z, r) ||
@@ -326,7 +347,28 @@ export function buildParis(): BuiltWorldBiome {
     },
     resolveMovement,
     getGroundHeight: ground,
-    getFloorTag: (x, z, y = 0) => (y < -1.9 && !roomAt(x, z, y) && inSeine(x, z) ? '0F' : floorAt(ground(x, z, y))),
+    findNearestSeat: (x, y, z, maxDist = 2.6) => {
+      if (y < -1.5 || y > 2.5) return null;
+      let best: import('./WorldArchitectures').WorldSeat | null = null;
+      let bestD = maxDist;
+      if (squares?.seats) {
+        for (const s of squares.seats) {
+          const d = Math.hypot(s.x - x, s.z - z);
+          if (d < bestD) {
+            bestD = d;
+            best = s;
+          }
+        }
+      }
+      const citySeat = districtAt(x)?.findNearestSeat(x, z, bestD);
+      if (citySeat) best = citySeat;
+      return best;
+    },
+    getFloorTag: (x, z, y = 0) => {
+      if (y > 240) return '2F';
+      if (y > 45) return y > 95 ? '2F' : '1F';
+      return y < -1.9 && !roomAt(x, z, y) && (inSeine(x, z) || inEastSeine(x, z)) ? '0F' : floorAt(ground(x, z, y));
+    },
     getIndoorCeiling: (x, z, y = 0) => {
       const room = roomAt(x, z, y);
       if (room) return levels[room.floor] + room.height;
@@ -376,6 +418,8 @@ export function buildParis(): BuiltWorldBiome {
         lastNight = night;
         for(const {map} of districts)map?.setNight(night);
         eiffel?.setNight(night);
+        landmarks?.setNight(night);
+        eastParis?.setNight(night);
         seine.setNight(night);
         seineBoat?.setNight(night);
       }
@@ -385,6 +429,7 @@ export function buildParis(): BuiltWorldBiome {
       if (city.visible) eiffel?.tick(elapsed);
       if (city.visible) squares?.tick(elapsed);
       if (city.visible) flora?.tick(elapsed);
+      if (city.visible) eastParis?.tick(elapsed);
       if (city.visible) garden.tick(elapsed);
       if (city.visible) seine.tick(elapsed);
     },

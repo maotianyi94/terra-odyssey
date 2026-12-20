@@ -39,6 +39,18 @@ export interface IndoorZone {
   ceilingY: number;
 }
 
+export interface WorldSeat {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  seatHeight: number;
+  heading: number;
+  standX: number;
+  standZ: number;
+  label: string;
+}
+
 export interface BuiltWorldBiome {
   ensureExteriorLandmarks?: () => void;
   readonly nearbyPainting?: import('../types').CulturalHotspot;
@@ -46,6 +58,7 @@ export interface BuiltWorldBiome {
   setSkyReflection?: (sky: THREE.Texture, offset: number, cloud: number, rain: number) => void;
   visit?: (x: number, y: number, z: number, economy?: boolean) => void;
   waterDistance?: (x:number,z:number)=>number;
+  findNearestSeat?: (x: number, y: number, z: number, maxDist?: number) => WorldSeat | null;
   getGroundHeight: (x: number, z: number, currentY?: number) => number;
   getFloorTag: (x: number, z: number, currentY?: number) => LouvreFloorTag;
   resolveMovement: (

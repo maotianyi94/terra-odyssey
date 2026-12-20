@@ -29,6 +29,91 @@ const SIN = Math.sin(EIFFEL_YAW);
 const PIER_CENTER = 48.0;
 const PIER_HALF = 12.6;
 
+export type EiffelDeckId = '1F' | '2F' | 'summit';
+
+export interface EiffelDeckSpec {
+  id: EiffelDeckId;
+  label: string;
+  altitudeLabel: string;
+  y: number;
+  outerHalf: number;
+  innerHalf: number;
+  spawnLocal: [number, number];
+  spawnHeading: number;
+}
+
+export const EIFFEL_DECKS: Record<EiffelDeckId, EiffelDeckSpec> = {
+  '1F': {
+    id: '1F',
+    label: '1F 玻璃观景层',
+    altitudeLabel: '57.6 m',
+    y: 57.62,
+    outerHalf: 34.4,
+    innerHalf: 18.0,
+    spawnLocal: [0, -29.5], // faces outward (-Z local) toward Seine, Grand Palais, Louvre & Notre-Dame!
+    spawnHeading: Math.PI + EIFFEL_YAW,
+  },
+  '2F': {
+    id: '2F',
+    label: '2F 露天全景廊',
+    altitudeLabel: '121.8 m',
+    y: 121.85,
+    outerHalf: 16.9,
+    innerHalf: 5.2,
+    spawnLocal: [0, -14.0],
+    spawnHeading: Math.PI + EIFFEL_YAW,
+  },
+  summit: {
+    id: 'summit',
+    label: '塔顶香槟观景台',
+    altitudeLabel: '282 m',
+    y: 282.05,
+    outerHalf: 8.1,
+    innerHalf: 2.9,
+    spawnLocal: [0, -6.2],
+    spawnHeading: Math.PI + EIFFEL_YAW,
+  },
+};
+
+function toEiffelLocal(x: number, z: number): [number, number] {
+  const dx = x - EX;
+  const dz = z - EZ;
+  return [dx * COS - dz * SIN, dx * SIN + dz * COS];
+}
+
+export function eiffelDeckWorldSpawn(deck: EiffelDeckId): { x: number; y: number; z: number; heading: number } {
+  const spec = EIFFEL_DECKS[deck];
+  const [lx, lz] = spec.spawnLocal;
+  return {
+    x: EX + lx * COS + lz * SIN,
+    y: spec.y,
+    z: EZ - lx * SIN + lz * COS,
+    heading: spec.spawnHeading,
+  };
+}
+
+/** Active Eiffel observation deck height when player is elevated on the tower (> 45 m). */
+export function eiffelDeckGround(x: number, z: number, y: number): number | undefined {
+  if (y < 45) return undefined;
+  const [lx, lz] = toEiffelLocal(x, z);
+  const m = Math.max(Math.abs(lx), Math.abs(lz));
+  if (y > 240 && m <= EIFFEL_DECKS.summit.outerHalf + 1.2) return EIFFEL_DECKS.summit.y;
+  if (y > 95 && y <= 240 && m <= EIFFEL_DECKS['2F'].outerHalf + 1.2) return EIFFEL_DECKS['2F'].y;
+  if (y >= 45 && y <= 95 && m <= EIFFEL_DECKS['1F'].outerHalf + 1.2) return EIFFEL_DECKS['1F'].y;
+  return undefined;
+}
+
+/** Safety railings & central elevator core collision on Eiffel Tower observation decks. */
+export function eiffelDeckBlocked(x: number, z: number, y: number, r = 0.46): boolean {
+  if (y < 45) return false;
+  const [lx, lz] = toEiffelLocal(x, z);
+  const m = Math.max(Math.abs(lx), Math.abs(lz));
+  const spec = y > 240 ? EIFFEL_DECKS.summit : y > 95 ? EIFFEL_DECKS['2F'] : EIFFEL_DECKS['1F'];
+  if (m > spec.outerHalf - r) return true; // outer safety railing
+  if (m < spec.innerHalf + r) return true; // inner atrium / elevator core
+  return false;
+}
+
 export function eiffelBlocked(x: number, z: number, r = 0.46): boolean {
   const dx = x - EX;
   const dz = z - EZ;
@@ -632,6 +717,12 @@ export function buildEiffelTower(root: T.Group, mineral: T.Texture): BuiltEiffel
       for (let u = -halfO; u <= halfO; u += 1.9) {
         b.beam(ironDark, pt(u, y, railD), pt(u, y + 1.35, railD), 0.11);
       }
+      // Classic brass panoramic coin-operated viewing telescopes along each deck railing!
+      for (const tu of [-halfO * 0.45, 0, halfO * 0.45]) {
+        const tp = pt(tu, y + 1.32, railD - 0.85);
+        b.column(ironDark, tp.x, y + 0.65, tp.z, 0.14, 1.3);
+        b.box(trimGold, tp.x, tp.y, tp.z, 0.22, 0.18, 0.52, ang);
+      }
       // Inner atrium safety railing
       b.beam(ironDark, pt(-halfI, y + 1.25, halfI), pt(halfI, y + 1.25, halfI), 0.14);
       // Sparkle nodes along deck corners & perimeter
@@ -707,11 +798,23 @@ export function buildEiffelTower(root: T.Group, mineral: T.Texture): BuiltEiffel
       b.box(ironDark, u * ca + 7.9 * sa, 278.4, -u * sa + 7.9 * ca, 0.24, 4.5, 0.24, a);
     }
   }
-  // Upper open-air champagne deck (281.2 m) with arcade balustrade
+  // Upper open-air champagne deck (282.0 m) with 4-sided walkable open safety railing & telescopes!
   b.box(ironTop, 0, 281.2, 0, 17.8, 1.6, 17.8);
-  b.box(ironDark, 0, 283.0, 0, 16.8, 1.4, 16.8);
-  // Gustave Eiffel's domed lantern cupola (284 -> 300 m)
-  b.column(ironTop, 0, 288.5, 0, 5.8, 9.2);
+  for (let face = 0; face < 4; face++) {
+    const a = (face * Math.PI) / 2;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const pt = (u: number, yy: number, d: number) => new T.Vector3(u * ca + d * sa, yy, -u * sa + d * ca);
+    b.beam(ironDark, pt(-8.6, 283.35, 8.6), pt(8.6, 283.35, 8.6), 0.14);
+    b.beam(ironDark, pt(-8.6, 282.72, 8.6), pt(8.6, 282.72, 8.6), 0.09);
+    for (let u = -8.4; u <= 8.4; u += 1.4) {
+      b.beam(ironDark, pt(u, 282.0, 8.6), pt(u, 283.35, 8.6), 0.09);
+    }
+    const tp = pt(0, 283.32, 7.6);
+    b.column(ironDark, tp.x, 282.65, tp.z, 0.12, 1.3);
+    b.box(trimGold, tp.x, tp.y, tp.z, 0.2, 0.18, 0.5, a);
+  }
+  // Gustave Eiffel's domed lantern cupola (282 -> 300 m, compact central core leaving wide open deck all around)
+  b.column(ironTop, 0, 288.5, 0, 3.6, 12.2);
   b.column(glass, 0, 292.6, 0, 4.5, 3.8);
   b.place(new T.SphereGeometry(4.8, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), ironTop, 0, 294.4, 0, 1, 1.35, 1);
   b.place(new T.TorusGeometry(5.2, 0.25, 6, 16), trimGold, 0, 294.4, 0, 1, 1, 1);

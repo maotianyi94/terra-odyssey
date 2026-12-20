@@ -1549,10 +1549,16 @@ function applyStandingAirPosture(rig: TravelerRig, amount: number): void {
 }
 
 function seatedPose(rig: TravelerRig, b: number, head: number) {
-  rig.bones.LeftUpLeg?.rotateX(1.45 * b);
-  rig.bones.RightUpLeg?.rotateX(1.45 * b);
-  rig.bones.LeftLeg?.rotateX(-1.44 * b);
-  rig.bones.RightLeg?.rotateX(-1.44 * b);
+  const armSign = rig.isCC4 ? 1 : -1;
+  rig.bones.LeftUpLeg?.rotateX(1.48 * b);
+  rig.bones.RightUpLeg?.rotateX(1.48 * b);
+  rig.bones.LeftLeg?.rotateX(-1.46 * b);
+  rig.bones.RightLeg?.rotateX(-1.46 * b);
+  // Rest hands gently forward on thighs/lap so arms never clip down through bench seats
+  rig.bones.LeftArm?.rotateX(armSign * 0.34 * b);
+  rig.bones.RightArm?.rotateX(armSign * 0.34 * b);
+  rig.bones.LeftForeArm?.rotateX(armSign * 0.42 * b);
+  rig.bones.RightForeArm?.rotateX(armSign * 0.42 * b);
   rig.bones.Head?.rotateX(head);
 }
 
@@ -1586,7 +1592,8 @@ export function animateTravelerRig(
   dt: number,
   elapsed: number,
   heightAboveGround = 0,
-  ridingBicycle = false
+  ridingBicycle = false,
+  seatHeight?: number
 ): void {
   rig.contactShadow.position.y = 0.003 - heightAboveGround / rig.root.scale.y;
   const shadowMat = rig.contactShadow.material as THREE.MeshBasicMaterial;
@@ -1675,10 +1682,12 @@ export function animateTravelerRig(
     rig.photoBlend = 0;
   } else if (rig.sitBlend > 0.01) {
     const b = rig.sitBlend;
-    rig.seatedHead = (-0.12 + Math.sin(elapsed * 0.7) * 0.03) * b;
+    rig.seatedHead = (-0.08 + Math.sin(elapsed * 0.7) * 0.03) * b;
     seatedPose(rig, b, rig.seatedHead);
-    rig.modelRoot.position.y = rig.baseY - 0.44 * b;
-    rig.modelRoot.position.z = 0;
+    // Align hips flush with chair cushion height when seated on a chair/bench, else sit on ground
+    const sitDrop = seatHeight !== undefined ? Math.max(0.22, 0.85 - seatHeight) : 0.44;
+    rig.modelRoot.position.y = rig.baseY - sitDrop * b;
+    rig.modelRoot.position.z = seatHeight !== undefined ? 0.08 * b : 0;
   } else {
     rig.modelRoot.position.y = rig.currentBaseY;
     rig.modelRoot.position.z = 0;

@@ -2578,8 +2578,44 @@ button {
   right: calc(var(--safe-right) + 12px);
   z-index: 24;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: min(560px, calc(100vw - 24px));
   align-items: center;
   gap: 6px;
+}
+.boat-deck-bar {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+.seat-prompt-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 74px);
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fef3c7;
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(15, 23, 42, 0.78);
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+.seat-prompt-pill:hover {
+  transform: translateX(-50%) translateY(-1px);
+  background: rgba(30, 41, 59, 0.88);
+}
+.seat-prompt-pill.is-seated {
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #e2e8f0;
 }
 .mobility-chip {
   display: inline-flex;

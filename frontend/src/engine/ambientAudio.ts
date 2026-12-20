@@ -26,6 +26,8 @@ export class AmbientAudioEngine {
   private nextMix = 0;
   private enabled = false;
   private currentBiome: DestinationConfig['biomeType'] = 'parisian_plaza';
+  private parisZone: 'plaza' | 'seine' | 'notredame' | 'eiffel' | 'cafe' = 'plaza';
+  private nextHornAt = 0;
 
   public isEnabled(): boolean {
     return this.enabled;
@@ -214,6 +216,7 @@ export class AmbientAudioEngine {
     if (!this.enabled || !this.ctx || !this.masterGain) return;
     const scales: Record<DestinationConfig['biomeType'], number[]> = {
       parisian_plaza: [261.63, 329.63, 392.0, 493.88, 587.33], // Impressionist Cmaj9
+      shanghai_metropolis: [261.63, 293.66, 329.63, 392.0, 440.0], // Bund pentatonic jazz
       royal_garden: [293.66, 369.99, 440.0, 554.37, 659.25], // Baroque Dmaj7
       arctic_fjord: [220.0, 261.63, 329.63, 415.3, 493.88], // Ethereal Aurora shimmer
       aegean_cliff: [246.94, 293.66, 369.99, 440.0, 587.33], // Mediterranean warm modal
@@ -223,8 +226,94 @@ export class AmbientAudioEngine {
     };
 
     const notes = scales[this.currentBiome] || scales.parisian_plaza;
-    const freq = notes[Math.floor(Math.random() * notes.length)];
     const now = this.ctx.currentTime;
+
+    if (this.currentBiome === 'parisian_plaza' && !this.indoors) {
+      if (this.parisZone === 'notredame') {
+        // Deep resonant Notre-Dame cathedral bronze bell overtones
+        for (const [f, amp, dur] of [
+          [130.81, 0.07, 6.2],
+          [261.63, 0.032, 4.4],
+          [311.13, 0.018, 3.2],
+        ]) {
+          const o = this.ctx.createOscillator();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(f, now);
+          const e = this.ctx.createGain();
+          e.gain.setValueAtTime(0.0001, now);
+          e.gain.exponentialRampToValueAtTime(amp, now + 0.08);
+          e.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          o.connect(e).connect(this.exterior!);
+          o.start(now);
+          o.stop(now + dur + 0.15);
+        }
+        this.chimeTimer = window.setTimeout(() => this.scheduleNextHarmonic(), 6500 + Math.random() * 4500);
+        return;
+      }
+      if (this.parisZone === 'eiffel') {
+        // Crystalline high-altitude sparkle triad on/near Eiffel Tower
+        const spark = [783.99, 987.77, 1174.66, 1318.51, 1567.98];
+        const f = spark[Math.floor(Math.random() * spark.length)];
+        const o = this.ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(f, now);
+        const e = this.ctx.createGain();
+        e.gain.setValueAtTime(0.0001, now);
+        e.gain.exponentialRampToValueAtTime(0.028, now + 0.06);
+        e.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
+        o.connect(e).connect(this.exterior!);
+        o.start(now);
+        o.stop(now + 2.9);
+        this.chimeTimer = window.setTimeout(() => this.scheduleNextHarmonic(), 2600 + Math.random() * 2400);
+        return;
+      }
+      if (this.parisZone === 'cafe') {
+        // Warm nostalgic Parisian musette / accordion-like gentle dyad
+        const pairs: [number, number][] = [
+          [261.63, 329.63],
+          [293.66, 349.23],
+          [329.63, 392.0],
+          [392.0, 493.88],
+        ];
+        const [f1, f2] = pairs[Math.floor(Math.random() * pairs.length)];
+        for (const f of [f1, f2]) {
+          const o = this.ctx.createOscillator();
+          o.type = 'triangle';
+          o.frequency.setValueAtTime(f, now);
+          const flt = this.ctx.createBiquadFilter();
+          flt.type = 'lowpass';
+          flt.frequency.value = 920;
+          const e = this.ctx.createGain();
+          e.gain.setValueAtTime(0.0001, now);
+          e.gain.exponentialRampToValueAtTime(0.026, now + 0.55);
+          e.gain.exponentialRampToValueAtTime(0.0001, now + 3.8);
+          o.connect(flt).connect(e).connect(this.exterior!);
+          o.start(now);
+          o.stop(now + 4.0);
+        }
+        this.chimeTimer = window.setTimeout(() => this.scheduleNextHarmonic(), 4600 + Math.random() * 3400);
+        return;
+      }
+      if (this.parisZone === 'seine' && now > this.nextHornAt) {
+        // Occasional gentle distant Bateau-Mouche ferry horn along the Seine
+        this.nextHornAt = now + 22 + Math.random() * 18;
+        const o = this.ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(146.83, now);
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.frequency.value = 340;
+        const e = this.ctx.createGain();
+        e.gain.setValueAtTime(0.0001, now);
+        e.gain.exponentialRampToValueAtTime(0.032, now + 0.35);
+        e.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+        o.connect(flt).connect(e).connect(this.exterior!);
+        o.start(now);
+        o.stop(now + 2.6);
+      }
+    }
+
+    const freq = notes[Math.floor(Math.random() * notes.length)];
 
     const osc = this.ctx.createOscillator();
     osc.type = 'sine';
@@ -260,11 +349,16 @@ export class AmbientAudioEngine {
     this.nextMix = now + 0.12;
     this.indoors = !!museum;
     this.wet = paris?.weather==='rain';
-    this.waves!.gain.setTargetAtTime(paris ? 0 : 1,now,.19);
+    this.waves!.gain.setTargetAtTime(paris ? (this.parisZone === 'seine' ? 0.42 : 0) : 1, now, 0.19);
     this.drizzle!.gain.setTargetAtTime(this.wet ? (museum ? .044:.92):0,now,.38);
     let plaza=0;
     if(paris && !museum){
-      const {x,z,yaw}=paris.viewpoint;
+      const {x,y,z,yaw}=paris.viewpoint;
+      if (Math.hypot(x - 1278, z - 476) < 280) this.parisZone = 'notredame';
+      else if (Math.hypot(x + 2735, z - 1349) < 260 || y > 45) this.parisZone = 'eiffel';
+      else if (y < -1.5 || (z > 130 && z < 430 && x > -2800 && x < 1500)) this.parisZone = 'seine';
+      else if (x < -400 && x > -3400 && z > -420 && z < 150) this.parisZone = 'cafe';
+      else this.parisZone = 'plaza';
       const r=Math.hypot(x,z);
       plaza=1-Math.min(1,Math.max(0,r-40)/32);
       this.fountainPan!.pan.setTargetAtTime(

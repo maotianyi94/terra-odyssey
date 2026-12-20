@@ -27,15 +27,27 @@ import { atRail, immersion, MonaAudience, queueHint } from './MonaApproach';
 import { NpcCrowdManager } from './NpcCrowdManager';
 import { buildParis, type LouvreFloorTag } from './LouvreAuthenticReplica';
 import { getSeineBoatTransform } from './ParisPhotoLandmarks';
-import { seineLanding } from './ParisSeine';
+import { seineBridgeCeiling, seineLanding } from './ParisSeine';
+import { eastBridgeCeiling } from './ParisEast';
 import {
   ORIENTAL_PEARL_POS,
   SHANGHAI_BOUNDS,
   huangpuBoatTransform,
   huangpuLanding,
 } from '../data/shanghai';
-import { initialBoatState, stepOnBoat, type BoatViewSpot, type BoatWalkState } from './SeineBoat';
-import type { BuiltWorldBiome } from './WorldArchitectures';
+import {
+  BOAT_UPPER_Y,
+  boatZoneLabel,
+  findNearestBoatSeat,
+  initialBoatState,
+  stepOnBoat,
+  type BoatSeat,
+  type BoatViewSpot,
+  type BoatWalkState,
+} from './SeineBoat';
+import { eiffelDeckWorldSpawn, type EiffelDeckId } from './EiffelTower';
+import { paris } from '../data/paris';
+import type { BuiltWorldBiome, WorldSeat } from './WorldArchitectures';
 
 import {
   createAuroraDomeMaterial,
@@ -71,6 +83,8 @@ export interface OpenWorldFrameState {
   ridingBike: boolean;
   aboardSeineBoat: boolean;
   boatZone: string;
+  nearbySeatLabel: string | null;
+  seatedLabel: string | null;
   firstPerson: boolean;
 }
 
@@ -223,8 +237,8 @@ export class OpenWorldController {
   private dead = false;
   private loadSky:(hour:number)=>void;
   public economy = false;
-  public weather: ParisWeather = 'overcast';
-  private cloudiness = 1;
+  public weather: ParisWeather = 'clear';
+  private cloudiness = 0;
   private rainAmount = 0;
   private indoorMix = 0;
   private shower?: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
@@ -283,6 +297,10 @@ export class OpenWorldController {
   public aboardSeineBoat = false;
   private bikeMesh?: ReturnType<typeof buildVintageParisBicycle>;
   private boatWalk: BoatWalkState = initialBoatState('upper');
+  private activeBoatSeat: BoatSeat | null = null;
+  private activeWorldSeat: WorldSeat | null = null;
+  private nearbySeatLabel: string | null = null;
+  private bridgeCamCeilY: number | null = null;
   private lastElapsed = 0;
   private pearlElevatorCooldown = 0;
   private pickRaycaster = new THREE.Raycaster();
@@ -298,17 +316,46 @@ export class OpenWorldController {
     return this.destination.id === 'shanghai' && this.playerPos.y > 160;
   }
 
+  public getEiffelDeck(): EiffelDeckId | null {
+    if (this.destination.id !== 'louvre' || this.playerPos.y < 45) return null;
+    if (this.playerPos.y > 240) return 'summit';
+    if (this.playerPos.y > 95) return '2F';
+    return '1F';
+  }
+
+  public goToEiffelDeck(target: EiffelDeckId | 'ground'): EiffelDeckId | null {
+    if (this.destination.id !== 'louvre') return null;
+    this.setBicycleRiding(false);
+    this.aboardSeineBoat = false;
+    this.builtBiome.ensureExteriorLandmarks?.();
+    if (target === 'ground') {
+      const [ex, ez] = paris.eiffel;
+      this.teleportToCoords(ex + 96, 0.064, ez, -Math.PI / 2);
+      this.camPitch = this.firstPerson ? 0 : -0.22; // look up at the towering Eiffel lattice
+      return null;
+    }
+    const sp = eiffelDeckWorldSpawn(target);
+    this.teleportToCoords(sp.x, sp.y, sp.z, sp.heading);
+    this.camPitch = this.firstPerson ? 0.14 : 0.22; // panoramic Paris vista downward tilt over the city!
+    return target;
+  }
+
   public togglePearlSkywalk(): boolean {
     if (this.destination.id !== 'shanghai') return false;
     this.setBicycleRiding(false);
     this.aboardSeineBoat = false;
     this.pearlElevatorCooldown = 4.0;
     if (this.isOnPearlSkywalk()) {
-      this.teleportToCoords(188, ORIENTAL_PEARL_POS.podiumY, ORIENTAL_PEARL_POS.z, Math.PI / 2);
+      this.teleportToCoords(
+        ORIENTAL_PEARL_POS.x - 52,
+        0.55,
+        ORIENTAL_PEARL_POS.z,
+        Math.PI / 2
+      );
       return false;
     }
     this.teleportToCoords(
-      215.8,
+      ORIENTAL_PEARL_POS.x - 18.2,
       ORIENTAL_PEARL_POS.skywalkY,
       ORIENTAL_PEARL_POS.z,
       -Math.PI / 2
@@ -322,7 +369,7 @@ export class OpenWorldController {
 
   public setBicycleRiding(next: boolean): boolean {
     const canBikeCity = this.destination.id === 'louvre' || this.destination.id === 'shanghai';
-    if (next && (!canBikeCity || this.aboardSeineBoat || this.isOnPearlSkywalk())) {
+    if (next && (!canBikeCity || this.aboardSeineBoat || this.isOnPearlSkywalk() || this.getEiffelDeck() !== null)) {
       return false;
     }
     if (next) {
@@ -333,6 +380,7 @@ export class OpenWorldController {
       );
       if (ceil !== null) return false;
       this.builtBiome.ensureExteriorLandmarks?.();
+      this.standUpFromSeat(false);
       if (this.pose === 'sit') this.pose = 'idle';
       if (!this.bikeMesh) {
         this.bikeMesh = buildVintageParisBicycle(this.avatarConfig.accentColor || '#2b5d52');
@@ -355,6 +403,9 @@ export class OpenWorldController {
 
   public setBoatViewSpot(spot: BoatViewSpot): boolean {
     if (!this.aboardSeineBoat) return false;
+    this.activeBoatSeat = null;
+    this.activeWorldSeat = null;
+    if (this.pose === 'sit') this.pose = 'idle';
     this.boatWalk = initialBoatState(spot);
     const boat = this.getRiverBoatTransform(this.lastElapsed);
     const c = Math.cos(boat.yaw);
@@ -364,16 +415,20 @@ export class OpenWorldController {
       boat.y + this.boatWalk.y,
       boat.z - this.boatWalk.u * s + this.boatWalk.w * c
     );
-    this.playerHeading = spot === 'stern' ? -Math.PI / 2 - boat.yaw : Math.PI / 2 - boat.yaw;
+    this.playerHeading = (spot === 'stern' ? -Math.PI / 2 : Math.PI / 2) + boat.yaw;
     this.camYaw = this.playerHeading + Math.PI;
-    this.camPitch = this.firstPerson ? 0.02 : spot === 'lower' ? 0.06 : 0.16;
-    if (spot === 'lower') this.camDistance = Math.min(this.camDistance, 4.2);
+    this.camPitch = this.firstPerson ? 0.02 : spot === 'lower' ? 0.04 : 0.14;
+    if (spot === 'lower') this.camDistance = Math.min(this.camDistance, 3.4);
     return true;
   }
 
   public setSeineBoatBoarding(next: boolean, spot: BoatViewSpot = 'upper'): boolean {
     const hasCruise = this.destination.id === 'louvre' || this.destination.id === 'shanghai';
     if (next && !hasCruise) return false;
+    this.activeBoatSeat = null;
+    this.activeWorldSeat = null;
+    this.bridgeCamCeilY = null;
+    if (this.pose === 'sit') this.pose = 'idle';
     if (next) {
       this.setBicycleRiding(false);
       this.builtBiome.ensureExteriorLandmarks?.();
@@ -388,9 +443,9 @@ export class OpenWorldController {
         boat.y + this.boatWalk.y,
         boat.z - this.boatWalk.u * s + this.boatWalk.w * c
       );
-      this.playerHeading = spot === 'stern' ? -Math.PI / 2 - boat.yaw : Math.PI / 2 - boat.yaw;
+      this.playerHeading = (spot === 'stern' ? -Math.PI / 2 : Math.PI / 2) + boat.yaw;
       this.camYaw = this.playerHeading + Math.PI;
-      this.camPitch = this.firstPerson ? 0.02 : spot === 'lower' ? 0.06 : 0.16;
+      this.camPitch = this.firstPerson ? 0.02 : spot === 'lower' ? 0.04 : 0.14;
       return true;
     }
     if (this.aboardSeineBoat) {
@@ -859,7 +914,7 @@ export class OpenWorldController {
       : dest.id === 'louvre'
       ? -0.025
       : dest.id === 'shanghai'
-      ? -0.085
+      ? -0.155
       : 0.22;
     (this.scene.fog as THREE.FogExp2).density=dest.id==='louvre'?.00053:.000055;
     this.pose = 'idle';
@@ -869,6 +924,9 @@ export class OpenWorldController {
 
   public teleportToCoords(x: number, yHint: number, z: number, heading?: number): void {
     this.aboardSeineBoat = false;
+    this.activeBoatSeat = null;
+    this.activeWorldSeat = null;
+    this.bridgeCamCeilY = null;
     if (Math.abs(yHint) > 1.5 || (Math.abs(x) < 160 && Math.abs(z) < 145 && yHint < -1)) {
       this.setBicycleRiding(false);
     }
@@ -886,8 +944,8 @@ export class OpenWorldController {
           : -0.025
         : this.destination.id === 'shanghai'
         ? yHint > 160
-          ? 0.28
-          : -0.085
+          ? 0.34
+          : -0.145
         : 0.12);
     this.resetJump();
     if (typeof heading === 'number') {
@@ -986,22 +1044,138 @@ export class OpenWorldController {
     this.airHeight = 0;
   }
 
+  private standUpFromSeat(snapToStandPos = true): void {
+    if (this.activeBoatSeat) {
+      const seat = this.activeBoatSeat;
+      this.activeBoatSeat = null;
+      if (snapToStandPos && this.aboardSeineBoat) {
+        const next: BoatWalkState = {
+          u: seat.standU,
+          w: seat.standW,
+          y: seat.deckY,
+          deck: seat.deck,
+          stair: null,
+          zone: '',
+        };
+        next.zone = boatZoneLabel(next);
+        this.boatWalk = next;
+        const boat = this.getRiverBoatTransform(this.lastElapsed);
+        const c = Math.cos(boat.yaw);
+        const s = Math.sin(boat.yaw);
+        this.playerPos.set(
+          boat.x + next.u * c + next.w * s,
+          boat.y + next.y,
+          boat.z - next.u * s + next.w * c
+        );
+      }
+    }
+    if (this.activeWorldSeat) {
+      const seat = this.activeWorldSeat;
+      this.activeWorldSeat = null;
+      if (snapToStandPos && !this.aboardSeineBoat) {
+        const safe = this.builtBiome.resolveMovement(
+          seat.x,
+          seat.z,
+          seat.standX,
+          seat.standZ,
+          0.46,
+          seat.y
+        );
+        const gy = this.builtBiome.getGroundHeight(safe.x, safe.z, seat.y);
+        this.playerPos.set(safe.x, gy, safe.z);
+      }
+    }
+    if (this.pose === 'sit') {
+      this.pose = 'idle';
+    }
+  }
+
+  public sitOnNearestSeat(): { seated: boolean; label: string | null } {
+    if (this.pose === 'sit' || this.activeBoatSeat || this.activeWorldSeat) {
+      this.standUpFromSeat(true);
+      this.emoteTimer = 0;
+      return { seated: false, label: null };
+    }
+    if (this.aboardSeineBoat) {
+      if (this.boatWalk.stair) {
+        return { seated: false, label: null };
+      }
+      const seat = findNearestBoatSeat(this.boatWalk, 4.5);
+      if (seat) {
+        this.activeBoatSeat = seat;
+        this.activeWorldSeat = null;
+        const next: BoatWalkState = {
+          u: seat.u,
+          w: seat.w,
+          y: seat.deckY,
+          deck: seat.deck,
+          stair: null,
+          zone: '',
+        };
+        next.zone = boatZoneLabel(next);
+        this.boatWalk = next;
+        const boat = this.getRiverBoatTransform(this.lastElapsed);
+        const c = Math.cos(boat.yaw);
+        const s = Math.sin(boat.yaw);
+        this.playerPos.set(
+          boat.x + seat.u * c + seat.w * s,
+          boat.y + seat.deckY,
+          boat.z - seat.u * s + seat.w * c
+        );
+        this.playerHeading = seat.localHeading + boat.yaw;
+        this.pose = 'sit';
+        this.currentSpeed = 0;
+        this.emoteTimer = 0;
+        return { seated: true, label: seat.label };
+      }
+      this.pose = 'sit';
+      this.emoteTimer = 0;
+      return { seated: true, label: null };
+    }
+    this.setBicycleRiding(false);
+    const worldSeat = this.builtBiome.findNearestSeat?.(
+      this.playerPos.x,
+      this.playerPos.y,
+      this.playerPos.z,
+      3.0
+    );
+    if (worldSeat) {
+      this.activeWorldSeat = worldSeat;
+      this.activeBoatSeat = null;
+      this.resetJump();
+      this.playerPos.set(worldSeat.x, worldSeat.y, worldSeat.z);
+      this.playerHeading = worldSeat.heading;
+      this.pose = 'sit';
+      this.currentSpeed = 0;
+      this.emoteTimer = 0;
+      return { seated: true, label: worldSeat.label };
+    }
+    this.pose = 'sit';
+    this.emoteTimer = 0;
+    return { seated: true, label: null };
+  }
+
   public requestJump(): void {
-    if (this.pose === 'sit' || this.airHeight > 0 || this.playerVelY !== 0) return;
+    if (this.pose === 'sit' || this.activeBoatSeat || this.activeWorldSeat) {
+      this.standUpFromSeat(true);
+      return;
+    }
+    if (this.airHeight > 0 || this.playerVelY !== 0) return;
     if (this.destination.id === 'louvre' && immersion(this.playerPos) >= 0.2) return;
     this.playerVelY = 5;
   }
 
-  public triggerPose(nextPose: TravelerPose): void {
+  public triggerPose(nextPose: TravelerPose): { seated?: boolean; label?: string | null } {
     if (nextPose === 'sit') {
-      this.pose = this.pose === 'sit' ? 'idle' : 'sit';
-      this.emoteTimer = 0;
+      return this.sitOnNearestSeat();
     } else {
+      this.standUpFromSeat(false);
       this.pose = nextPose;
       this.emoteTimer = 3.0;
       if (nextPose === 'wave') {
         this.npcCrowd.onPlayerWave(this.playerPos);
       }
+      return {};
     }
   }
 
@@ -1385,7 +1559,9 @@ export class OpenWorldController {
     this.skyMat.uniforms.uCloudCover.value = cloud;
     this.skyMat.uniforms.uRain.value = wet;
     if (paris) {
-      (this.scene.fog as THREE.FogExp2).density = 0.00053 + cloud * 0.00055 + wet * 0.0019;
+      const highTower = this.playerPos.y > 45;
+      const baseFog = highTower ? 0.00012 : 0.00024;
+      (this.scene.fog as THREE.FogExp2).density = baseFog + cloud * 0.00052 + wet * 0.0018;
     } else if (biome === 'desert_oasis') {
       (this.scene.fog as THREE.FogExp2).density = 0.00008 + cloud * 0.00045 + specialAtmos * 0.0042;
     } else if (biome === 'fuji_lake') {
@@ -1553,6 +1729,9 @@ export class OpenWorldController {
     let stepTriggered = false;
 
     if (inputMag > 0.08) {
+      if (this.activeBoatSeat || this.activeWorldSeat) {
+        this.standUpFromSeat(true);
+      }
       this.emoteTimer = 0;
       const camForward = new THREE.Vector3(
         -Math.sin(this.camYaw),
@@ -1626,7 +1805,14 @@ export class OpenWorldController {
       const boat = this.getRiverBoatTransform(elapsed);
       const c = Math.cos(boat.yaw);
       const s = Math.sin(boat.yaw);
-      if (this.currentSpeed > 0) {
+      if (this.activeBoatSeat) {
+        this.boatWalk.u = this.activeBoatSeat.u;
+        this.boatWalk.w = this.activeBoatSeat.w;
+        this.boatWalk.y = this.activeBoatSeat.deckY;
+        this.boatWalk.deck = this.activeBoatSeat.deck;
+        this.boatWalk.stair = null;
+        this.playerHeading = this.activeBoatSeat.localHeading + boat.yaw;
+      } else if (this.currentSpeed > 0) {
         const stepDist = Math.min(3.2, this.currentSpeed) * dt;
         const worldDx = this.moveDirection.x * stepDist;
         const worldDz = this.moveDirection.z * stepDist;
@@ -1641,6 +1827,11 @@ export class OpenWorldController {
         groundY,
         boat.z - this.boatWalk.u * s + this.boatWalk.w * c
       );
+      this.resetJump();
+    } else if (this.activeWorldSeat) {
+      groundY = this.activeWorldSeat.y;
+      this.playerPos.set(this.activeWorldSeat.x, groundY, this.activeWorldSeat.z);
+      this.playerHeading = this.activeWorldSeat.heading;
       this.resetJump();
     } else {
       const supportY = this.playerPos.y - this.airHeight;
@@ -1762,6 +1953,7 @@ export class OpenWorldController {
 
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.root.rotation.y = this.playerHeading;
+    const activeSeatHeight = this.activeBoatSeat?.seatHeight ?? this.activeWorldSeat?.seatHeight;
     animateTravelerRig(
       this.playerRig,
       this.pose,
@@ -1769,7 +1961,8 @@ export class OpenWorldController {
       dt,
       elapsed,
       this.airHeight,
-      this.ridingBike
+      this.ridingBike,
+      activeSeatHeight
     );
 
     this.updatePeersFrame(dt, elapsed);
@@ -1804,14 +1997,14 @@ export class OpenWorldController {
     const inBoatSalon =
       this.aboardSeineBoat &&
       this.boatWalk.deck === 'lower' &&
-      this.boatWalk.u > -10.4 &&
-      this.boatWalk.u < 11.2 &&
-      this.camDistance < 5.6;
+      !this.boatWalk.stair &&
+      this.boatWalk.u > -10.5 &&
+      this.boatWalk.u < 11.2;
     const skyLookT = this.firstPerson ? 0 : THREE.MathUtils.smoothstep(-this.camPitch, 0.16, 0.88);
     const baseMaxDist = isIndoors
       ? Math.min(this.camDistance, 3.25)
       : inBoatSalon
-        ? Math.min(this.camDistance, 4.0)
+        ? Math.min(this.camDistance, 3.35)
         : this.camDistance;
     // When tilting steeply upward to gaze at the sky/monuments, ease camera distance closer so it stays above ground.
     const maxTargetDist = skyLookT > 0 ? THREE.MathUtils.lerp(baseMaxDist, Math.min(baseMaxDist, 2.3), skyLookT) : baseMaxDist;
@@ -1855,6 +2048,54 @@ export class OpenWorldController {
         : this.destination.waterLevel;
     const floorMinY = this.aboardSeineBoat ? groundY + 0.35 : Math.max(camGround, minWaterClamp) + 0.36;
     finalDesired.y = Math.max(finalDesired.y, floorMinY);
+
+    // Keep camera cleanly beneath the 1F salon ceiling and beneath every Paris Seine bridge arch!
+    if (this.aboardSeineBoat && !this.firstPerson) {
+      let maxCamY: number | null = null;
+      if (inBoatSalon) {
+        const boat = this.getRiverBoatTransform(elapsed);
+        maxCamY = boat.y + BOAT_UPPER_Y - 0.34;
+      }
+      if (this.destination.id === 'louvre') {
+        const midX = (focusPoint.x + finalDesired.x) * 0.5;
+        const midZ = (focusPoint.z + finalDesired.z) * 0.5;
+        for (const [qx, qz] of [
+          [finalDesired.x, finalDesired.z],
+          [midX, midZ],
+          [this.playerPos.x, this.playerPos.z],
+        ]) {
+          const c1 = seineBridgeCeiling(qx, qz, 4.5);
+          const c2 = eastBridgeCeiling(qx, qz, 4.5);
+          const bc = c1 !== null && c2 !== null ? Math.min(c1, c2) : c1 ?? c2;
+          if (bc !== null) {
+            const safeCeil = bc - 0.32;
+            maxCamY = maxCamY === null ? safeCeil : Math.min(maxCamY, safeCeil);
+          }
+        }
+      }
+      if (maxCamY !== null) {
+        const clampedTarget = Math.max(floorMinY, maxCamY);
+        this.bridgeCamCeilY =
+          this.bridgeCamCeilY === null
+            ? clampedTarget
+            : THREE.MathUtils.damp(this.bridgeCamCeilY, clampedTarget, 12, dt);
+        finalDesired.y = Math.min(finalDesired.y, this.bridgeCamCeilY);
+      } else if (this.bridgeCamCeilY !== null) {
+        this.bridgeCamCeilY = THREE.MathUtils.damp(
+          this.bridgeCamCeilY,
+          Math.max(finalDesired.y, this.bridgeCamCeilY) + 0.5,
+          6,
+          dt
+        );
+        if (this.bridgeCamCeilY >= finalDesired.y + 0.05) {
+          this.bridgeCamCeilY = null;
+        } else {
+          finalDesired.y = Math.min(finalDesired.y, this.bridgeCamCeilY);
+        }
+      }
+    } else {
+      this.bridgeCamCeilY = null;
+    }
 
     this.camera.position.copy(finalDesired);
     this.camera.up.set(0, 1, 0);
@@ -1970,6 +2211,17 @@ export class OpenWorldController {
       groundY
     );
 
+    // Detect nearby interactive chair/bench for proximity sit prompt
+    if (this.activeBoatSeat || this.activeWorldSeat || this.pose === 'sit' || this.ridingBike) {
+      this.nearbySeatLabel = null;
+    } else if (this.aboardSeineBoat) {
+      this.nearbySeatLabel = findNearestBoatSeat(this.boatWalk, 3.2)?.label ?? null;
+    } else {
+      this.nearbySeatLabel =
+        this.builtBiome.findNearestSeat?.(this.playerPos.x, this.playerPos.y, this.playerPos.z, 2.6)
+          ?.label ?? null;
+    }
+
     return {
       playerPos: [this.playerPos.x, this.playerPos.y, this.playerPos.z],
       playerRotY: this.playerHeading,
@@ -1984,6 +2236,8 @@ export class OpenWorldController {
       ridingBike: this.ridingBike,
       aboardSeineBoat: this.aboardSeineBoat,
       boatZone: this.aboardSeineBoat ? this.boatWalk.zone : '',
+      nearbySeatLabel: this.nearbySeatLabel,
+      seatedLabel: this.activeBoatSeat?.label ?? this.activeWorldSeat?.label ?? null,
       firstPerson: this.firstPerson,
     };
   }

@@ -2,6 +2,7 @@ import * as T from 'three';
 import { paris } from '../data/paris';
 import { Batch, stone } from './ParisGeometry';
 import { limestoneGLSL } from './PalaceStone';
+import type { WorldSeat } from './WorldArchitectures';
 
 // Place de la Concorde (patterned stone plaza, upgraded Luxor Obelisk with hieroglyph &
 // 1836 transport relief panels, Fontaine des Fleuves & Fontaine des Mers) and
@@ -218,6 +219,7 @@ function concordePlazaMaterial(mineral: T.Texture) {
 
 export interface BuiltSquares {
   group: T.Group;
+  seats: WorldSeat[];
   tick(elapsed: number): void;
 }
 
@@ -368,7 +370,9 @@ export function buildParisSquares(root: T.Group, mineral: T.Texture): BuiltSquar
   // ------------------------------------------------------------------
   // 4. Tuileries & Rond-Point Basins: limestone coping rims, jets & green iron chairs
   // ------------------------------------------------------------------
-  for (const [px, pz, rad, jetH, withChairs] of TUILERIES_ROUND_POOLS) {
+  const seats: WorldSeat[] = [];
+  for (let pi = 0; pi < TUILERIES_ROUND_POOLS.length; pi++) {
+    const [px, pz, rad, jetH, withChairs] = TUILERIES_ROUND_POOLS[pi];
     const segs = rad > 25 ? 8 : rad > 15 ? 24 : 16; // Bassin Octogonal is 8-sided!
     for (let i = 0; i < segs; i++) {
       const a0 = (i / segs) * Math.PI * 2 + (segs === 8 ? Math.PI / 8 : 0);
@@ -408,6 +412,17 @@ export function buildParisSquares(root: T.Group, mineral: T.Texture): BuiltSquar
             b.box(chairGreen, cx + cy * lx + sy * lz, 0.22, cz - sy * lx + cy * lz, 0.035, 0.44, 0.035, yaw);
           }
         }
+        seats.push({
+          id: `tuileries-chair-${pi}-${i}`,
+          x: cx,
+          y: 0.055,
+          z: cz,
+          seatHeight: 0.46,
+          heading: yaw,
+          standX: cx + sy * 0.68,
+          standZ: cz + cy * 0.68,
+          label: '杜乐丽花园绿铁椅',
+        });
       }
     }
   }
@@ -483,6 +498,7 @@ export function buildParisSquares(root: T.Group, mineral: T.Texture): BuiltSquar
 
   return {
     group,
+    seats,
     tick(elapsed: number) {
       for (const a of animatedJets) {
         a.mesh.scale.y = a.baseScaleY * (0.94 + 0.08 * Math.sin(elapsed * 4.2 + a.phase));

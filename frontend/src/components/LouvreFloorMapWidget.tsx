@@ -82,7 +82,10 @@ export const LouvreFloorMapWidget: React.FC<Props> = ({
   const scale = far ? 0.044 : 0.62;
   const u = (a: number) => (far ? 240 + a * scale : 78 + a * scale);
   const v = (a: number) => (far ? 68 + a * scale : 95 + a * scale);
+  const eiffelLabel =
+    y > 240 ? '埃菲尔铁塔 · 282m 塔顶' : y > 95 ? '埃菲尔铁塔 · 122m 2F' : y > 45 ? '埃菲尔铁塔 · 58m 1F' : null;
   const label =
+    eiffelLabel ??
     near?.label ??
     (here ? here.name : currentFloor === '0F' ? (far ? '巴黎 · 历史轴线' : '拿破仑广场') : '楼梯');
   return (

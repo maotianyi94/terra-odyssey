@@ -9,46 +9,122 @@ export interface BuiltShanghaiEast {
   dispose(): void;
 }
 
-function makeSkyscraperCurtainTexture(
-  baseHex: string,
+/**
+ * Separate Daytime Reflective Glass Curtain-Wall Map (`dayMap`) and Nighttime Office Illumination Map (`nightMap`)!
+ * Daytime shows pure gleaming sky-tinted architectural glass & silver mullions (0 yellow noise);
+ * Nighttime ignites clean, micro-scale horizontal office suites smoothly via `emissiveIntensity = glow * ...`.
+ */
+function makeCurtainWallPair(
+  dayGlassTopHex: string,
+  dayGlassBotHex: string,
+  spandrelHex: string,
   litHex: string,
-  cols = 24,
-  rows = 64
-): T.CanvasTexture {
+  mullionHex: string,
+  cols = 32,
+  rows = 56,
+  repeatX = 1,
+  repeatY = 1
+): { dayMap: T.CanvasTexture; nightMap: T.CanvasTexture } {
+  const dayC = document.createElement('canvas');
+  dayC.width = 512;
+  dayC.height = 1024;
+  const dCtx = dayC.getContext('2d')!;
+  const skyGrad = dCtx.createLinearGradient(0, 0, 0, 1024);
+  skyGrad.addColorStop(0, dayGlassTopHex);
+  skyGrad.addColorStop(1, dayGlassBotHex);
+  dCtx.fillStyle = skyGrad;
+  dCtx.fillRect(0, 0, 512, 1024);
+
+  const nightC = document.createElement('canvas');
+  nightC.width = 512;
+  nightC.height = 1024;
+  const nCtx = nightC.getContext('2d')!;
+  nCtx.fillStyle = '#050912';
+  nCtx.fillRect(0, 0, 512, 1024);
+
+  const cw = 512 / cols;
+  const rh = 1024 / rows;
+
+  for (let r = 0; r < rows; r++) {
+    const isMechFloor = r % 14 === 0;
+    dCtx.fillStyle = spandrelHex;
+    dCtx.fillRect(0, r * rh, 512, isMechFloor ? rh * 0.85 : Math.max(2, rh * 0.24));
+    if (isMechFloor) continue;
+
+    // Coherent horizontal multi-bay office suite bands at night (clean horizontal architectural rhythm!)
+    let suiteLit = false;
+    let suiteAlpha = 0.6;
+    for (let k = 0; k < cols; k++) {
+      if (k % 4 === 0) {
+        const h = Math.sin(r * 19.73 + (k / 4) * 13.37) * 43758.5453;
+        const frac = h - Math.floor(h);
+        suiteLit = frac > 0.42;
+        suiteAlpha = 0.45 + frac * 0.5;
+      }
+      if (suiteLit) {
+        nCtx.fillStyle = litHex;
+        nCtx.globalAlpha = suiteAlpha;
+        nCtx.fillRect(
+          k * cw + 1.5,
+          r * rh + rh * 0.28,
+          Math.max(2, cw - 2.5),
+          Math.max(2.5, rh * 0.58)
+        );
+      }
+    }
+  }
+  nCtx.globalAlpha = 1;
+
+  dCtx.strokeStyle = mullionHex;
+  dCtx.lineWidth = 1.2;
+  for (let k = 0; k <= cols; k++) {
+    dCtx.beginPath();
+    dCtx.moveTo(k * cw, 0);
+    dCtx.lineTo(k * cw, 1024);
+    dCtx.stroke();
+  }
+
+  const dayMap = new T.CanvasTexture(dayC);
+  dayMap.colorSpace = T.SRGBColorSpace;
+  dayMap.wrapS = dayMap.wrapT = T.RepeatWrapping;
+  dayMap.repeat.set(repeatX, repeatY);
+
+  const nightMap = new T.CanvasTexture(nightC);
+  nightMap.colorSpace = T.SRGBColorSpace;
+  nightMap.wrapS = nightMap.wrapT = T.RepeatWrapping;
+  nightMap.repeat.set(repeatX, repeatY);
+  return { dayMap, nightMap };
+}
+
+function makeAuroraGoldScreenTexture(): T.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 512;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = baseHex;
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#f59e0b');
+  g.addColorStop(0.45, '#fbbf24');
+  g.addColorStop(1, '#b45309');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 512);
 
-  const cw = 256 / cols;
-  const rh = 512 / rows;
-  for (let r = 0; r < rows; r++) {
-    const bandLit = (r * 7) % 11 !== 0;
-    for (let k = 0; k < cols; k++) {
-      const seed = Math.sin(r * 19.31 + k * 7.13) * 43758.5453;
-      const frac = seed - Math.floor(seed);
-      if (bandLit && frac > 0.34) {
-        ctx.fillStyle = litHex;
-        ctx.globalAlpha = 0.45 + frac * 0.55;
-        ctx.fillRect(k * cw + 1.2, r * rh + 1.2, Math.max(1.5, cw - 2.4), Math.max(2, rh - 2.4));
-      }
-    }
+  // Subtle horizontal LED scanlines + glowing "SHANGHAI" emblem motif
+  ctx.fillStyle = 'rgba(254, 243, 199, 0.32)';
+  for (let y = 16; y < 512; y += 18) {
+    ctx.fillRect(14, y, 228, 3);
   }
-  ctx.globalAlpha = 1;
-  // Crisp mullion grid
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.48)';
-  ctx.lineWidth = 1;
-  for (let k = 0; k <= cols; k++) {
-    ctx.beginPath();
-    ctx.moveTo(k * cw, 0);
-    ctx.lineTo(k * cw, 512);
-    ctx.stroke();
-  }
+  ctx.strokeStyle = '#fef3c7';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(24, 48, 208, 416);
+  ctx.font = '700 44px "PingFang SC", sans-serif';
+  ctx.fillStyle = '#fffbeb';
+  ctx.textAlign = 'center';
+  ctx.fillText('震 旦', 128, 210);
+  ctx.font = '600 26px "Helvetica Neue", sans-serif';
+  ctx.fillText('AURORA', 128, 268);
+
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = T.RepeatWrapping;
   return tex;
 }
 
@@ -58,30 +134,30 @@ function makePearlSphereTexture(): T.CanvasTexture {
   c.height = 256;
   const ctx = c.getContext('2d')!;
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#fbcfe8');
-  grad.addColorStop(0.24, '#e11d74');
-  grad.addColorStop(0.5, '#be185d');
-  grad.addColorStop(0.76, '#e11d74');
-  grad.addColorStop(1, '#f9a8d4');
+  grad.addColorStop(0, '#f8fafc');
+  grad.addColorStop(0.16, '#f472b6');
+  grad.addColorStop(0.44, '#be185d');
+  grad.addColorStop(0.5, '#e0f2fe'); // Equatorial white observation gallery window belt!
+  grad.addColorStop(0.56, '#be185d');
+  grad.addColorStop(0.84, '#db2777');
+  grad.addColorStop(1, '#cbd5e1');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 256);
 
-  // Geodesic metallic triangular & diamond panel seams
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
-  ctx.lineWidth = 1.4;
-  const stepX = 32;
-  const stepY = 25.6;
-  for (let y = 0; y <= 256; y += stepY) {
+  // Crisp geodesic metallic cladding facets
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = 1.2;
+  for (let y = 0; y <= 256; y += 21.33) {
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(512, y);
     ctx.stroke();
   }
-  for (let x = -256; x <= 512; x += stepX) {
+  for (let x = -256; x <= 512; x += 28) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
-    ctx.lineTo(x + 160, 256);
-    ctx.moveTo(x + 160, 0);
+    ctx.lineTo(x + 148, 256);
+    ctx.moveTo(x + 148, 0);
     ctx.lineTo(x, 256);
     ctx.stroke();
   }
@@ -128,7 +204,6 @@ function makeStainedGlassMosaicTexture(hueShift = 0): T.CanvasTexture {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 384);
 
-  // Golden gothic arch tracery & starburst
   ctx.strokeStyle = '#fef08a';
   ctx.lineWidth = 5;
   ctx.beginPath();
@@ -161,7 +236,6 @@ function makeTronCanopyTexture(): T.CanvasTexture {
   ctx.fillStyle = 'rgba(14, 32, 68, 0.72)';
   ctx.fillRect(0, 0, 512, 256);
 
-  // Hexagonal / Grid circuit cells + glowing cyan veins
   ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
   ctx.lineWidth = 2;
   for (let x = 0; x <= 512; x += 32) {
@@ -209,7 +283,7 @@ function makeFireworkSparkSprite(): T.CanvasTexture {
 
 export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   const group = new T.Group();
-  group.name = 'shanghai-pudong-and-disneyland';
+  group.name = 'shanghai-pudong-lujiazui-and-disneyland';
 
   const disposables: Array<{ dispose(): void }> = [];
   const trackMat = <M extends T.Material>(m: M): M => {
@@ -222,15 +296,15 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   };
 
   // =========================================================================
-  // 1. 东方明珠广播电视塔 (ORIENTAL PEARL TOWER — 468m + 259m GLASS SKYWALK!)
+  // 1. 东方明珠广播电视塔 (ORIENTAL PEARL — TRUE SLENDER 468m PROPORTIONS + 259m SKYWALK)
   // =========================================================================
   const pearlGroup = new T.Group();
   pearlGroup.position.set(ORIENTAL_PEARL_POS.x, 0, ORIENTAL_PEARL_POS.z);
   group.add(pearlGroup);
 
-  const concreteMat = trackMat(stone('#e2e5ec', 0.58, 0.08));
-  const darkSteelMat = trackMat(stone('#334155', 0.35, 0.72));
-  const brightSteelMat = trackMat(stone('#cbd5e1', 0.24, 0.85));
+  const concreteMat = trackMat(stone('#dde2ea', 0.52, 0.1));
+  const darkSteelMat = trackMat(stone('#334155', 0.34, 0.74));
+  const brightSteelMat = trackMat(stone('#cbd5e1', 0.22, 0.86));
   const podiumGraniteMat = trackMat(stone('#d6d0c4', 0.72, 0.05));
 
   const pearlTex = makePearlSphereTexture();
@@ -239,8 +313,8 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     new T.MeshStandardMaterial({
       map: pearlTex,
       color: '#ffffff',
-      roughness: 0.26,
-      metalness: 0.48,
+      roughness: 0.24,
+      metalness: 0.52,
       emissive: new T.Color('#be185d'),
       emissiveMap: pearlTex,
       emissiveIntensity: 0.22,
@@ -250,28 +324,32 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   const neonMagentaMat = trackMat(
     new T.MeshStandardMaterial({
       color: '#fb7185',
-      emissive: new T.Color('#f43f5e'),
-      emissiveIntensity: 0.9,
+      emissive: new T.Color('#e11d48'),
+      emissiveIntensity: 0.85,
       roughness: 0.2,
     })
   );
   const neonCyanMat = trackMat(
     new T.MeshStandardMaterial({
-      color: '#67e8f9',
-      emissive: new T.Color('#06b6d4'),
+      color: '#e0f2fe',
+      emissive: new T.Color('#38bdf8'),
       emissiveIntensity: 0.85,
       roughness: 0.2,
     })
   );
-  const strobeBeaconMat = trackMat(
-    new T.MeshBasicMaterial({
-      color: '#ff2a55',
+  const neonWarmWhiteMat = trackMat(
+    new T.MeshStandardMaterial({
+      color: '#fef9c3',
+      emissive: new T.Color('#fde047'),
+      emissiveIntensity: 0.7,
+      roughness: 0.22,
     })
   );
+  const strobeBeaconMat = trackMat(new T.MeshBasicMaterial({ color: '#ff2a55' }));
 
-  // 1a. Circular Tiered Granite Podium (R = 36m at y = 1.8m, outer step aprons to R = 43m)
+  // 1a. Circular Tiered Granite Podium (R = 34m at y = 1.8m)
   for (let tier = 0; tier < 4; tier++) {
-    const r = 42.5 - tier * 2.1;
+    const r = 40.5 - tier * 2.1;
     const h = 0.45 * (tier + 1);
     const disc = new T.Mesh(trackGeo(new T.CylinderGeometry(r, r + 0.4, h, 48)), podiumGraniteMat);
     disc.position.y = h * 0.5;
@@ -279,11 +357,8 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     pearlGroup.add(disc);
   }
 
-  // Glowing Elevator Boarding Portal Ring at ground center (235, 1.84, -15)
-  const portalRing = new T.Mesh(
-    trackGeo(new T.RingGeometry(2.1, 2.75, 40)),
-    neonCyanMat
-  );
+  // Glowing Elevator Boarding Portal Ring at ground center
+  const portalRing = new T.Mesh(trackGeo(new T.RingGeometry(2.1, 2.75, 40)), neonCyanMat);
   portalRing.rotation.x = -Math.PI / 2;
   portalRing.position.set(0, ORIENTAL_PEARL_POS.podiumY + 0.05, 0);
   pearlGroup.add(portalRing);
@@ -292,109 +367,105 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     new T.MeshPhysicalMaterial({
       color: '#bae6fd',
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.26,
       roughness: 0.08,
       metalness: 0.1,
     })
   );
   const centralGlassShaft = new T.Mesh(
-    trackGeo(new T.CylinderGeometry(3.2, 3.2, 268, 20, 1, true)),
+    trackGeo(new T.CylinderGeometry(2.5, 2.5, 268, 20, 1, true)),
     elevatorShaftGlassMat
   );
   centralGlassShaft.position.y = 135;
   pearlGroup.add(centralGlassShaft);
 
-  // Animated High-Speed Sightseeing Glass Elevator Cab
-  const elevatorCab = new T.Mesh(
-    trackGeo(new T.CylinderGeometry(2.5, 2.5, 4.6, 16)),
-    neonCyanMat
-  );
+  const elevatorCab = new T.Mesh(trackGeo(new T.CylinderGeometry(1.95, 1.95, 4.4, 16)), neonCyanMat);
   elevatorCab.position.y = 12;
   pearlGroup.add(elevatorCab);
 
-  // 1b. Three Vertical 8.4m Main Concrete Columns + Horizontal Connecting Ring Girders
+  // 1b. Slender True-Proportion Triple Vertical Columns (colRadius = 6.9m, Ø5.1m) + 3 Diagonal Legs (Ø4.4m)
   const pearlBatch = new Batch();
-  const colRadius = 10.6;
+  const colRadius = 6.9;
   for (let i = 0; i < 3; i++) {
     const ang = (i * Math.PI * 2) / 3 + Math.PI / 6;
     const cx = Math.cos(ang) * colRadius;
     const cz = Math.sin(ang) * colRadius;
-    pearlBatch.column(concreteMat, cx, 170, cz, 7.6, 336);
+    pearlBatch.column(concreteMat, cx, 170, cz, 5.1, 336);
 
-    // Ground collision around each of the 3 vertical columns (leaving central elevator portal wide open!)
     const wx = ORIENTAL_PEARL_POS.x + cx;
     const wz = ORIENTAL_PEARL_POS.z + cz;
     walls.push({
-      minX: wx - 4.1,
-      maxX: wx + 4.1,
-      minZ: wz - 4.1,
-      maxZ: wz + 4.1,
+      minX: wx - 2.9,
+      maxX: wx + 2.9,
+      minZ: wz - 2.9,
+      maxZ: wz + 2.9,
       minY: -1,
       maxY: 16,
     });
   }
 
-  // Three Giant 7m-Diameter Diagonal Support Struts (anchored at R=53m, meeting core at R=12m, y=78m)
   for (let i = 0; i < 3; i++) {
     const ang = (i * Math.PI * 2) / 3 + Math.PI / 2;
-    const footX = Math.cos(ang) * 53;
-    const footZ = Math.sin(ang) * 53;
-    const topX = Math.cos(ang) * 12;
-    const topZ = Math.sin(ang) * 12;
+    const footX = Math.cos(ang) * 46;
+    const footZ = Math.sin(ang) * 46;
+    const topX = Math.cos(ang) * 8.6;
+    const topZ = Math.sin(ang) * 8.6;
     pearlBatch.beam(
       concreteMat,
       new T.Vector3(footX, 0, footZ),
-      new T.Vector3(topX, 78, topZ),
-      6.6
+      new T.Vector3(topX, 76, topZ),
+      4.4
     );
-    // Ground footing pedestal & collision box
-    pearlBatch.column(podiumGraniteMat, footX, 2.2, footZ, 10.5, 4.4);
+    pearlBatch.column(podiumGraniteMat, footX, 2.0, footZ, 8.2, 4.0);
     const wfx = ORIENTAL_PEARL_POS.x + footX;
     const wfz = ORIENTAL_PEARL_POS.z + footZ;
     walls.push({
-      minX: wfx - 5.4,
-      maxX: wfx + 5.4,
-      minZ: wfz - 5.4,
-      maxZ: wfz + 5.4,
+      minX: wfx - 4.3,
+      maxX: wfx + 4.3,
+      minZ: wfz - 4.3,
+      maxZ: wfz + 4.3,
       minY: -1,
       maxY: 10,
     });
   }
 
-  // Horizontal structural ring girders tying the 3 main columns together
-  for (let y = 26; y <= 326; y += 22) {
-    if ((y > 74 && y < 122) || (y > 252 && y < 296)) continue;
-    const ring = new T.Mesh(
-      trackGeo(new T.TorusGeometry(colRadius, 1.85, 10, 32)),
-      concreteMat
-    );
+  for (let y = 24; y <= 328; y += 19) {
+    if ((y > 72 && y < 120) || (y > 252 && y < 296)) continue;
+    const ring = new T.Mesh(trackGeo(new T.TorusGeometry(colRadius, 1.15, 10, 32)), concreteMat);
     ring.rotation.x = Math.PI / 2;
     ring.position.y = y;
     pearlGroup.add(ring);
   }
   pearlBatch.finish(pearlGroup, true);
 
-  // 1c. Lower Sphere (diameter 50m -> R=25m @ y=98m), 5 Middle Pearls, Upper Sphere (R=22.5m @ y=274m), Space Capsule (R=8.8m @ y=350m)
-  const lowerSphere = new T.Mesh(trackGeo(new T.SphereGeometry(25, 40, 28)), pearlSphereMat);
-  lowerSphere.position.y = 98;
+  // 1c. Lower Sphere (Ø47m -> R=23.5m @ y=95m), 5 Vertical Pearls, Upper Sphere (R=20.8m @ y=274.5m), Space Capsule (R=7.4m @ y=346m)
+  const lowerSphere = new T.Mesh(trackGeo(new T.SphereGeometry(23.5, 40, 28)), pearlSphereMat);
+  lowerSphere.position.y = 95;
   pearlGroup.add(lowerSphere);
 
-  const lowerLedBand = new T.Mesh(trackGeo(new T.TorusGeometry(25.3, 0.65, 10, 48)), neonCyanMat);
-  lowerLedBand.rotation.x = Math.PI / 2;
-  lowerLedBand.position.y = 98;
-  pearlGroup.add(lowerLedBand);
+  const lowerObsBand = new T.Mesh(trackGeo(new T.TorusGeometry(23.7, 0.55, 10, 48)), neonCyanMat);
+  lowerObsBand.rotation.x = Math.PI / 2;
+  lowerObsBand.position.y = 95;
+  pearlGroup.add(lowerObsBand);
 
-  const middlePearlYs = [138, 162, 186, 210, 233];
-  middlePearlYs.forEach((py, idx) => {
-    const ang = idx * 1.15;
-    const px = Math.cos(ang) * 4.2;
-    const pz = Math.sin(ang) * 4.2;
-    const sm = new T.Mesh(trackGeo(new T.SphereGeometry(7.2, 24, 18)), pearlSphereMat);
+  // 5 Middle Pearls aligned along the triple-column shaft
+  const middlePearls: Array<[number, number]> = [
+    [134, 6.4],
+    [157, 6.1],
+    [180, 5.8],
+    [203, 5.6],
+    [226, 5.3],
+  ];
+  middlePearls.forEach(([py, rad], idx) => {
+    const ang = idx * 2.094;
+    const px = Math.cos(ang) * 2.4;
+    const pz = Math.sin(ang) * 2.4;
+    const sm = new T.Mesh(trackGeo(new T.SphereGeometry(rad, 24, 18)), pearlSphereMat);
     sm.position.set(px, py, pz);
     pearlGroup.add(sm);
 
     const halo = new T.Mesh(
-      trackGeo(new T.TorusGeometry(7.4, 0.28, 8, 28)),
+      trackGeo(new T.TorusGeometry(rad + 0.18, 0.22, 8, 28)),
       idx % 2 === 0 ? neonMagentaMat : neonCyanMat
     );
     halo.rotation.x = Math.PI / 2;
@@ -402,48 +473,42 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     pearlGroup.add(halo);
   });
 
-  const upperSphere = new T.Mesh(trackGeo(new T.SphereGeometry(22.5, 40, 28)), pearlSphereMat);
+  const upperSphere = new T.Mesh(trackGeo(new T.SphereGeometry(20.8, 40, 28)), pearlSphereMat);
   upperSphere.position.y = 274.5;
   pearlGroup.add(upperSphere);
 
-  const upperLedBand = new T.Mesh(trackGeo(new T.TorusGeometry(22.8, 0.6, 10, 48)), neonMagentaMat);
-  upperLedBand.rotation.x = Math.PI / 2;
-  upperLedBand.position.y = 274.5;
-  pearlGroup.add(upperLedBand);
+  const upperObsBand = new T.Mesh(trackGeo(new T.TorusGeometry(21.05, 0.5, 10, 48)), neonWarmWhiteMat);
+  upperObsBand.rotation.x = Math.PI / 2;
+  upperObsBand.position.y = 274.5;
+  pearlGroup.add(upperObsBand);
 
-  // 1d. ★ 259m WALKABLE 360° TRANSPARENT GLASS SKYWALK (全透明悬空观光廊!) ★
+  // 1d. ★ 259m WALKABLE 360° TRANSPARENT GLASS SKYWALK ★
   const skyY = ORIENTAL_PEARL_POS.skywalkY;
-  const inR = ORIENTAL_PEARL_POS.skywalkInnerR - 0.3; // 15.5m
-  const outR = ORIENTAL_PEARL_POS.skywalkOuterR + 0.35; // 22.75m
+  const inR = ORIENTAL_PEARL_POS.skywalkInnerR - 0.3;
+  const outR = ORIENTAL_PEARL_POS.skywalkOuterR + 0.35;
 
-  // Crystal-clear structural laminated glass floor so players see 259m straight down to the Huangpu River!
   const skywalkGlassFloorMat = trackMat(
     new T.MeshPhysicalMaterial({
       color: '#e0f2fe',
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.3,
       roughness: 0.06,
       metalness: 0.12,
       side: T.DoubleSide,
       depthWrite: false,
     })
   );
-  const glassFloor = new T.Mesh(
-    trackGeo(new T.RingGeometry(inR, outR, 64, 2)),
-    skywalkGlassFloorMat
-  );
+  const glassFloor = new T.Mesh(trackGeo(new T.RingGeometry(inR, outR, 64, 2)), skywalkGlassFloorMat);
   glassFloor.rotation.x = -Math.PI / 2;
   glassFloor.position.y = skyY - 0.02;
   pearlGroup.add(glassFloor);
 
-  // Radial structural steel glass-frame ribs & outer/inner steel rings (gives unmistakable depth cue when looking down!)
   const skywalkFrameBatch = new Batch();
   for (let i = 0; i < 32; i++) {
     const a = (i * Math.PI * 2) / 32;
     const p0 = new T.Vector3(Math.cos(a) * inR, skyY - 0.08, Math.sin(a) * inR);
     const p1 = new T.Vector3(Math.cos(a) * outR, skyY - 0.08, Math.sin(a) * outR);
-    skywalkFrameBatch.beam(darkSteelMat, p0, p1, 0.16);
-    // Vertical glass railing mullions around outer perimeter
+    skywalkFrameBatch.beam(darkSteelMat, p0, p1, 0.15);
     skywalkFrameBatch.column(
       brightSteelMat,
       Math.cos(a) * outR,
@@ -455,13 +520,12 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   }
   skywalkFrameBatch.finish(pearlGroup, false);
 
-  // Mid-ring steel seam + outer brushed stainless-steel safety handrail
   for (const [r, yOff, rad, mat] of [
     [inR, skyY - 0.06, 0.14, darkSteelMat],
     [(inR + outR) * 0.5, skyY - 0.06, 0.08, darkSteelMat],
-    [outR, skyY - 0.06, 0.18, darkSteelMat],
+    [outR, skyY - 0.06, 0.16, darkSteelMat],
     [outR, skyY + 1.42, 0.075, brightSteelMat],
-    [outR, skyY + 3.45, 0.18, brightSteelMat],
+    [outR, skyY + 3.45, 0.16, brightSteelMat],
   ] as const) {
     const torus = new T.Mesh(trackGeo(new T.TorusGeometry(r, rad, 10, 64)), mat);
     torus.rotation.x = Math.PI / 2;
@@ -469,173 +533,312 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     pearlGroup.add(torus);
   }
 
-  // Curved outer safety glass parapet wall (1.42m tall) & inner observation core cylinder
   const parapetGlass = new T.Mesh(
     trackGeo(new T.CylinderGeometry(outR, outR, 1.42, 64, 1, true)),
     skywalkGlassFloorMat
   );
   parapetGlass.position.y = skyY + 0.71;
-  pearlGroup.add(parapetGlass);
-
-  const innerCoreWall = new T.Mesh(
-    trackGeo(new T.CylinderGeometry(inR, inR, 3.6, 48)),
-    concreteMat
-  );
+  const innerCoreWall = new T.Mesh(trackGeo(new T.CylinderGeometry(inR, inR, 3.6, 48)), concreteMat);
   innerCoreWall.position.y = skyY + 1.75;
-  pearlGroup.add(innerCoreWall);
-
-  // Overhead canopy soffit connecting skywalk to the Upper Sphere belly + warm LED rim
-  const skywalkCeiling = new T.Mesh(
-    trackGeo(new T.RingGeometry(inR, outR + 0.3, 64)),
-    concreteMat
-  );
+  const skywalkCeiling = new T.Mesh(trackGeo(new T.RingGeometry(inR, outR + 0.25, 64)), concreteMat);
   skywalkCeiling.rotation.x = Math.PI / 2;
   skywalkCeiling.position.y = skyY + 3.5;
-  pearlGroup.add(skywalkCeiling);
-
-  const skywalkRimLed = new T.Mesh(
-    trackGeo(new T.TorusGeometry(outR + 0.12, 0.14, 8, 64)),
-    neonCyanMat
-  );
+  const skywalkRimLed = new T.Mesh(trackGeo(new T.TorusGeometry(outR + 0.1, 0.13, 8, 64)), neonCyanMat);
   skywalkRimLed.rotation.x = Math.PI / 2;
   skywalkRimLed.position.y = skyY - 0.12;
-  pearlGroup.add(skywalkRimLed);
+  pearlGroup.add(parapetGlass, innerCoreWall, skywalkCeiling, skywalkRimLed);
 
-  // 1e. Space Capsule (y = 350m) + Tapered 468m Broadcast Antenna Spire & Aviation Strobe
-  const spaceCapsule = new T.Mesh(trackGeo(new T.SphereGeometry(8.8, 28, 20)), pearlSphereMat);
-  spaceCapsule.position.y = 350;
-  pearlGroup.add(spaceCapsule);
-
-  const capsuleRing = new T.Mesh(trackGeo(new T.TorusGeometry(9.1, 0.36, 8, 32)), neonCyanMat);
+  // 1e. Space Capsule (y = 346m) + Slender 468m Broadcast Needle Spire
+  const spaceCapsule = new T.Mesh(trackGeo(new T.SphereGeometry(7.4, 28, 20)), pearlSphereMat);
+  spaceCapsule.position.y = 346;
+  const capsuleRing = new T.Mesh(trackGeo(new T.TorusGeometry(7.65, 0.3, 8, 32)), neonWarmWhiteMat);
   capsuleRing.rotation.x = Math.PI / 2;
-  capsuleRing.position.y = 350;
-  pearlGroup.add(capsuleRing);
-
-  const antennaBase = new T.Mesh(
-    trackGeo(new T.CylinderGeometry(1.8, 4.2, 46, 16)),
-    concreteMat
-  );
-  antennaBase.position.y = 378;
-  pearlGroup.add(antennaBase);
-
-  const antennaMast = new T.Mesh(
-    trackGeo(new T.CylinderGeometry(0.28, 1.7, 67, 12)),
-    brightSteelMat
-  );
-  antennaMast.position.y = 434.5;
-  pearlGroup.add(antennaMast);
-
-  const aviationBeacon = new T.Mesh(
-    trackGeo(new T.SphereGeometry(1.15, 12, 10)),
-    strobeBeaconMat
-  );
+  capsuleRing.position.y = 346;
+  const antennaBase = new T.Mesh(trackGeo(new T.CylinderGeometry(1.4, 3.4, 48, 16)), concreteMat);
+  antennaBase.position.y = 376;
+  const antennaMast = new T.Mesh(trackGeo(new T.CylinderGeometry(0.22, 1.35, 68, 12)), brightSteelMat);
+  antennaMast.position.y = 434;
+  const aviationBeacon = new T.Mesh(trackGeo(new T.SphereGeometry(1.05, 12, 10)), strobeBeaconMat);
   aviationBeacon.position.y = 468.2;
-  pearlGroup.add(aviationBeacon);
+  pearlGroup.add(spaceCapsule, capsuleRing, antennaBase, antennaMast, aviationBeacon);
 
   // =========================================================================
-  // 2. 陆家嘴摩天三件套天际线 (SHANGHAI TOWER 632m · SWFC 492m · JINMAO 420m)
+  // 2. 陆家嘴金融半岛全景摩天建筑群 (DAY/NIGHT SEPARATED GLASS + UNOBSTRUCTED POSTCARD SIGHTLINES!)
   // =========================================================================
-  const shTowerTex = makeSkyscraperCurtainTexture('#16324f', '#7dd3fc', 28, 72);
-  const swfcTex = makeSkyscraperCurtainTexture('#13294b', '#bae6fd', 24, 68);
-  const jinmaoTex = makeSkyscraperCurtainTexture('#1f2937', '#fde68a', 20, 60);
-  disposables.push(shTowerTex, swfcTex, jinmaoTex);
+  const shTowerPair = makeCurtainWallPair('#5685a8', '#2d5373', '#1c354d', '#d8f3fc', 'rgba(224,242,254,0.38)', 36, 16, 1, 1);
+  const swfcPair = makeCurtainWallPair('#3a618c', '#1f3b5c', '#13263d', '#e0f2fe', 'rgba(186,230,253,0.32)', 32, 16, 1, 1);
+  const jinmaoPair = makeCurtainWallPair('#5b6b7d', '#374454', '#222b38', '#fef3c7', 'rgba(226,232,240,0.48)', 24, 14, 1, 1);
+  const silverPair = makeCurtainWallPair('#4b6b88', '#2b4359', '#1b2c3d', '#e2e8f0', 'rgba(203,213,225,0.35)', 28, 46, 1, 1);
+  const warmPair = makeCurtainWallPair('#7a6b52', '#4f4433', '#30291e', '#fde68a', 'rgba(234,209,158,0.38)', 24, 44, 1, 1);
+  const auroraLedTex = makeAuroraGoldScreenTexture();
+  disposables.push(
+    shTowerPair.dayMap,
+    shTowerPair.nightMap,
+    swfcPair.dayMap,
+    swfcPair.nightMap,
+    jinmaoPair.dayMap,
+    jinmaoPair.nightMap,
+    silverPair.dayMap,
+    silverPair.nightMap,
+    warmPair.dayMap,
+    warmPair.nightMap,
+    auroraLedTex
+  );
 
   const shTowerMat = trackMat(
     new T.MeshStandardMaterial({
-      map: shTowerTex,
-      roughness: 0.18,
+      map: shTowerPair.dayMap,
+      roughness: 0.14,
       metalness: 0.72,
-      emissive: new T.Color('#38bdf8'),
-      emissiveMap: shTowerTex,
-      emissiveIntensity: 0.25,
+      emissive: new T.Color('#ffffff'),
+      emissiveMap: shTowerPair.nightMap,
+      emissiveIntensity: 0.0,
     })
   );
   const swfcMat = trackMat(
     new T.MeshStandardMaterial({
-      map: swfcTex,
-      roughness: 0.16,
-      metalness: 0.78,
-      emissive: new T.Color('#60a5fa'),
-      emissiveMap: swfcTex,
-      emissiveIntensity: 0.25,
+      map: swfcPair.dayMap,
+      roughness: 0.14,
+      metalness: 0.76,
+      emissive: new T.Color('#ffffff'),
+      emissiveMap: swfcPair.nightMap,
+      emissiveIntensity: 0.0,
     })
   );
   const jinmaoMat = trackMat(
     new T.MeshStandardMaterial({
-      map: jinmaoTex,
+      map: jinmaoPair.dayMap,
+      roughness: 0.2,
+      metalness: 0.72,
+      emissive: new T.Color('#ffffff'),
+      emissiveMap: jinmaoPair.nightMap,
+      emissiveIntensity: 0.0,
+    })
+  );
+  const silverTowerMat = trackMat(
+    new T.MeshStandardMaterial({
+      map: silverPair.dayMap,
+      roughness: 0.18,
+      metalness: 0.7,
+      emissive: new T.Color('#ffffff'),
+      emissiveMap: silverPair.nightMap,
+      emissiveIntensity: 0.0,
+    })
+  );
+  const warmTowerMat = trackMat(
+    new T.MeshStandardMaterial({
+      map: warmPair.dayMap,
       roughness: 0.24,
+      metalness: 0.58,
+      emissive: new T.Color('#ffffff'),
+      emissiveMap: warmPair.nightMap,
+      emissiveIntensity: 0.0,
+    })
+  );
+  const auroraScreenMat = trackMat(
+    new T.MeshStandardMaterial({
+      map: auroraLedTex,
+      emissive: new T.Color('#f59e0b'),
+      emissiveMap: auroraLedTex,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    })
+  );
+  const globeGlassMat = trackMat(
+    new T.MeshStandardMaterial({
+      color: '#0e7490',
+      roughness: 0.16,
       metalness: 0.68,
-      emissive: new T.Color('#fbbf24'),
-      emissiveMap: jinmaoTex,
-      emissiveIntensity: 0.28,
+      emissive: new T.Color('#0891b2'),
+      emissiveIntensity: 0.2,
     })
   );
 
-  // 2a. Shanghai Tower (上海中心大厦 — 120° helical twisting glass tiers, 520m visual crown at (362, 92))
+  const lujiazuiBatch = new Batch();
+
+  // 2a. 上海中心大厦 (Shanghai Tower — Full 632m Tallest Peak @ (542, +88), Unobstructed South-Center Peak!)
   const shTowerGroup = new T.Group();
-  shTowerGroup.position.set(362, 0, 92);
+  shTowerGroup.position.set(542, 0, 88);
   group.add(shTowerGroup);
-  const shTiers = 16;
-  const shTotalH = 520;
-  for (let i = 0; i < shTiers; i++) {
-    const t = i / shTiers;
-    const h = shTotalH / shTiers;
-    const r0 = 28 * (1 - t * 0.48);
-    const r1 = 28 * (1 - ((i + 1) / shTiers) * 0.48);
-    const seg = new T.Mesh(trackGeo(new T.CylinderGeometry(r1, r0, h + 0.4, 7)), shTowerMat);
-    seg.position.y = i * h + h * 0.5;
-    seg.rotation.y = t * ((120 * Math.PI) / 180);
+  const shSegs = 24;
+  const shTotalH = 632;
+  const segH = shTotalH / shSegs;
+  for (let i = 0; i < shSegs; i++) {
+    const t0 = i / shSegs;
+    const t1 = (i + 1) / shSegs;
+    const r0 = 33 * (1 - t0 * 0.44);
+    const r1 = 33 * (1 - t1 * 0.44);
+    const isSkyLobby = i > 0 && i % 3 === 0;
+    const seg = new T.Mesh(
+      trackGeo(new T.CylinderGeometry(r1, r0, segH - (isSkyLobby ? 1.8 : 0.1), 9)),
+      shTowerMat
+    );
+    seg.position.y = i * segH + segH * 0.5;
+    seg.rotation.y = t0 * ((120 * Math.PI) / 180);
+    seg.scale.set(1.08, 1, 0.92);
     shTowerGroup.add(seg);
+
+    if (isSkyLobby) {
+      const darkRecess = new T.Mesh(
+        trackGeo(new T.CylinderGeometry(r0 * 0.92, r0 * 0.92, 2.2, 18)),
+        darkSteelMat
+      );
+      darkRecess.position.y = i * segH;
+      shTowerGroup.add(darkRecess);
+    }
   }
-  const shCrownLed = new T.Mesh(trackGeo(new T.TorusGeometry(14.8, 0.55, 8, 28)), neonCyanMat);
-  shCrownLed.rotation.x = Math.PI / 2;
-  shCrownLed.position.y = shTotalH;
-  shTowerGroup.add(shCrownLed);
-  walls.push({ minX: 332, maxX: 392, minZ: 62, maxZ: 122, minY: -1, maxY: 40 });
+  const shCrownHalo = new T.Mesh(trackGeo(new T.TorusGeometry(18.2, 0.55, 8, 28)), neonCyanMat);
+  shCrownHalo.rotation.x = Math.PI / 2;
+  shCrownHalo.rotation.z = 0.14;
+  shCrownHalo.position.y = shTotalH - 4;
+  shTowerGroup.add(shCrownHalo);
+  walls.push({ minX: 508, maxX: 576, minZ: 54, maxZ: 122, minY: -1, maxY: 60 });
 
-  // 2b. Shanghai World Financial Center (环球金融中心 — Iconic open trapezoidal sky-portal crown at (382, -32))
+  // 2b. 上海环球金融中心 (SWFC — 492m Sculpted Diagonal Glass Blade + 474m Trapezoidal Skybridge Aperture @ (596, +38))
   const swfcGroup = new T.Group();
-  swfcGroup.position.set(382, 0, -32);
-  swfcGroup.rotation.y = 0.28;
+  swfcGroup.position.set(596, 0, 38);
+  swfcGroup.rotation.y = 0.34;
   group.add(swfcGroup);
-  const swfcBody = new T.Mesh(trackGeo(new T.BoxGeometry(44, 348, 36)), swfcMat);
-  swfcBody.position.y = 174;
-  swfcGroup.add(swfcBody);
-  // Left & right blade pillars around the famous open trapezoid portal (y = 348..412m) + top bridge bar (y = 412..426m)
-  const swfcLeftPillar = new T.Mesh(trackGeo(new T.BoxGeometry(10.5, 64, 18)), swfcMat);
-  swfcLeftPillar.position.set(-16.5, 380, 0);
-  const swfcRightPillar = new T.Mesh(trackGeo(new T.BoxGeometry(10.5, 64, 18)), swfcMat);
-  swfcRightPillar.position.set(16.5, 380, 0);
-  const swfcTopBridge = new T.Mesh(trackGeo(new T.BoxGeometry(44, 14, 18)), swfcMat);
-  swfcTopBridge.position.set(0, 419, 0);
-  const swfcPortalTrim = new T.Mesh(trackGeo(new T.BoxGeometry(24, 1.4, 18.6)), neonCyanMat);
-  swfcPortalTrim.position.set(0, 411.5, 0);
-  swfcGroup.add(swfcLeftPillar, swfcRightPillar, swfcTopBridge, swfcPortalTrim);
-  walls.push({ minX: 356, maxX: 408, minZ: -58, maxZ: -6, minY: -1, maxY: 40 });
+  for (let s = 0; s < 10; s++) {
+    const t = s / 10;
+    const h = 41.8;
+    const w = 52 - t * 6;
+    const d = 52 - t * 24;
+    const blk = new T.Mesh(trackGeo(new T.BoxGeometry(w, h + 0.3, d)), swfcMat);
+    blk.position.y = s * h + h * 0.5;
+    swfcGroup.add(blk);
+  }
+  const swfcLeft = new T.Mesh(trackGeo(new T.BoxGeometry(11.5, 74, 26)), swfcMat);
+  swfcLeft.position.set(-17.2, 455, 0);
+  const swfcRight = new T.Mesh(trackGeo(new T.BoxGeometry(11.5, 74, 26)), swfcMat);
+  swfcRight.position.set(17.2, 455, 0);
+  const swfcTopCap = new T.Mesh(trackGeo(new T.BoxGeometry(46, 15, 26)), swfcMat);
+  swfcTopCap.position.set(0, 484.5, 0);
+  const swfcSkybridge = new T.Mesh(trackGeo(new T.BoxGeometry(24, 2.2, 26.5)), neonCyanMat);
+  swfcSkybridge.position.set(0, 474, 0);
+  swfcGroup.add(swfcLeft, swfcRight, swfcTopCap, swfcSkybridge);
+  walls.push({ minX: 568, maxX: 624, minZ: 10, maxZ: 66, minY: -1, maxY: 60 });
 
-  // 2c. Jinmao Tower (金茂大厦 — 13-tier Chinese pagoda Art-Deco setbacks + glowing spire at (334, -96))
+  // 2c. 金茂大厦 (Jin Mao Tower — 420.5m 13-Tier Silver-Stainless-Steel Neo-Art-Deco Pagoda @ (506, +8), Unobstructed Center Sightline!)
   const jinmaoGroup = new T.Group();
-  jinmaoGroup.position.set(334, 0, -96);
+  jinmaoGroup.position.set(506, 0, 8);
   group.add(jinmaoGroup);
   let jmY = 0;
-  for (let tier = 0; tier < 10; tier++) {
-    const h = 38 - tier * 1.9;
-    const w = 38 * Math.pow(0.91, tier);
-    const blk = new T.Mesh(trackGeo(new T.BoxGeometry(w, h, w)), jinmaoMat);
-    blk.position.y = jmY + h * 0.5;
-    jinmaoGroup.add(blk);
-    const lattice = new T.Mesh(
-      trackGeo(new T.BoxGeometry(w + 1.1, 1.1, w + 1.1)),
-      brightSteelMat
-    );
-    lattice.position.y = jmY + h;
-    jinmaoGroup.add(lattice);
+  for (let tier = 0; tier < 12; tier++) {
+    const h = 34.5 - tier * 1.15;
+    const w = 46 * Math.pow(0.935, tier);
+    const core = new T.Mesh(trackGeo(new T.BoxGeometry(w, h, w * 0.82)), jinmaoMat);
+    core.position.y = jmY + h * 0.5;
+    const cross = new T.Mesh(trackGeo(new T.BoxGeometry(w * 0.82, h, w)), jinmaoMat);
+    cross.position.y = jmY + h * 0.5;
+    jinmaoGroup.add(core, cross);
+
+    lujiazuiBatch.box(brightSteelMat, 506, jmY + h, 8, w + 1.5, 1.15, w + 1.5);
     jmY += h;
   }
-  const jmSpire = new T.Mesh(trackGeo(new T.ConeGeometry(5.5, 56, 8)), brightSteelMat);
-  jmSpire.position.y = jmY + 28;
+  for (let cTier = 0; cTier < 4; cTier++) {
+    const cw = 18 - cTier * 3.6;
+    const ch = 6.5;
+    const crownBox = new T.Mesh(trackGeo(new T.BoxGeometry(cw, ch, cw)), neonWarmWhiteMat);
+    crownBox.position.y = jmY + cTier * ch + ch * 0.5;
+    jinmaoGroup.add(crownBox);
+  }
+  const jmSpire = new T.Mesh(trackGeo(new T.ConeGeometry(2.2, 46, 8)), brightSteelMat);
+  jmSpire.position.y = jmY + 26 + 23;
   jinmaoGroup.add(jmSpire);
-  walls.push({ minX: 312, maxX: 356, minZ: -118, maxZ: -74, minY: -1, maxY: 40 });
+  walls.push({ minX: 481, maxX: 531, minZ: -17, maxZ: 33, minY: -1, maxY: 60 });
+
+  // 2d. 上海国际会议中心 (Shanghai International Convention Center — Twin Riverfront Glass Globes @ (252, -124))
+  lujiazuiBatch.box(silverTowerMat, 254, 12, -124, 30, 24, 82);
+  const globeN = new T.Mesh(trackGeo(new T.SphereGeometry(14.0, 28, 20)), globeGlassMat);
+  globeN.position.set(248, 25, -148);
+  const globeS = new T.Mesh(trackGeo(new T.SphereGeometry(11.8, 28, 20)), globeGlassMat);
+  globeS.position.set(248, 22, -98);
+  group.add(globeN, globeS);
+  walls.push({ minX: 234, maxX: 272, minZ: -168, maxZ: -80, minY: -1, maxY: 42 });
+
+  // 2e. 正大广场 (Super Brand Mall — Low 26m Riverfront Podium @ (272, -26), Preserving Open Lujiazui Central Park Sightline to Trio!)
+  lujiazuiBatch.box(warmTowerMat, 272, 13, -26, 40, 26, 86);
+  lujiazuiBatch.box(neonWarmWhiteMat, 251.6, 22, -26, 0.8, 1.4, 78);
+  walls.push({ minX: 251, maxX: 294, minZ: -70, maxZ: 18, minY: -1, maxY: 28 });
+
+  // 2f. 震旦国际大厦 (Aurora Plaza — 180m Champagne-Gold Waterfront Icon + Giant Amber LED Screen @ (256, +126))
+  lujiazuiBatch.box(warmTowerMat, 256, 88, 126, 34, 176, 42);
+  lujiazuiBatch.box(neonWarmWhiteMat, 256, 178, 126, 28, 4, 36);
+  const auroraScreen = new T.Mesh(trackGeo(new T.PlaneGeometry(32, 56)), auroraScreenMat);
+  auroraScreen.position.set(238.7, 94, 126);
+  auroraScreen.rotation.y = -Math.PI / 2;
+  group.add(auroraScreen);
+  walls.push({ minX: 238, maxX: 274, minZ: 104, maxZ: 148, minY: -1, maxY: 50 });
+
+  // 2g. 花旗集团大厦 (Citigroup Tower — 180m Silver Curtain-Wall Tower @ (262, +188))
+  lujiazuiBatch.box(silverTowerMat, 262, 90, 188, 36, 180, 42);
+  lujiazuiBatch.box(neonCyanMat, 243.7, 172, 188, 0.9, 14, 38);
+  walls.push({ minX: 243, maxX: 281, minZ: 166, maxZ: 210, minY: -1, maxY: 50 });
+
+  // 2h. 上海国金中心双子塔 (Shanghai IFC North 260m & South 250m Diamond-Crown Towers @ (468, -148) & (482, -92))
+  for (const [ix, iz, ih] of [
+    [468, -148, 260],
+    [482, -92, 248],
+  ] as const) {
+    lujiazuiBatch.box(silverTowerMat, ix, ih * 0.5, iz, 40, ih, 40, Math.PI / 4);
+    lujiazuiBatch.box(neonCyanMat, ix, ih + 1.5, iz, 32, 3, 32, Math.PI / 4);
+    walls.push({ minX: ix - 25, maxX: ix + 25, minZ: iz - 25, maxZ: iz + 25, minY: -1, maxY: 50 });
+  }
+
+  // 2i. 南北两翼陆家嘴完整金融摩天群
+  const secondaryLujiazui: Array<{
+    x: number;
+    z: number;
+    w: number;
+    d: number;
+    h: number;
+    warm?: boolean;
+    crown: 'flat_led' | 'spire' | 'classical_dome' | 'slanted';
+  }> = [
+    // North Wing (Z = -295 .. -195)
+    { x: 262, z: -202, w: 36, d: 30, h: 148, warm: true, crown: 'flat_led' }, // 浦东香格里拉紫金楼
+    { x: 278, z: -246, w: 36, d: 34, h: 176, crown: 'slanted' }, // 香格里拉浦江楼
+    { x: 356, z: -222, w: 38, d: 36, h: 228, crown: 'spire' }, // 交通银行金融大厦
+    { x: 405, z: -188, w: 38, d: 38, h: 172, warm: true, crown: 'classical_dome' }, // 平安金融大厦罗马穹顶
+    { x: 535, z: -202, w: 42, d: 40, h: 226, crown: 'flat_led' }, // 中银大厦
+    // South Wing (Z = +240 .. +330)
+    { x: 274, z: 246, w: 38, d: 36, h: 208, crown: 'slanted' }, // 招商银行上海大厦
+    { x: 288, z: 298, w: 36, d: 36, h: 186, warm: true, crown: 'flat_led' }, // 时代金融中心江景塔
+    { x: 392, z: 212, w: 40, d: 38, h: 218, crown: 'flat_led' }, // 太平金融大厦
+    { x: 442, z: 268, w: 42, d: 38, h: 262, crown: 'spire' }, // 裕景国际主塔
+    { x: 515, z: 238, w: 38, d: 38, h: 196, warm: true, crown: 'flat_led' }, // 未来资产群楼
+  ];
+
+  for (const t of secondaryLujiazui) {
+    const mat = t.warm ? warmTowerMat : silverTowerMat;
+    lujiazuiBatch.box(mat, t.x, t.h * 0.5, t.z, t.d, t.h, t.w);
+    if (t.crown === 'flat_led') {
+      lujiazuiBatch.box(t.warm ? neonWarmWhiteMat : neonCyanMat, t.x, t.h + 1.2, t.z, t.d + 0.6, 2.2, t.w + 0.6);
+    } else if (t.crown === 'spire') {
+      lujiazuiBatch.box(neonCyanMat, t.x, t.h + 4, t.z, t.d * 0.55, 8, t.w * 0.55);
+      lujiazuiBatch.column(brightSteelMat, t.x, t.h + 22, t.z, 1.2, 28);
+    } else if (t.crown === 'classical_dome') {
+      const dm = new T.Mesh(
+        trackGeo(new T.SphereGeometry(t.w * 0.34, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2)),
+        podiumGraniteMat
+      );
+      dm.position.set(t.x, t.h, t.z);
+      group.add(dm);
+    } else {
+      lujiazuiBatch.box(neonCyanMat, t.x - t.d * 0.25, t.h + 5, t.z, t.d * 0.45, 10, t.w);
+    }
+    walls.push({
+      minX: t.x - t.d * 0.5,
+      maxX: t.x + t.d * 0.5,
+      minZ: t.z - t.w * 0.5,
+      maxZ: t.z + t.w * 0.5,
+      minY: -1,
+      maxY: 45,
+    });
+  }
+
+  lujiazuiBatch.finish(group, true);
 
   // =========================================================================
   // 3. 上海迪士尼度假区 (SHANGHAI DISNEYLAND: MICKEY PLAZA · CAROUSEL · CASTLE · TRON)
@@ -682,10 +885,10 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     })
   );
 
-  // 3a. Mickey Floral Welcome Parterre & Archway (X = 568, Z = 0)
+  // 3a. Mickey Floral Welcome Parterre
   const mickeySlope = new T.Group();
   mickeySlope.position.set(DISNEY_POS.mickeyPlazaX, 0.15, DISNEY_POS.mickeyPlazaZ);
-  mickeySlope.rotation.z = 0.26; // Tilted toward guests arriving from west
+  mickeySlope.rotation.z = 0.26;
   disneyGroup.add(mickeySlope);
 
   const lawnMat = trackMat(stone('#2e7d32', 0.88));
@@ -694,15 +897,13 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
 
   const mound = new T.Mesh(trackGeo(new T.CylinderGeometry(11, 12.5, 1.4, 32)), lawnMat);
   mound.position.y = 0.7;
-  mickeySlope.add(mound);
-  // Mickey floral face & twin ears inlaid on the sloped lawn
   const faceDisc = new T.Mesh(trackGeo(new T.CylinderGeometry(4.4, 4.4, 0.22, 24)), floralCreamMat);
   faceDisc.position.set(0, 1.45, 0);
   const earL = new T.Mesh(trackGeo(new T.CylinderGeometry(2.7, 2.7, 0.24, 20)), floralRedMat);
   earL.position.set(-3.4, 1.46, -3.6);
   const earR = new T.Mesh(trackGeo(new T.CylinderGeometry(2.7, 2.7, 0.24, 20)), floralRedMat);
   earR.position.set(3.4, 1.46, -3.6);
-  mickeySlope.add(faceDisc, earL, earR);
+  mickeySlope.add(mound, faceDisc, earL, earR);
   walls.push({
     minX: DISNEY_POS.mickeyPlazaX - 11.5,
     maxX: DISNEY_POS.mickeyPlazaX + 11.5,
@@ -712,7 +913,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     maxY: 4,
   });
 
-  // 3b. Fantasia Carousel (幻想曲旋转木马 — Rotating Canopy & 16 Bobbing Carousel Horses at (638, 68))
+  // 3b. Fantasia Carousel
   const carouselBase = new T.Group();
   carouselBase.position.set(DISNEY_POS.carouselX, 0.15, DISNEY_POS.carouselZ);
   disneyGroup.add(carouselBase);
@@ -722,12 +923,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     podiumGraniteMat
   );
   carouselPlinth.position.y = 0.42;
-  carouselBase.add(carouselPlinth);
-
-  const carouselRoof = new T.Mesh(
-    trackGeo(new T.ConeGeometry(11.8, 5.4, 32)),
-    royalBlueRoofMat
-  );
+  const carouselRoof = new T.Mesh(trackGeo(new T.ConeGeometry(11.8, 5.4, 32)), royalBlueRoofMat);
   carouselRoof.position.y = 8.4;
   const carouselCrownTrim = new T.Mesh(
     trackGeo(new T.TorusGeometry(11.5, 0.35, 10, 36)),
@@ -737,7 +933,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   carouselCrownTrim.position.y = 5.75;
   const carouselFinial = new T.Mesh(trackGeo(new T.SphereGeometry(0.95, 16, 12)), goldFinialMat);
   carouselFinial.position.y = 11.3;
-  carouselBase.add(carouselRoof, carouselCrownTrim, carouselFinial);
+  carouselBase.add(carouselPlinth, carouselRoof, carouselCrownTrim, carouselFinial);
 
   const carouselSpinner = new T.Group();
   carouselSpinner.position.y = 0.85;
@@ -750,7 +946,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   centerMirrorColumn.position.y = 2.45;
   carouselSpinner.add(centerMirrorColumn);
 
-  const carouselHorses: Array<{ mesh: T.Group; baseR: number; ang: number; phase: number }> = [];
+  const carouselHorses: Array<{ mesh: T.Group; phase: number }> = [];
   const horsePalette = ['#ffffff', '#fde68a', '#fbcfe8', '#bae6fd'];
   const horseBodyGeo = trackGeo(new T.CapsuleGeometry(0.32, 0.95, 6, 12));
   const horseHeadGeo = trackGeo(new T.ConeGeometry(0.24, 0.62, 10));
@@ -769,7 +965,6 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
 
     const horse = new T.Group();
     horse.position.set(px, 1.8, pz);
-    // Face tangent to rotation direction
     horse.rotation.y = -ang;
     const hMat = trackMat(stone(horsePalette[i % horsePalette.length], 0.35, 0.08));
     const body = new T.Mesh(horseBodyGeo, hMat);
@@ -781,7 +976,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     saddle.position.set(0, 0.26, -0.05);
     horse.add(body, neck, saddle);
     carouselSpinner.add(horse);
-    carouselHorses.push({ mesh: horse, baseR: r, ang, phase: i * 0.78 });
+    carouselHorses.push({ mesh: horse, phase: i * 0.78 });
   }
   walls.push({
     minX: DISNEY_POS.carouselX - 11.4,
@@ -792,21 +987,17 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     maxY: 8,
   });
 
-  // 3c. ★ ENCHANTED STORYBOOK CASTLE (奇幻童话城堡 — 60m Tall + Walk-In Royal Mosaic Rotunda!) ★
+  // 3c. Enchanted Storybook Castle (60m Tall + Walk-In Royal Rotunda)
   const cx = DISNEY_POS.castleX;
   const cz = DISNEY_POS.castleZ;
-  const cy = DISNEY_POS.castleFloorY; // 1.5m island terrace above -1.35m moat
+  const cy = DISNEY_POS.castleFloorY;
   const castleGroup = new T.Group();
   castleGroup.position.set(cx, 0, cz);
   disneyGroup.add(castleGroup);
 
   const castleBatch = new Batch();
-
-  // Castle Island Granite Foundation (68m × 62m rising out of the mirror-water moat from y=-3.2m to y=1.5m)
   castleBatch.box(podiumGraniteMat, 0, -0.85, 0, 66, 4.7, 60);
-  // White Marble Royal Bridge across the South Moat (local z = +30 .. +58, width 14m)
   castleBatch.box(castleWallMat, 0, 0.4, 44, 14.5, 2.2, 28);
-  // Bridge stone balustrades & golden lantern posts
   for (const side of [-1, 1]) {
     castleBatch.box(castleWallMat, side * 7.0, cy + 0.55, 43, 0.7, 1.1, 26);
     for (let bz = 32; bz <= 54; bz += 7.3) {
@@ -815,27 +1006,22 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     }
   }
 
-  // Walk-In Royal Rotunda Walls (local x ∈ [-14, +14], z ∈ [-14, +14], floor at cy=1.5m)
-  // Front South Wall (z = +13) split left/right leaving an 8.4m-wide × 9.5m-tall Grand Entrance Archway!
   castleBatch.box(castleWallMat, -9.8, cy + 7.5, 13, 9.6, 15, 2.6);
   castleBatch.box(castleWallMat, 9.8, cy + 7.5, 13, 9.6, 15, 2.6);
-  castleBatch.box(castleWallMat, 0, cy + 12.2, 13, 10.4, 5.6, 2.8); // Upper lintel over portal
-  castleBatch.box(goldFinialMat, 0, cy + 9.6, 14.4, 9.2, 0.75, 0.6); // Gilded portal crown molding
-  // Gilded Gothic Entrance Arch & Royal Rose Medallion + Flanking Lancet Windows on South Facade
+  castleBatch.box(castleWallMat, 0, cy + 12.2, 13, 10.4, 5.6, 2.8);
+  castleBatch.box(goldFinialMat, 0, cy + 9.6, 14.4, 9.2, 0.75, 0.6);
+
   const portalArch = new T.Mesh(
     trackGeo(new T.TorusGeometry(4.3, 0.42, 10, 28, Math.PI)),
     goldFinialMat
   );
   portalArch.position.set(0, cy + 9.4, 14.35);
-  const roseMedallion = new T.Mesh(
-    trackGeo(new T.CircleGeometry(2.3, 24)),
-    royalBlueRoofMat
-  );
+  const roseMedallion = new T.Mesh(trackGeo(new T.CircleGeometry(2.3, 24)), royalBlueRoofMat);
   roseMedallion.position.set(0, cy + 17.5, 7.15);
   const roseRim = new T.Mesh(trackGeo(new T.TorusGeometry(2.35, 0.22, 8, 28)), goldFinialMat);
   roseRim.position.set(0, cy + 17.5, 7.2);
   castleGroup.add(portalArch, roseMedallion, roseRim);
-  // Gilded crenellation trim bands & side lancet windows
+
   castleBatch.box(goldFinialMat, 0, cy + 15.1, 13.2, 28.8, 0.55, 2.9);
   castleBatch.box(goldFinialMat, 0, cy + 26.6, -2, 20.6, 0.55, 18.6);
   for (const lx of [-9.8, 9.8]) {
@@ -843,34 +1029,25 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     castleBatch.box(goldFinialMat, lx, cy + 11.3, 14.42, 2.4, 0.35, 0.22);
   }
 
-  // North Rear Keep Wall (z = -13, solid)
   castleBatch.box(castleWallMat, 0, cy + 9.5, -13, 28.6, 19, 2.8);
-  // West & East Side Walls (x = ±13) with open 6.4m-wide side loggia archways!
   for (const sx of [-13, 13]) {
     castleBatch.box(castleWallMat, sx, cy + 7.5, -8.8, 2.6, 15, 9.6);
     castleBatch.box(castleWallMat, sx, cy + 7.5, 8.8, 2.6, 15, 9.6);
     castleBatch.box(castleWallMat, sx, cy + 12.2, 0, 2.6, 5.6, 8.4);
   }
 
-  // Accurate 3D Collision WallBoxes for the Castle Keep (leaving South Entrance & East/West Loggias completely walkable!)
-  // South-left & South-right piers
   walls.push(
     { minX: cx - 14.8, maxX: cx - 4.4, minZ: cz + 11.4, maxZ: cz + 14.6, minY: 0, maxY: 18 },
     { minX: cx + 4.4, maxX: cx + 14.8, minZ: cz + 11.4, maxZ: cz + 14.6, minY: 0, maxY: 18 },
-    // North rear wall
     { minX: cx - 14.8, maxX: cx + 14.8, minZ: cz - 14.6, maxZ: cz - 11.4, minY: 0, maxY: 22 },
-    // West north/south piers
     { minX: cx - 14.6, maxX: cx - 11.4, minZ: cz - 14.2, maxZ: cz - 3.6, minY: 0, maxY: 18 },
     { minX: cx - 14.6, maxX: cx - 11.4, minZ: cz + 3.6, maxZ: cz + 14.2, minY: 0, maxY: 18 },
-    // East north/south piers
     { minX: cx + 11.4, maxX: cx + 14.6, minZ: cz - 14.2, maxZ: cz - 3.6, minY: 0, maxY: 18 },
     { minX: cx + 11.4, maxX: cx + 14.6, minZ: cz + 3.6, maxZ: cz + 14.2, minY: 0, maxY: 18 },
-    // Bridge side balustrades
     { minX: cx - 7.6, maxX: cx - 6.4, minZ: cz + 29, maxZ: cz + 57, minY: 0, maxY: 4 },
     { minX: cx + 6.4, maxX: cx + 7.6, minZ: cz + 29, maxZ: cz + 57, minY: 0, maxY: 4 }
   );
 
-  // Upper Tiered Bavarian Keep Setbacks & Multi-Tower Cluster reaching 60.0m!
   castleBatch.box(castleWallMat, 0, cy + 20.5, -2, 20, 12, 18);
   castleBatch.box(castleWallMat, 0, cy + 29.5, -3, 12.5, 10, 12.5);
 
@@ -883,21 +1060,13 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     spireH: number
   ) => {
     castleBatch.column(castleWallMat, tx, baseY + shaftH * 0.5, tz, radius * 2, shaftH);
-    // Battlement corbel ring
     castleBatch.column(castleWallMat, tx, baseY + shaftH + 0.45, tz, radius * 2.22, 0.9);
-    const spire = new T.Mesh(
-      trackGeo(new T.ConeGeometry(radius * 1.18, spireH, 16)),
-      royalBlueRoofMat
-    );
+    const spire = new T.Mesh(trackGeo(new T.ConeGeometry(radius * 1.18, spireH, 16)), royalBlueRoofMat);
     spire.position.set(tx, baseY + shaftH + 0.9 + spireH * 0.5, tz);
     spire.castShadow = true;
     castleGroup.add(spire);
 
-    // 24K Gilded Chinese Peony / Lotus Finial Crown!
-    const finialStem = new T.Mesh(
-      trackGeo(new T.CylinderGeometry(0.08, 0.14, 2.2, 8)),
-      goldFinialMat
-    );
+    const finialStem = new T.Mesh(trackGeo(new T.CylinderGeometry(0.08, 0.14, 2.2, 8)), goldFinialMat);
     finialStem.position.set(tx, baseY + shaftH + 0.9 + spireH + 1.0, tz);
     const peonyOrb = new T.Mesh(
       trackGeo(new T.SphereGeometry(Math.max(0.32, radius * 0.18), 12, 10)),
@@ -907,8 +1076,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     castleGroup.add(finialStem, peonyOrb);
   };
 
-  // Grand 60m Sovereign Peony Main Tower + 10 Asymmetric Fairy-Tale Flanking Turrets!
-  addCastleTurret(0, -4, cy + 33, 4.1, 11.5, 13.0); // Apex reaches 1.5 + 33 + 11.5 + 0.9 + 13.0 + 2.1 = 62.0m!
+  addCastleTurret(0, -4, cy + 33, 4.1, 11.5, 13.0);
   addCastleTurret(-7.2, 5.5, cy + 22, 2.7, 10.5, 10.2);
   addCastleTurret(7.4, 4.8, cy + 24, 2.9, 11.5, 11.0);
   addCastleTurret(-14.2, 13.8, cy, 3.3, 19.5, 9.5);
@@ -922,22 +1090,16 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
 
   castleBatch.finish(castleGroup, true);
 
-  // Walk-In Royal Rotunda Interior Masterpieces:
-  // 1) Compass-Star Marble Floor Medallion
   const rotundaFloor = new T.Mesh(
     trackGeo(new T.CylinderGeometry(11.6, 11.6, 0.08, 32)),
     trackMat(stone('#f5ebe0', 0.32, 0.06))
   );
   rotundaFloor.position.set(0, cy + 0.04, 0);
-  const goldCompassRing = new T.Mesh(
-    trackGeo(new T.RingGeometry(4.2, 4.75, 32)),
-    goldFinialMat
-  );
+  const goldCompassRing = new T.Mesh(trackGeo(new T.RingGeometry(4.2, 4.75, 32)), goldFinialMat);
   goldCompassRing.rotation.x = -Math.PI / 2;
   goldCompassRing.position.set(0, cy + 0.09, 0);
   castleGroup.add(rotundaFloor, goldCompassRing);
 
-  // 2) Four Illuminated Four-Seasons Princess Mosaic Murals inside the Royal Rotunda
   [0, 1, 2].forEach((mIdx) => {
     const mosaicTex = makeStainedGlassMosaicTexture(mIdx * 95);
     disposables.push(mosaicTex);
@@ -955,7 +1117,6 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     castleGroup.add(panel);
   });
 
-  // 3) Suspended Royal Crystal & Gold Chandelier + Illuminated Golden Storybook Centerpiece
   const chandelier = new T.Group();
   chandelier.position.set(0, cy + 12.6, 0);
   const chStem = new T.Mesh(trackGeo(new T.CylinderGeometry(0.08, 0.08, 5.2, 8)), goldFinialMat);
@@ -968,16 +1129,9 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   chandelier.add(chStem, chRing1, chRing2);
   castleGroup.add(chandelier);
 
-  // Golden Storybook Plinth at (0, cy, -3.5)
-  const bookPedestal = new T.Mesh(
-    trackGeo(new T.CylinderGeometry(1.05, 1.35, 1.15, 16)),
-    goldFinialMat
-  );
+  const bookPedestal = new T.Mesh(trackGeo(new T.CylinderGeometry(1.05, 1.35, 1.15, 16)), goldFinialMat);
   bookPedestal.position.set(0, cy + 0.58, -3.5);
-  const openBook = new T.Mesh(
-    trackGeo(new T.BoxGeometry(1.35, 0.18, 0.95)),
-    warmCarnivalMat
-  );
+  const openBook = new T.Mesh(trackGeo(new T.BoxGeometry(1.35, 0.18, 0.95)), warmCarnivalMat);
   openBook.position.set(0, cy + 1.24, -3.5);
   openBook.rotation.x = 0.35;
   castleGroup.add(bookPedestal, openBook);
@@ -990,7 +1144,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     maxY: 4,
   });
 
-  // 3d. ★ NIGHTTIME CASTLE FIREWORKS ("奇梦之光幻影烟花秀" — 3D Multi-Shell Aerial Particle Bursts!) ★
+  // 3d. Nighttime Castle Fireworks with Soft Star-Glow Sprites
   const SHELL_COUNT = 5;
   const SPARKS_PER_SHELL = 72;
   const TOTAL_SPARKS = SHELL_COUNT * SPARKS_PER_SHELL;
@@ -1004,7 +1158,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   disposables.push(fwSparkTex);
   const fwMat = trackMat(
     new T.PointsMaterial({
-      size: 2.6,
+      size: 2.8,
       map: fwSparkTex,
       vertexColors: true,
       transparent: true,
@@ -1040,7 +1194,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     [35, 65, -20],
   ];
 
-  // 3e. ★ TOMORROWLAND · TRON LIGHTCYCLE POWER RUN (明日世界 · 创极速光轮流光穹顶与高速光轮!) ★
+  // 3e. Tomorrowland · TRON Lightcycle Power Run
   const tronGroup = new T.Group();
   tronGroup.position.set(DISNEY_POS.tronX, 0, DISNEY_POS.tronZ);
   disneyGroup.add(tronGroup);
@@ -1065,17 +1219,14 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     })
   );
 
-  // Elevated Futuristic Tomorrowland Upper Plaza (y = 2.2m) + Sweeping Approach Ramp
   const tronBatch = new Batch();
   tronBatch.box(tronFloorMat, -8, 1.1, 0, 84, 2.2, 66);
-  // Approach ramp on West side (local x = -72 .. -50 -> world x = 776 .. 798)
   for (let s = 0; s < 11; s++) {
     const rx = -71 + s * 2.0;
     const rh = ((s + 1) / 11) * 2.2;
     tronBatch.box(tronFloorMat, rx, rh * 0.5, 0, 2.2, rh, 20);
   }
 
-  // Parametric Undulating Semi-Transparent TRON Wave Canopy (length 92m along X, width 44m along Z)
   const segU = 42;
   const segV = 18;
   const canopyVerts: number[] = [];
@@ -1083,7 +1234,6 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   const canopyIndices: number[] = [];
 
   const evalCanopy = (u: number, v: number): [number, number, number] => {
-    // u ∈ [0, 1] along spine x ∈ [-44, +48], v ∈ [-1, 1] across arch span
     const x = -44 + u * 92;
     const zCenter = Math.sin(u * Math.PI * 1.65) * 8.5;
     const halfSpan = 16 + Math.sin(u * Math.PI) * 7.5;
@@ -1116,20 +1266,15 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   canopyGeo.setAttribute('uv', new T.Float32BufferAttribute(canopyUvs, 2));
   canopyGeo.setIndex(canopyIndices);
   canopyGeo.computeVertexNormals();
-  const canopyMesh = new T.Mesh(canopyGeo, tronCanopyMat);
-  tronGroup.add(canopyMesh);
+  tronGroup.add(new T.Mesh(canopyGeo, tronCanopyMat));
 
-  // Curved White Steel Structural Arch Ribs supporting the TRON Canopy
   for (let rIdx = 0; rIdx <= 12; rIdx++) {
     const u = rIdx / 12;
     for (let iv = 0; iv < 10; iv++) {
       const v0 = (iv / 10) * 2 - 1;
       const v1 = ((iv + 1) / 10) * 2 - 1;
-      const p0 = new T.Vector3(...evalCanopy(u, v0));
-      const p1 = new T.Vector3(...evalCanopy(u, v1));
-      tronBatch.beam(tronRibMat, p0, p1, 0.42);
+      tronBatch.beam(tronRibMat, new T.Vector3(...evalCanopy(u, v0)), new T.Vector3(...evalCanopy(u, v1)), 0.42);
     }
-    // Outer anchor struts down to the 2.2m terrace
     for (const side of [-1, 1]) {
       const edge = new T.Vector3(...evalCanopy(u, side));
       const foot = new T.Vector3(edge.x, 2.2, edge.z + side * 1.8);
@@ -1138,7 +1283,6 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   }
   tronBatch.finish(tronGroup, true);
 
-  // Elevated Banked Launch Coaster Track + 3 High-Speed Streaking Neon Lightcycles!
   const trackCurve = new T.CatmullRomCurve3(
     [
       new T.Vector3(-34, 6.2, -5),
@@ -1151,14 +1295,8 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     ],
     true
   );
-  const coasterTrack = new T.Mesh(
-    trackGeo(new T.TubeGeometry(trackCurve, 96, 0.36, 8, true)),
-    darkSteelMat
-  );
-  const coasterNeonRail = new T.Mesh(
-    trackGeo(new T.TubeGeometry(trackCurve, 96, 0.14, 6, true)),
-    neonCyanMat
-  );
+  const coasterTrack = new T.Mesh(trackGeo(new T.TubeGeometry(trackCurve, 96, 0.36, 8, true)), darkSteelMat);
+  const coasterNeonRail = new T.Mesh(trackGeo(new T.TubeGeometry(trackCurve, 96, 0.14, 6, true)), neonCyanMat);
   coasterNeonRail.position.y = 0.28;
   tronGroup.add(coasterTrack, coasterNeonRail);
 
@@ -1188,27 +1326,32 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     update(_dt: number, elapsed: number, nightFactor: number, twilightFactor: number) {
       const glow = Math.max(nightFactor, twilightFactor * 0.65);
 
-      // 1. Oriental Pearl Sightseeing Elevator, Sphere Neon & 468m Aviation Strobe
+      // 1. Oriental Pearl
       const elevPhase = (Math.sin(elapsed * 0.32) + 1) * 0.5;
       elevatorCab.position.y = 4 + elevPhase * 255;
-      pearlSphereMat.emissiveIntensity = 0.18 + glow * 0.92;
-      neonMagentaMat.emissiveIntensity = 0.55 + glow * 1.65;
-      neonCyanMat.emissiveIntensity = 0.55 + glow * 1.65;
+      pearlSphereMat.emissiveIntensity = 0.04 + glow * 0.96;
+      neonMagentaMat.emissiveIntensity = 0.15 + glow * 1.65;
+      neonCyanMat.emissiveIntensity = 0.15 + glow * 1.65;
+      neonWarmWhiteMat.emissiveIntensity = 0.12 + glow * 1.45;
       aviationBeacon.visible = Math.sin(elapsed * 5.2) > -0.15;
 
-      // 2. Lujiazui Trio Night Curtain Walls
-      shTowerMat.emissiveIntensity = 0.12 + glow * 0.95;
-      swfcMat.emissiveIntensity = 0.12 + glow * 0.9;
-      jinmaoMat.emissiveIntensity = 0.14 + glow * 1.05;
+      // 2. Lujiazui Full Financial Skyline Night Curtain Walls (0.0 during daytime = crisp sky-glass!)
+      shTowerMat.emissiveIntensity = glow * 1.15;
+      swfcMat.emissiveIntensity = glow * 1.12;
+      jinmaoMat.emissiveIntensity = glow * 1.15;
+      silverTowerMat.emissiveIntensity = glow * 1.08;
+      warmTowerMat.emissiveIntensity = glow * 1.12;
+      auroraScreenMat.emissiveIntensity = 0.15 + glow * 1.35;
+      globeGlassMat.emissiveIntensity = 0.08 + glow * 0.65;
 
-      // 3. Fantasia Carousel Rotation & Gentle Horse Bobbing
+      // 3. Fantasia Carousel
       carouselSpinner.rotation.y = elapsed * 0.42;
       for (const h of carouselHorses) {
         h.mesh.position.y = 1.85 + Math.sin(elapsed * 2.3 + h.phase) * 0.38;
       }
       warmCarnivalMat.emissiveIntensity = 0.45 + glow * 1.4;
 
-      // 4. Enchanted Storybook Castle Projection Uplighting & 3D Fireworks Spectacular
+      // 4. Enchanted Storybook Castle & Fireworks
       castleWallMat.emissiveIntensity = glow * 0.24;
       royalBlueRoofMat.emissiveIntensity = 0.06 + glow * 0.32;
 
@@ -1229,13 +1372,14 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
           for (let p = 0; p < SPARKS_PER_SHELL; p++) {
             const idx = s * SPARKS_PER_SHELL + p;
             const dir = sparkDirs[idx];
-            // Smooth air-drag burst + gravity droop
             const burstT = Math.min(2.4, localT);
             const drag = 1 - Math.exp(-burstT * 1.7);
-            const px = cx0 + dir.x * drag * 1.35;
-            const py = cy0 + dir.y * drag * 1.35 - 3.6 * burstT * burstT;
-            const pz = cz0 + dir.z * drag * 1.35;
-            posAttr.setXYZ(idx, px, py, pz);
+            posAttr.setXYZ(
+              idx,
+              cx0 + dir.x * drag * 1.35,
+              cy0 + dir.y * drag * 1.35 - 3.6 * burstT * burstT,
+              cz0 + dir.z * drag * 1.35
+            );
             colAttr.setXYZ(
               idx,
               baseColor.r * fade * twinkle,
@@ -1250,7 +1394,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
         fireworksPoints.visible = false;
       }
 
-      // 5. TRON Lightcycle Power Run Canopy Energy Pulse & Racing Lightcycles
+      // 5. TRON Lightcycle Power Run
       tronTex.offset.x = -(elapsed * 0.38) % 1;
       tronCanopyMat.emissiveIntensity = 0.55 + glow * 1.35;
       for (const lc of lightcycles) {

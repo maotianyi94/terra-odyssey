@@ -129,44 +129,44 @@ function buildBiomeRoutes(biome: DestinationConfig['biomeType']): NpcWaypoint[][
 
   if (biome === 'shanghai_metropolis') {
     return [
-      // 1-2. 外滩亲水观景台漫步拍照（远眺黄浦江与东方明珠）
+      // 1-3. 外滩亲水观景长廊与中山东一路漫步（远眺380米黄浦江与陆家嘴摩天群，仰望万国建筑）
       [
-        { x: -59, z: -24, lookAt: [235, -15], pauseSec: 4.5, pose: 'photo' },
-        { x: -60, z: 4, lookAt: [32, 10], pauseSec: 3.8, pose: 'idle' },
-        { x: -58, z: 36, lookAt: [235, -15], pauseSec: 4.2, pose: 'photo' },
+        { x: -196, z: -18, lookAt: [365, -92], pauseSec: 4.5, pose: 'photo' },
+        { x: -197, z: 14, lookAt: [515, 22], pauseSec: 3.8, pose: 'idle' },
+        { x: -196, z: 52, lookAt: [552, 128], pauseSec: 4.2, pose: 'photo' },
       ],
       [
-        { x: -64, z: 22, lookAt: [-128, -18], pauseSec: 3.6, pose: 'idle' },
-        { x: -57, z: -4, lookAt: [235, -15], pauseSec: 4.8, pose: 'photo' },
-        { x: -63, z: -38, lookAt: [33, -195], pauseSec: 3.5, pose: 'idle' },
-      ],
-      // 3-4. 上海新天地石库门弄堂与露天咖啡街区
-      [
-        { x: -266, z: 72, lookAt: [-251, 82], pauseSec: 4.0, pose: 'idle' },
-        { x: -273, z: 102, lookAt: [-284, 102], pauseSec: 4.4, pose: 'photo' },
-        { x: -265, z: 132, lookAt: [-268, 102], pauseSec: 3.8, pose: 'idle' },
+        { x: -202, z: 68, lookAt: [-256, 82], pauseSec: 4.0, pose: 'photo' },
+        { x: -195, z: 28, lookAt: [365, -92], pauseSec: 4.8, pose: 'photo' },
+        { x: -201, z: -8, lookAt: [-256, -42], pauseSec: 3.6, pose: 'idle' },
       ],
       [
-        { x: -272, z: 146, lookAt: [-251, 158], pauseSec: 3.6, pose: 'idle' },
-        { x: -264, z: 112, lookAt: [-268, 102], pauseSec: 4.2, pose: 'idle' },
-        { x: -271, z: 84, lookAt: [-284, 54], pauseSec: 3.9, pose: 'photo' },
+        { x: -221, z: 96, lookAt: [-258, 96], pauseSec: 4.4, pose: 'photo' },
+        { x: -221, z: 64, lookAt: [-258, 64], pauseSec: 4.1, pose: 'idle' },
+        { x: -221, z: -38, lookAt: [-258, -42], pauseSec: 4.3, pose: 'photo' },
       ],
-      // 5. 浦东陆家嘴东方明珠广场与滨江大道
+      // 4-5. 上海新天地石库门弄堂与露天咖啡街区
       [
-        { x: 142, z: -26, lookAt: [-128, -18], pauseSec: 4.2, pose: 'photo' },
-        { x: 174, z: -12, lookAt: [235, -15], pauseSec: 4.6, pose: 'photo' },
-        { x: 158, z: 18, lookAt: [362, 92], pauseSec: 3.8, pose: 'idle' },
+        { x: -416, z: 72, lookAt: [-401, 82], pauseSec: 4.0, pose: 'idle' },
+        { x: -423, z: 102, lookAt: [-434, 102], pauseSec: 4.4, pose: 'photo' },
+        { x: -415, z: 132, lookAt: [-418, 102], pauseSec: 3.8, pose: 'idle' },
       ],
-      // 6-7. 上海迪士尼奇想花园、奇幻童话城堡与明日世界创极速光轮
+      // 6. 浦东陆家嘴滨江大道（西望1.1公里金色外滩，东仰东方明珠）
       [
-        { x: 726, z: 24, lookAt: [735, -45], pauseSec: 4.8, pose: 'photo' },
-        { x: 744, z: 22, lookAt: [735, -45], pauseSec: 4.2, pose: 'idle' },
-        { x: 662, z: 36, lookAt: [638, 68], pauseSec: 3.8, pose: 'photo' },
+        { x: 202, z: -56, lookAt: [-256, 20], pauseSec: 4.5, pose: 'photo' },
+        { x: 214, z: -82, lookAt: [365, -92], pauseSec: 4.6, pose: 'photo' },
+        { x: 204, z: 12, lookAt: [-256, 68], pauseSec: 4.0, pose: 'idle' },
+      ],
+      // 7-8. 上海迪士尼奇想花园、奇幻童话城堡与创极速光轮
+      [
+        { x: 1036, z: 36, lookAt: [1045, -45], pauseSec: 4.8, pose: 'photo' },
+        { x: 1054, z: 32, lookAt: [1045, -45], pauseSec: 4.2, pose: 'idle' },
+        { x: 972, z: 42, lookAt: [948, 68], pauseSec: 3.8, pose: 'photo' },
       ],
       [
-        { x: 804, z: 32, lookAt: [848, 38], pauseSec: 4.5, pose: 'photo' },
-        { x: 816, z: 46, lookAt: [848, 38], pauseSec: 3.9, pose: 'idle' },
-        { x: 798, z: 26, lookAt: [735, -45], pauseSec: 4.0, pose: 'idle' },
+        { x: 1112, z: 32, lookAt: [1158, 38], pauseSec: 4.5, pose: 'photo' },
+        { x: 1124, z: 46, lookAt: [1158, 38], pauseSec: 3.9, pose: 'idle' },
+        { x: 1106, z: 26, lookAt: [1045, -45], pauseSec: 4.0, pose: 'idle' },
       ],
     ];
   }

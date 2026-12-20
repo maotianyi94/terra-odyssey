@@ -18,7 +18,7 @@ export function westTrafficShare(x: number) {
 }
 export const parisWest = -4695;
 export function inParis(x:number,z:number) {
-  return x>=parisWest && x<=395 && z>=-520 && z<=(x < -3610 ? 754 : 1500);
+  return x>=parisWest && x<=1680 && z>=-520 && z<=(x < -3610 ? 754 : 1500);
 }
 export const paris = {
   carrousel: metres(48.86173, 2.33291),
@@ -26,6 +26,11 @@ export const paris = {
   etoile: metres(48.87378, 2.29504),
   eiffel: metres(48.85826, 2.2945),
   bridge: metres(48.8594, 2.332945),
+  grandPalais: metres(48.8661, 2.3125),
+  invalides: metres(48.8551, 2.31256),
+  orsay: metres(48.86, 2.32656),
+  pontNeuf: metres(48.85716, 2.34144),
+  notreDame: metres(48.85297, 2.3499),
 };
 export const levels = { B2: -10, B1: -5, '0F': 0, '1F': 8, '2F': 19 };
 export type Floor = keyof typeof levels;
@@ -63,6 +68,11 @@ export const stops = {
   etoile: stop('巴黎凯旋门', '0F', paris.etoile[0] + 60, paris.etoile[1] + 5, west, '香榭丽舍大道西端'),
   maillot: stop('马约门 · T3b', '0F', -4219.4, -403.5, -2.73, '有轨电车 · Porte Maillot'),
   bridge: stop('卡鲁塞尔桥', '0F', paris.bridge[0], paris.bridge[1], west, '塞纳河 · 眺望左岸'),
+  grandpalais: stop('大皇宫 · 亚历山大三世桥', '0F', -1678, 175, -2.52, '玻璃穹顶 · 小皇宫与亚历山大三世桥'),
+  orsay: stop('奥赛博物馆', '0F', paris.orsay[0], 122, south, '塞纳河眺望奥赛车站大钟'),
+  invalides: stop('荣军院金顶', '0F', paris.invalides[0], paris.invalides[1] - 205, south, '荣军院草坪 · 107米镀金穹顶全景'),
+  pontneuf: stop('新桥 · 西岱岛', '0F', paris.pontNeuf[0], paris.pontNeuf[1] - 58, east, '巴黎最古老石桥 · 亨利四世像'),
+  notredame: stop('巴黎圣母院', '0F', paris.notreDame[0] - 155, paris.notreDame[1] - 18, east, '西岱岛 · 圣母院广场与双塔全景'),
   eiffel: stop('埃菲尔铁塔', '0F', paris.eiffel[0] + 155, paris.eiffel[1], west, '战神广场一带'),
   welcome: stop('拿破仑大厅', 'B2', 11, 0, west, '金字塔下 · 三馆分流'),
   marly: stop('102 马利中庭', 'B1', -32, -103, west, '黎塞留馆 · 马利骏马'),
@@ -88,5 +98,8 @@ export const stops = {
 };
 export type StopId = keyof typeof stops;
 // Outdoor destinations support direct travel. The walking graph covers museum rooms and the entrance.
-export const outdoorStops = new Set<StopId>(['carrousel','tuileries','concorde','champs','etoile','maillot','bridge','eiffel']);
+export const outdoorStops = new Set<StopId>([
+  'carrousel', 'tuileries', 'concorde', 'champs', 'etoile', 'maillot',
+  'bridge', 'grandpalais', 'orsay', 'invalides', 'pontneuf', 'notredame', 'eiffel',
+]);
 export const spawn: [number, number, number] = [stops.entrance.x, 0, stops.entrance.z];
