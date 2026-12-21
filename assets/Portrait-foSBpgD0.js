@@ -1,4 +1,4 @@
-import{a3 as x,a4 as v,a5 as y}from"./index-CzSoXw1y.js";import{T as w,d as g,z as c}from"./three-U7G3T4CP.js";const j=["lin","chen","arya","classic"];function b(t){return t==="classic"?3:t==="arya"?4:t==="chen"?2:1}const l=[],i=[];function m(t){if(!i[t]){const o=t?"./models/traveler-faces-2.webp":"./models/traveler-faces.webp";i[t]=new Promise((a,r)=>{const n=window.setTimeout(()=>r(new Error("Portrait timeout")),6e3);new w().load(o,s=>{clearTimeout(n),a(s)},void 0,s=>{clearTimeout(n),r(s)})}).then(a=>{a.colorSpace=g,a.flipY=!1,l[t]=a}).catch(()=>{i[t]=void 0})}return i[t]}function z(t){return t?m(b(t.portrait)>2?1:0):Promise.all([m(0),m(1)])}function $(t,o){const a=new c().fromArray(t?[.9999514,.0097527,-.001464,0,-.0098073,.9990019,-.0435746,0,.0010376,.0435868,.999049,0,.0133034,.0093726,.0482513,1]:[.9999988,8343e-7,.0013289,0,-7661e-7,.9987221,-.0505308,0,-.0013694,.0505297,.9987215,0,.0039133,428e-7,.0511345,1]),r=new c().makeTranslation(0,t?-1.741:-1.674,t?-.049:-.101);return new c().makeScale(1e3,1e3,1e3).multiply(r).multiply(a)}function P(t,o,a){return`
+import{ab as x,ac as v,ad as y}from"./index-DCOmVxOD.js";import{E as w,p as g,i as c}from"./three-C0vBO13B.js";const j=["lin","chen","arya","classic"];function b(t){return t==="classic"?3:t==="arya"?4:t==="chen"?2:1}const l=[],i=[];function m(t){if(!i[t]){const o=t?"./models/traveler-faces-2.webp":"./models/traveler-faces.webp";i[t]=new Promise((a,r)=>{const n=window.setTimeout(()=>r(new Error("Portrait timeout")),6e3);new w().load(o,s=>{clearTimeout(n),a(s)},void 0,s=>{clearTimeout(n),r(s)})}).then(a=>{a.colorSpace=g,a.flipY=!1,l[t]=a}).catch(()=>{i[t]=void 0})}return i[t]}function _(t){return t?m(b(t.portrait)>2?1:0):Promise.all([m(0),m(1)])}function $(t,o){const a=new c().fromArray(t?[.9999514,.0097527,-.001464,0,-.0098073,.9990019,-.0435746,0,.0010376,.0435868,.999049,0,.0133034,.0093726,.0482513,1]:[.9999988,8343e-7,.0013289,0,-7661e-7,.9987221,-.0505308,0,-.0013694,.0505297,.9987215,0,.0039133,428e-7,.0511345,1]),r=new c().makeTranslation(0,t?-1.741:-1.674,t?-.049:-.101);return new c().makeScale(1e3,1e3,1e3).multiply(r).multiply(a)}function P(t,o,a){return`
     if (vPortrait.w > 0.5) {
       vec3 mm = vPortrait.xyz;
       float second = step(2.5, vPortrait.w);
@@ -59,7 +59,7 @@ import{a3 as x,a4 as v,a5 as y}from"./index-CzSoXw1y.js";import{T as w,d as g,z 
       `}
       totalEmissiveRadiance = mix(totalEmissiveRadiance,complexion*(0.12+eyes*0.28), opacity);
       diffuseColor.rgb = mix(diffuseColor.rgb,complexion*(0.806-0.276*eyes),opacity);
-    }`}function _(t,o,a,r,n,s){const p=l[0];if(!p||!l[1])return;const f=t.onBeforeCompile,d=t.customProgramCacheKey(),h=$(o);t.customProgramCacheKey=()=>d+"-portrait-"+[o,a,!1].join("-"),t.onBeforeCompile=(e,u)=>{f.call(t,e,u),e.uniforms.portraitAtlas={value:p},e.uniforms.surfaceDetail={value:x()},e.fragmentShader=(o?`uniform sampler2D surfaceDetail;
+    }`}function z(t,o,a,r,n,s){const p=l[0];if(!p||!l[1])return;const f=t.onBeforeCompile,d=t.customProgramCacheKey(),h=$(o);t.customProgramCacheKey=()=>d+"-portrait-"+[o,a,!1].join("-"),t.onBeforeCompile=(e,u)=>{f.call(t,e,u),e.uniforms.portraitAtlas={value:p},e.uniforms.surfaceDetail={value:x()},e.fragmentShader=(o?`uniform sampler2D surfaceDetail;
 `:"")+e.fragmentShader.replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
 `+v).replace("#include <opaque_fragment>",y+`
 #include <opaque_fragment>`),e.uniforms.otherAtlas={value:l[1]},e.uniforms.toHead={value:h},e.uniforms.fromHead={value:h.clone().invert()},e.vertexShader=`
@@ -95,4 +95,4 @@ import{a3 as x,a4 as v,a5 as y}from"./index-CzSoXw1y.js";import{T as w,d as g,z 
       
       varying vec4 vPortrait;
     `+e.fragmentShader.replace("#include <alphamap_fragment>",P(o)+`
-#include <alphamap_fragment>`)}}export{_ as a,z as l,j as p};
+#include <alphamap_fragment>`)}}export{z as a,_ as l,j as p};
