@@ -428,14 +428,79 @@ export function buildParisLandmarks(parent: T.Group, mineral: T.Texture): BuiltP
     // Cross finial at 107 m
     b.box(gold, 0, 106.4, 0, 2.2, 0.35, 0.35);
 
-    // Formal green lawn Esplanade des Invalides leading north toward Pont Alexandre III
-    const espGeo = new T.PlaneGeometry(118, 380);
+    // Formal striped French lawn Esplanade des Invalides + Allée Centrale + double linden tree avenues + flanking boulevards!
+    const espMat = new T.MeshStandardMaterial({ color: '#4c6833', roughness: 0.94 });
+    espMat.onBeforeCompile = (s) => {
+      s.uniforms.uMineral = { value: mineral };
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vEsp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEsp = position.xz;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying vec2 vEsp;\n${limestoneGLSL}`)
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float stripe = smoothstep(-0.2, 0.2, sin(vEsp.x * 0.75)) * 0.08;
+          float n = mineral(vEsp * 0.22) * 0.14;
+          diffuseColor.rgb *= 0.92 + stripe + n;`
+        );
+    };
+    espMat.customProgramCacheKey = () => 'invalides-esplanade-lawn-v1';
+    const espGeo = new T.PlaneGeometry(142, 410);
     espGeo.rotateX(-Math.PI / 2);
-    const espMat = new T.MeshStandardMaterial({ color: '#4f6b36', roughness: 0.94 });
     const esp = new T.Mesh(espGeo, espMat);
-    esp.position.set(0, 0.025, -245);
+    esp.position.set(0, 0.025, -248);
     esp.receiveShadow = true;
     inv.add(esp);
+
+    // Wide white crushed-limestone Allée Centrale + transverse promenades leading to the Golden Dome
+    const gravelMat = stone('#dbd2bf', 0.88);
+    const mainWalk = new T.Mesh(new T.PlaneGeometry(24, 410).rotateX(-Math.PI / 2), gravelMat);
+    mainWalk.position.set(0, 0.055, -248);
+    mainWalk.receiveShadow = true;
+    inv.add(mainWalk);
+    for (const tz of [-115, -245, -375]) {
+      const cross = new T.Mesh(new T.PlaneGeometry(142, 11).rotateX(-Math.PI / 2), gravelMat);
+      cross.position.set(0, 0.055, tz);
+      cross.receiveShadow = true;
+      inv.add(cross);
+    }
+    // Double rows of lush multi-cluster Parisian avenue trees flanking both sides of the Esplanade
+    const treeTrunk = stone('#544232', 0.9);
+    const treeLeaves = ['#526e2e', '#7e732b', '#a85f25', '#46642b', '#987c2e'].map((c) => stone(c, 0.88));
+    const ironFence = stone('#1f2822', 0.5, 0.55);
+    const lobeGeo = new T.IcosahedronGeometry(2.3, 0);
+    for (const side of [-1, 1]) {
+      // Open low Parisian wrought-iron rail + posts along Allée Centrale (never obscures the green lawn!)
+      b.box(ironFence, side * 12.4, 0.52, -248, 0.08, 0.06, 396);
+      for (let fz = -56; fz >= -440; fz -= 8) {
+        b.column(ironFence, side * 12.4, 0.28, fz, 0.06, 0.56);
+      }
+      for (let ti = 0; ti < 14; ti++) {
+        const tz = -72 - ti * 26;
+        for (const ox of [52, 66]) {
+          const tx = side * ox;
+          b.column(treeTrunk, tx, 2.8, tz, 0.44, 5.6);
+          const baseMat = treeLeaves[(ti + (ox > 60 ? 2 : 0)) % treeLeaves.length];
+          const altMat = treeLeaves[(ti + 1 + (ox > 60 ? 2 : 0)) % treeLeaves.length];
+          // Multi-lobe organic leafy crown (5 offset faceted clusters, zero lollipop sphere look!)
+          b.place(lobeGeo, baseMat, tx, 7.8, tz, 1.35, 1.15, 1.35);
+          b.place(lobeGeo, altMat, tx + 1.8, 6.7, tz + 1.1, 1.05, 0.92, 1.05);
+          b.place(lobeGeo, baseMat, tx - 1.7, 6.9, tz - 1.2, 1.08, 0.95, 1.08);
+          b.place(lobeGeo, altMat, tx + 0.4, 6.6, tz - 1.8, 0.98, 0.88, 0.98);
+          b.place(lobeGeo, baseMat, tx - 0.5, 9.1, tz + 0.4, 0.95, 0.82, 0.95);
+        }
+      }
+      // Flanking Parisian Haussmann boulevard walls along Rue Fabert & Rue de Constantine
+      for (let bi = 0; bi < 4; bi++) {
+        const bz = -105 - bi * 92;
+        b.box(cream, side * 104, 10.2, bz, 26, 20.4, 78);
+        b.box(darkSlate, side * 104, 22.2, bz, 24, 3.8, 76);
+        for (let wi = -3; wi <= 3; wi++) {
+          b.box(warmWindow, side * 90.8, 12.0, bz + wi * 10, 0.4, 12.5, 4.2);
+        }
+      }
+    }
 
     b.finish(inv, true);
     group.add(inv);

@@ -8,6 +8,7 @@ import {
 import { DestinationConfig, FlightTelemetry, SeasonId } from '../types';
 import { createEarthTextures } from './proceduralTextures';
 import { createAtmosphereHaloMaterial, createEarthShaderMaterial } from './shaders';
+import { disposeObjectTree } from './disposeUtils';
 
 const EARTH_RADIUS = 10;
 const PLANE_ALT_OFFSET = 0.48;
@@ -37,6 +38,7 @@ export class EarthFlightController {
   private earthMat: THREE.ShaderMaterial;
   private haloMat: THREE.ShaderMaterial;
   private cloudMesh: THREE.Mesh;
+  private sharedTextures: Set<THREE.Texture>;
   private planeGroup: THREE.Group;
   private propLeft!: THREE.Mesh;
   private propRight!: THREE.Mesh;
@@ -81,8 +83,15 @@ export class EarthFlightController {
     // 1. Deep space 5,500-star field with realistic stellar temperatures
     this.buildStarfield();
 
-    // 2. Instant procedural fallback + progressive 2K NASA Satellite Blue Marble, Night City Lights, Relief Normal & Cloud Layer!
+    // 2. Shared cached 2K NASA Satellite Blue Marble, Night City Lights, Relief Normal & Cloud Layer
     const texBundle = createEarthTextures();
+    this.sharedTextures = new Set([
+      texBundle.dayMap,
+      texBundle.nightMap,
+      texBundle.normalMap,
+      texBundle.specMap,
+      texBundle.cloudMap,
+    ]);
     this.earthMat = createEarthShaderMaterial(texBundle);
     this.earthMesh = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS, 96, 64), this.earthMat);
     this.scene.add(this.earthMesh);
@@ -90,7 +99,7 @@ export class EarthFlightController {
     const cloudMat = new THREE.MeshLambertMaterial({
       map: texBundle.cloudMap,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.46,
       depthWrite: false,
       blending: THREE.NormalBlending,
     });
@@ -99,43 +108,6 @@ export class EarthFlightController {
       cloudMat
     );
     this.scene.add(this.cloudMesh);
-
-    const earthLoader = new THREE.TextureLoader();
-    const upgradeUniformMap = (uniformName: string, url: string) => {
-      earthLoader.load(
-        url,
-        (tex) => {
-          tex.anisotropy = 8;
-          tex.wrapS = THREE.RepeatWrapping;
-          tex.wrapT = THREE.ClampToEdgeWrapping;
-          const u = this.earthMat.uniforms[uniformName];
-          if (u) {
-            u.value?.dispose?.();
-            u.value = tex;
-          }
-        },
-        undefined,
-        () => {}
-      );
-    };
-    upgradeUniformMap('uDayMap', './textures/earth_atmos_2048.jpg');
-    upgradeUniformMap('uNightMap', './textures/earth_lights_2048.png');
-    upgradeUniformMap('uNormalMap', './textures/earth_normal_2048.jpg');
-    upgradeUniformMap('uSpecMap', './textures/earth_specular_2048.jpg');
-    earthLoader.load(
-      './textures/earth_clouds_1024.png',
-      (cloudTex) => {
-        cloudTex.colorSpace = THREE.SRGBColorSpace;
-        cloudTex.anisotropy = 4;
-        cloudTex.wrapS = THREE.RepeatWrapping;
-        cloudMat.map?.dispose();
-        cloudMat.map = cloudTex;
-        cloudMat.opacity = 0.46;
-        cloudMat.needsUpdate = true;
-      },
-      undefined,
-      () => {}
-    );
 
     this.haloMat = createAtmosphereHaloMaterial();
     const haloMesh = new THREE.Mesh(
@@ -707,5 +679,10 @@ export class EarthFlightController {
       .clone()
       .add(this.planeForward.clone().multiplyScalar(0.65));
     this.camera.lookAt(lookTarget);
+  }
+
+  public dispose(): void {
+    disposeObjectTree(this.scene, this.sharedTextures);
+    this.scene.clear();
   }
 }

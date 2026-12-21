@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BellRing,
+  Camera,
   Check,
   Copy,
   Globe,
@@ -14,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { WORLD_DESTINATIONS } from '../data/worldDestinations';
-import { MultiplayerChatItem, PeerTraveler } from '../types';
+import { MultiplayerChatItem, PeerTraveler, RoomPostcardItem } from '../types';
 
 interface MultiplayerDrawerProps {
   open: boolean;
@@ -25,10 +27,12 @@ interface MultiplayerDrawerProps {
   playerCoords: [number, number, number];
   peers: PeerTraveler[];
   chats: MultiplayerChatItem[];
+  postcards?: RoomPostcardItem[];
   onCreateRoom: () => Promise<void>;
   onJoinRoom: (code: string) => void;
   onLeaveToPublic: () => void;
   onSyncEnvToRoom: () => void;
+  onSummonSquad?: () => void;
   onTeleportToPeer: (peer: PeerTraveler) => void;
   onSendChat: (text: string) => Promise<void>;
   onClose: () => void;
@@ -58,10 +62,12 @@ export const MultiplayerDrawer: React.FC<MultiplayerDrawerProps> = ({
   playerCoords,
   peers,
   chats,
+  postcards = [],
   onCreateRoom,
   onJoinRoom,
   onLeaveToPublic,
   onSyncEnvToRoom,
+  onSummonSquad,
   onTeleportToPeer,
   onSendChat,
   onClose,
@@ -70,6 +76,7 @@ export const MultiplayerDrawer: React.FC<MultiplayerDrawerProps> = ({
   const [chatInput, setChatInput] = useState('');
   const [copied, setCopied] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [mpTab, setMpTab] = useState<'squad' | 'wall'>('squad');
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -196,8 +203,20 @@ export const MultiplayerDrawer: React.FC<MultiplayerDrawerProps> = ({
               title="将你当前的时间（日出/日落/星夜）与四季同步给房内所有好友"
             >
               <Sparkles size={14} />
-              <span>同步全队天象</span>
+              <span>同步天象</span>
             </button>
+
+            {onSummonSquad && (
+              <button
+                type="button"
+                className="hud-btn"
+                onClick={onSummonSquad}
+                title="向房内所有好友发送集合信号，好友点击即可瞬间传送到你身边"
+              >
+                <BellRing size={14} />
+                <span>召集全队</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -206,11 +225,83 @@ export const MultiplayerDrawer: React.FC<MultiplayerDrawerProps> = ({
               title="退出私密房间返回公共世界频道"
             >
               <LogOut size={14} />
-              <span>回公共大厅</span>
+              <span>回大厅</span>
             </button>
           </div>
         )}
       </div>
+
+      {/* Squad / Shared Postcard Wall Switcher */}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+        <button
+          type="button"
+          className={`mini-pill ${mpTab === 'squad' ? 'active' : ''}`}
+          onClick={() => setMpTab('squad')}
+          style={{ flex: 1, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+        >
+          <Users size={12} /> 实时同游与聊天
+        </button>
+        <button
+          type="button"
+          className={`mini-pill ${mpTab === 'wall' ? 'active' : ''}`}
+          onClick={() => setMpTab('wall')}
+          style={{ flex: 1, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+        >
+          <Camera size={12} /> 共享明信片墙 ({postcards.length})
+        </button>
+      </div>
+
+      {mpTab === 'wall' ? (
+        <div
+          style={{
+            flex: 1,
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+            paddingRight: 2,
+          }}
+        >
+          {postcards.length === 0 ? (
+            <div className="mp-empty-box">
+              <Camera size={16} className="sky-icon" />
+              <span>
+                {isPrivateRoom
+                  ? `房间 #${roomCode} 还没有明信片。点右下角「拍照」冲印后，点击「贴到联机明信片墙」即可永久留念！`
+                  : '公共明信片墙虚位以待，点击右下角「拍照」分享你的第一张风景明信片吧！'}
+              </span>
+            </div>
+          ) : (
+            postcards.map((pc) => (
+              <div
+                key={pc.id}
+                style={{
+                  borderRadius: 12,
+                  overflow: 'hidden',
+                  border: '1px solid rgba(148, 163, 184, 0.24)',
+                  background: 'rgba(15, 23, 42, 0.65)',
+                }}
+              >
+                <img
+                  src={pc.imageData}
+                  alt={pc.caption || pc.landmarkName}
+                  style={{ width: '100%', display: 'block', aspectRatio: '560 / 368', objectFit: 'cover' }}
+                />
+                <div style={{ padding: '7px 10px', fontSize: 11.5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#f8fafc', fontWeight: 600 }}>
+                    <span>{pc.authorName}</span>
+                    <span style={{ color: '#7dd3fc' }}>{pc.landmarkName || resolveLandmarkShortName(pc.landmarkId)}</span>
+                  </div>
+                  {pc.caption && (
+                    <div style={{ color: 'rgba(203, 213, 225, 0.82)', marginTop: 2 }}>{pc.caption}</div>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+      <>
 
       {/* Online Friends & Peers List */}
       <div className="mp-peers-section">
@@ -322,6 +413,8 @@ export const MultiplayerDrawer: React.FC<MultiplayerDrawerProps> = ({
           </button>
         </form>
       </div>
+      </>
+      )}
     </aside>
   );
 };

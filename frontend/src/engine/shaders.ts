@@ -115,7 +115,8 @@ export function createSkyDomeMaterial(skyTextures: PhotographicSkyTextures): THR
   return new THREE.ShaderMaterial({
     uniforms: {
       uCloudCover: { value: 0 },
-      uRain: {value:0},
+      uRain: { value: 0 },
+      uUrbanGlow: { value: 0.9 },
       uDaySkyMap: { value: skyTextures.daySkyMap },
       uSunsetSkyMap: { value: skyTextures.sunsetSkyMap },
       uNightSkyMap: { value: skyTextures.nightSkyMap },
@@ -131,7 +132,7 @@ export function createSkyDomeMaterial(skyTextures: PhotographicSkyTextures): THR
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform float uCloudCover, uRain;
+      uniform float uCloudCover, uRain, uUrbanGlow;
       uniform sampler2D uCloudNoise;
       uniform sampler2D uDaySkyMap;
       uniform sampler2D uSunsetSkyMap;
@@ -166,20 +167,8 @@ export function createSkyDomeMaterial(skyTextures: PhotographicSkyTextures): THR
         vec2 dayUv = dirToEquirect(d, 0.61 - sunPhi + windDrift);
         vec2 sunsetUv = dirToEquirect(d, 0.63 - sunPhi + windDrift * 0.8);
 
-        // Tilt galactic plane by 52 deg so real ESO Milky Way arches majestically overhead
-        float tilt = 0.90;
-        float ct = cos(tilt);
-        float st = sin(tilt);
-        vec3 galDir = normalize(vec3(
-          d.x,
-          d.y * ct - d.z * st,
-          d.y * st + d.z * ct
-        ));
-        vec2 nightUv = dirToEquirect(galDir, uTime * 0.00008);
-
         vec3 dayPhoto = texture2D(uDaySkyMap, dayUv).rgb * uSeasonTint;
         vec3 sunsetPhoto = texture2D(uSunsetSkyMap, sunsetUv).rgb;
-        vec3 nightPhoto = texture2D(uNightSkyMap, nightUv).rgb;
 
         // Physical Rayleigh + Mie golden-hour scatter warmth on real sunset cloud layers
         float cosTheta = max(dot(d, sun), 0.0);
@@ -189,10 +178,56 @@ export function createSkyDomeMaterial(skyTextures: PhotographicSkyTextures): THR
         vec3 sunsetGraded = sunsetPhoto * mix(vec3(0.88, 0.82, 0.96), vec3(1.22, 0.94, 0.74), horizonBand * 0.65 + mieForward * 0.55)
                           + goldenGlow * (mieForward * 0.32 + horizonBand * 0.14);
 
-        // Deep velvet night atmosphere + real ESO Milky Way astrophotography
+        // Physically grounded atmospheric night sky (deep indigo zenith + realistic urban/airglow horizon + Moon + drifting nocturnal clouds)
         float h = clamp(d.y, 0.0, 1.0);
-        vec3 nightAtmo = mix(vec3(0.025, 0.045, 0.095), vec3(0.006, 0.010, 0.026), pow(h, 0.65));
-        vec3 nightSky = nightAtmo + nightPhoto * smoothstep(-0.02, 0.22, d.y) * 1.35;
+        vec3 zenithCol = mix(vec3(0.005, 0.011, 0.028), vec3(0.015, 0.026, 0.058), uUrbanGlow);
+        vec3 midNightCol = mix(vec3(0.016, 0.032, 0.070), vec3(0.044, 0.068, 0.132), uUrbanGlow);
+        vec3 horDarkCol = vec3(0.034, 0.056, 0.105);
+        vec3 horUrbanCol = vec3(0.215, 0.155, 0.138); // warm Parisian/urban horizon skyglow
+        vec3 horNightCol = mix(horDarkCol, horUrbanCol, uUrbanGlow);
+
+        vec3 nightSky = mix(midNightCol, zenithCol, smoothstep(0.08, 0.68, h));
+        float urbanBand = exp(-h * 6.4);
+        nightSky = mix(nightSky, horNightCol, urbanBand * (0.58 + 0.26 * uUrbanGlow));
+        // Subtle blue-hour afterglow lingering on the western sunset azimuth early in the evening
+        float westFade = smoothstep(-0.28, -0.02, sunElev) * exp(-h * 4.2) * pow(max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(sun.x, 0.0, sun.z))), 0.0), 2.0);
+        nightSky += vec3(0.14, 0.11, 0.19) * westFade;
+
+        // Realistic Moon disc, soft lunar Maria mottling, and Mie atmospheric moon halo
+        vec3 moonDir = normalize(vec3(-sun.x * 0.68 + 0.18, clamp(-sun.y * 0.75 + 0.34, 0.20, 0.68), -sun.z * 0.62 - 0.34));
+        float moonDot = max(dot(d, moonDir), 0.0);
+        float moonDisc = smoothstep(0.99945, 0.99978, moonDot);
+        vec2 moonNoiseUv = (d.xz - moonDir.xz) * 42.0 + vec2(0.37, 0.61);
+        float maria = 0.84 + 0.16 * texture2D(uCloudNoise, moonNoiseUv).r;
+        float moonHalo = pow(moonDot, 16.0) * 0.14 + pow(moonDot, 140.0) * 0.24;
+        float moonVis = smoothstep(-0.04, 0.14, d.y) * (1.0 - uCloudCover * 0.75) * (1.0 - uRain * 0.85);
+        nightSky += vec3(0.76, 0.84, 0.98) * moonHalo * moonVis;
+        nightSky = mix(nightSky, vec3(0.96, 0.95, 0.91) * maria * 1.18, moonDisc * moonVis);
+
+        // Soft drifting high-altitude nocturnal cirrus clouds catching moonlight & warm city underglow
+        if (d.y > 0.015) {
+          vec2 ncUv = d.xz / (0.34 + h * 1.25) * 0.042 + vec2(uTime * 0.00028, uTime * 0.00011);
+          float c1 = texture2D(uCloudNoise, ncUv).r;
+          float c2 = texture2D(uCloudNoise, ncUv * 2.75 + vec2(0.41, -0.23)).r;
+          float c3 = texture2D(uCloudNoise, ncUv * 6.4 - vec2(uTime * 0.00018, 0.19)).r;
+          float wisp = smoothstep(0.47, 0.80, c1 * 0.56 + c2 * 0.30 + c3 * 0.14) * smoothstep(0.015, 0.20, h) * (1.0 - smoothstep(0.72, 0.98, h) * 0.35);
+          vec3 moonLitCloud = mix(vec3(0.06, 0.09, 0.16), vec3(0.28, 0.34, 0.45), pow(moonDot, 3.0) * 0.85 + 0.12);
+          vec3 urbanUnderLit = vec3(0.20, 0.14, 0.12) * uUrbanGlow * exp(-h * 3.2);
+          nightSky = mix(nightSky, moonLitCloud + urbanUnderLit, wisp * (0.42 + 0.32 * uCloudCover));
+        }
+
+        // Whisper-soft Milky Way band ONLY in rural dark-sky biomes high overhead (never a pasted starry wallpaper over cities!)
+        float darkSky = clamp(1.0 - uUrbanGlow, 0.0, 1.0);
+        if (darkSky > 0.15 && d.y > 0.16) {
+          float tilt = 0.86;
+          float ct = cos(tilt), st = sin(tilt);
+          vec3 gDir = vec3(d.x, d.y * ct - d.z * st, d.y * st + d.z * ct);
+          float galBand = exp(-pow(gDir.y * 4.4, 2.0));
+          float dust = texture2D(uCloudNoise, gDir.xz * 1.9 + vec2(0.15, 0.62)).r * 0.65
+                     + texture2D(uCloudNoise, gDir.xz * 5.2).r * 0.35;
+          float mw = galBand * smoothstep(0.28, 0.78, dust) * smoothstep(0.16, 0.48, d.y) * darkSky * (1.0 - uCloudCover * 0.85);
+          nightSky += vec3(0.055, 0.068, 0.105) * mw * 0.72;
+        }
 
         // Physically smooth cross-blend across 24h cycle
         float dayOrSunset = clamp(dayWeight + twilightWeight, 0.0, 1.0);
@@ -213,7 +248,9 @@ export function createSkyDomeMaterial(skyTextures: PhotographicSkyTextures): THR
           float field=texture2D(uCloudNoise,stCloud).r*.58
             +texture2D(uCloudNoise,stCloud*3.46).r*.28
             +texture2D(uCloudNoise,stCloud*11.2).r*.14;
-          vec3 cloud=vec3(.666,.713,.751)+field*.214-h*.094 + .082*mieForward;
+          vec3 dayCloud=vec3(.666,.713,.751)+field*.214-h*.094 + .082*mieForward;
+          vec3 nightCloud=mix(vec3(.045,.065,.11), vec3(.14,.11,.10), uUrbanGlow * exp(-h * 3.0)) + field * 0.045;
+          vec3 cloud=mix(nightCloud, dayCloud, max(dayOrSunset, 1.0 - nightWeight));
           sky=mix(sky,cloud,uCloudCover);
         }
         sky=mix(sky,vec3(dot(sky,vec3(.27,.54,.19)))*vec3(.69,.75,.81),uRain);

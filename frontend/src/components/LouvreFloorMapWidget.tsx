@@ -79,9 +79,10 @@ export const LouvreFloorMapWidget: React.FC<Props> = ({
     }
   }
   const far = level === '0F' && (x < -117 || z > 155 || z < -146 || x > 312);
-  const scale = far ? 0.044 : 0.62;
-  const u = (a: number) => (far ? 240 + a * scale : 78 + a * scale);
-  const v = (a: number) => (far ? 68 + a * scale : 95 + a * scale);
+  // City-wide projection covers Porte Maillot (x=-4219) through Notre-Dame (x=+1279) inside 272×190 SVG
+  const scale = far ? 0.041 : 0.62;
+  const u = (a: number) => (far ? 198 + a * scale : 78 + a * scale);
+  const v = (a: number) => (far ? 56 + a * 0.068 : 95 + a * scale);
   const eiffelLabel =
     y > 240 ? '埃菲尔铁塔 · 282m 塔顶' : y > 95 ? '埃菲尔铁塔 · 122m 2F' : y > 45 ? '埃菲尔铁塔 · 58m 1F' : null;
   const label =
@@ -123,10 +124,11 @@ export const LouvreFloorMapWidget: React.FC<Props> = ({
             </div>
           </div>
           {nav.arrived && trip.index + 1 < trip.ids.length && (
-            <button onClick={() => start(trip.ids, trip.index + 1)}>下一站</button>
+            <button type="button" onClick={() => start(trip.ids, trip.index + 1)}>下一站</button>
           )}
           {!nav.arrived && nav.heading == null && (
             <button
+              type="button"
               onClick={() => {
                 const p = stops.entrance;
                 onTeleport(p.x, 0, p.z, p.heading, p.label);
@@ -136,7 +138,7 @@ export const LouvreFloorMapWidget: React.FC<Props> = ({
               回入口
             </button>
           )}
-          <button aria-label="结束导览" onClick={cancel}>
+          <button type="button" aria-label="结束导览" onClick={cancel}>
             ×
           </button>
         </div>
@@ -221,20 +223,55 @@ export const LouvreFloorMapWidget: React.FC<Props> = ({
               {level === '0F' &&
                 (far ? (
                   <>
-                    <path d="M95 56 L188 64 L230 68 L240 68" stroke="#efc078" strokeWidth="2" fill="none" />
-                    {['etoile', 'concorde', 'entrance', 'eiffel', 'maillot'].map((key, i) => {
-                      const p = stops[key as keyof typeof stops];
+                    {/* Seine River ribbon from Notre-Dame past Louvre, Orsay, Concorde & Pont Alexandre III to Eiffel */}
+                    <path
+                      d={`M${u(1440)} ${v(490)} Q${u(920)} ${v(340)} ${u(420)} ${v(240)} T${u(-599)} ${v(275)} T${u(-1650)} ${v(270)} Q${u(-2300)} ${v(420)} ${u(-2880)} ${v(1040)}`}
+                      stroke="#38bdf8"
+                      strokeOpacity="0.65"
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+                    {/* Grand Historical Axis: Porte Maillot -> Arc de Triomphe -> Concorde -> Louvre -> Notre-Dame */}
+                    <path
+                      d={`M${u(-4219)} ${v(-403)} L${u(-3302)} ${v(-282)} L${u(-1186)} ${v(-87)} L${u(0)} ${v(0)}`}
+                      stroke="#efc078"
+                      strokeWidth="1.8"
+                      strokeDasharray="3 2"
+                      fill="none"
+                    />
+                    {(
+                      [
+                        ['maillot', '马约门', 0, -9],
+                        ['etoile', '凯旋门', 0, -9],
+                        ['grandpalais', '大皇宫', -4, 13],
+                        ['concorde', '协和', 0, -9],
+                        ['orsay', '奥赛', 0, 14],
+                        ['entrance', '卢浮宫', 0, -9],
+                        ['notredame', '圣母院', -4, -9],
+                        ['invalides', '荣军院', 12, 12],
+                        ['eiffel', '铁塔', -8, 13],
+                      ] as const
+                    ).map(([key, shortLabel, ox, oy]) => {
+                      const p = stops[key];
                       return (
-                        <g key={key}>
-                          <circle cx={u(p.x)} cy={v(p.z)} r="2" fill="#fed789" />
+                        <g
+                          key={key}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => {
+                            onTeleport(p.x, levels[p.floor], p.z, p.heading, p.label);
+                            setOpen(false);
+                          }}
+                        >
+                          <circle cx={u(p.x)} cy={v(p.z)} r="2.8" fill="#fed789" stroke="#0f172a" strokeWidth="0.8" />
                           <text
-                            x={u(p.x)}
-                            y={v(p.z) + (i === 0 || i === 2 ? 18 : -9)}
+                            x={u(p.x) + ox}
+                            y={v(p.z) + oy}
                             textAnchor="middle"
-                            fontSize="9"
-                            fill="white"
+                            fontSize="8.2"
+                            fill="#f8fafc"
                           >
-                            {p.label}
+                            {shortLabel}
                           </text>
                         </g>
                       );
@@ -288,6 +325,7 @@ export const LouvreFloorMapWidget: React.FC<Props> = ({
           <div className="tour-options">
             {tours.map(([label, path]) => (
               <button
+                type="button"
                 key={label}
                 title={path.map((id) => stops[id].label).join(' → ')}
                 onClick={() => start(path)}
@@ -323,7 +361,7 @@ export const LouvreFloorMapWidget: React.FC<Props> = ({
                       </span>
                     </button>
                     {!outside.has(id) && (
-                      <button aria-label={'步行至' + p.label} onClick={() => start([id])}>
+                      <button type="button" aria-label={'步行至' + p.label} onClick={() => start([id])}>
                         步行
                       </button>
                     )}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeObjectTree } from './disposeUtils';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ArtworkDetail, DestinationConfig, SeasonId } from '../types';
@@ -2391,7 +2392,8 @@ export function buildWorldBiome(dest: DestinationConfig): BuiltWorldBiome {
         ((approxFootY > -0.5 && stepCeiling === null) || sy > playerCeiling - 0.5);
 
       if (hitWall || hitRoof) {
-        const safeT = Math.max(0.24, (s - 1.4) / steps);
+        const hitT = s / steps;
+        const safeT = Math.max(0.05, Math.min(hitT - 0.04, (s - 1.4) / steps));
         out.set(
           focus.x + (desiredCam.x - focus.x) * safeT,
           focus.y + (desiredCam.y - focus.y) * safeT,
@@ -2502,8 +2504,13 @@ export function buildWorldBiome(dest: DestinationConfig): BuiltWorldBiome {
   const dispose = () => {
     biomeDisposed = true;
     if (birdLoadTimer) clearTimeout(birdLoadTimer);
+    for (const m of birdMixers) {
+      m.stopAllAction();
+      m.uncacheRoot(m.getRoot());
+    }
     gisLayer.dispose();
     fountainMgr.dispose();
+    disposeObjectTree(root);
     [
       cobbleDiff,
       cobbleNor,

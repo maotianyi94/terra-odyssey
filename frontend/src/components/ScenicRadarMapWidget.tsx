@@ -293,15 +293,27 @@ export const ScenicRadarMapWidget: React.FC<ScenicRadarMapWidgetProps> = ({
                   )}
                 </g>
               ) : s.circle ? (
-                <circle
-                  key={s.key}
-                  cx={toU(s.circle[0])}
-                  cy={toV(s.circle[1])}
-                  r={s.circle[2] * scaleX}
-                  fill={s.fill}
-                  stroke={s.stroke || 'none'}
-                  strokeWidth={0.9}
-                />
+                <g key={s.key}>
+                  <circle
+                    cx={toU(s.circle[0])}
+                    cy={toV(s.circle[1])}
+                    r={s.circle[2] * scaleX}
+                    fill={s.fill}
+                    stroke={s.stroke || 'none'}
+                    strokeWidth={0.9}
+                  />
+                  {s.label && (
+                    <text
+                      x={toU(s.circle[0])}
+                      y={toV(s.circle[1]) + 3}
+                      textAnchor="middle"
+                      fill="rgba(226,232,240,0.82)"
+                      fontSize="7.5"
+                    >
+                      {s.label}
+                    </text>
+                  )}
+                </g>
               ) : null
             )}
 

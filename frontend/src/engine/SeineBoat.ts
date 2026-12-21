@@ -683,6 +683,30 @@ export function buildSeineBoat(
   bowFoam.position.set(19.6, 0.06, 0);
   boat.add(bowFoam);
 
+  // Soft volumetric night searchlight cones sweeping the Seine quays & bridges (authentic Bateau-Mouche!)
+  const searchBeamMat = new T.MeshBasicMaterial({
+    color: '#ffe8b5',
+    transparent: true,
+    opacity: 0,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  const beamGeo = new T.ConeGeometry(4.8, 36, 14, 1, true);
+  beamGeo.translate(0, -18, 0);
+  beamGeo.rotateX(Math.PI / 2);
+  const portBeam = new T.Mesh(beamGeo, searchBeamMat);
+  portBeam.position.set(8.5, BOAT_UPPER_Y + 0.85, -3.1);
+  portBeam.rotation.y = 0.65;
+  portBeam.rotation.x = 0.08;
+  portBeam.visible = false;
+  const stbdBeam = new T.Mesh(beamGeo, searchBeamMat);
+  stbdBeam.position.set(8.5, BOAT_UPPER_Y + 0.85, 3.1);
+  stbdBeam.rotation.y = -0.65;
+  stbdBeam.rotation.x = 0.08;
+  stbdBeam.visible = false;
+  boat.add(portBeam, stbdBeam);
+
   city.add(boat);
 
   return {
@@ -697,11 +721,20 @@ export function buildSeineBoat(
       wakeMesh.scale.set(0.95 + 0.08 * Math.sin(elapsed * 3.8), 1, 0.96 + 0.06 * Math.cos(elapsed * 2.9));
       wakeMat.opacity = 0.62 + 0.14 * Math.sin(elapsed * 4.4);
       bowFoam.scale.setScalar(0.92 + 0.12 * Math.sin(elapsed * 5.2));
+      if (portBeam.visible) {
+        const sweep = Math.sin(elapsed * 0.42) * 0.24;
+        portBeam.rotation.y = 0.72 + sweep;
+        stbdBeam.rotation.y = -0.72 - sweep;
+      }
     },
     setNight(n: number) {
       warmLamp.emissiveIntensity = 0.25 + n * 2.2;
       navRed.emissiveIntensity = 0.7 + n * 1.6;
       navGreen.emissiveIntensity = 0.7 + n * 1.6;
+      searchBeamMat.opacity = n * 0.095;
+      const showBeams = n > 0.12;
+      portBeam.visible = showBeams;
+      stbdBeam.visible = showBeams;
     },
   };
 }

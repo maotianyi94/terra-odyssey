@@ -76,6 +76,7 @@ export const CulturalGuideOverlay: React.FC<CulturalGuideOverlayProps> = ({
   const [inspectingArt, setInspectingArt] = useState<ArtworkDetail | null>(null);
   const artCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const narrationTokenRef = useRef<number>(0);
   const lastAutoPlayedIdRef = useRef<string>('');
 
   const closeArtworkModal = () => {
@@ -84,6 +85,7 @@ export const CulturalGuideOverlay: React.FC<CulturalGuideOverlayProps> = ({
   };
 
   const stopNarration = () => {
+    narrationTokenRef.current += 1;
     if (audioElRef.current) {
       audioElRef.current.onended = null;
       audioElRef.current.onerror = null;
@@ -102,8 +104,10 @@ export const CulturalGuideOverlay: React.FC<CulturalGuideOverlayProps> = ({
 
   const startNarrationFor = (target: CulturalHotspot) => {
     stopNarration();
+    const token = narrationTokenRef.current;
 
     const speakText = () => {
+      if (narrationTokenRef.current !== token) return;
       audioElRef.current = null;
       setAudioProgress(0);
       setAudioClock('');
@@ -118,8 +122,12 @@ export const CulturalGuideOverlay: React.FC<CulturalGuideOverlayProps> = ({
         );
         if (neuralVoice) utter.voice = neuralVoice;
         utter.rate = 0.98;
-        utter.onend = () => setSpeaking(false);
-        utter.onerror = () => setSpeaking(false);
+        utter.onend = () => {
+          if (narrationTokenRef.current === token) setSpeaking(false);
+        };
+        utter.onerror = () => {
+          if (narrationTokenRef.current === token) setSpeaking(false);
+        };
         window.speechSynthesis.speak(utter);
       } else {
         setSpeaking(false);
@@ -139,6 +147,7 @@ export const CulturalGuideOverlay: React.FC<CulturalGuideOverlayProps> = ({
     audioElRef.current = audio;
 
     audio.ontimeupdate = () => {
+      if (narrationTokenRef.current !== token || audioElRef.current !== audio) return;
       const dur = audio.duration;
       if (Number.isFinite(dur) && dur > 0) {
         setAudioProgress(Math.min(1, audio.currentTime / dur));
@@ -147,22 +156,25 @@ export const CulturalGuideOverlay: React.FC<CulturalGuideOverlayProps> = ({
     };
 
     audio.onended = () => {
+      if (narrationTokenRef.current !== token || audioElRef.current !== audio) return;
       setSpeaking(false);
       setAudioProgress(0);
       setAudioClock('');
       audioElRef.current = null;
     };
 
-    audio.onerror = speakText;
+    audio.onerror = () => {
+      if (narrationTokenRef.current !== token || audioElRef.current !== audio) return;
+      speakText();
+    };
     audio.play().catch(() => {
+      if (narrationTokenRef.current !== token || audioElRef.current !== audio) return;
       speakText();
     });
   };
 
   useEffect(() => {
-    if (directArtwork) {
-      setInspectingArt(directArtwork);
-    }
+    setInspectingArt(directArtwork ?? null);
   }, [directArtwork]);
 
   useEffect(() => {

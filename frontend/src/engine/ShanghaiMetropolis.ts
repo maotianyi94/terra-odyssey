@@ -1,10 +1,10 @@
 import * as T from 'three';
+import { disposeObjectTree } from './disposeUtils';
 import {
   DISNEY_POS,
   ORIENTAL_PEARL_POS,
   SHANGHAI_BOUNDS,
   SHANGHAI_RIVER,
-  SHANGHAI_WATER_Y,
   XINTIANDI_POS,
   huangpuBoatTransform,
 } from '../data/shanghai';
@@ -540,19 +540,18 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
   // 6. 碰撞解算、259m 悬空玻璃环形约束与相机防穿墙
   // =========================================================================
   const resolveMovement = (
-    _prevX: number,
-    _prevZ: number,
+    prevX: number,
+    prevZ: number,
     nextX: number,
     nextZ: number,
     radius = 0.46,
     currentY = 0
   ): { x: number; z: number } => {
-    let x = Math.max(SHANGHAI_BOUNDS.minX, Math.min(SHANGHAI_BOUNDS.maxX, nextX));
-    let z = Math.max(SHANGHAI_BOUNDS.minZ, Math.min(SHANGHAI_BOUNDS.maxZ, nextZ));
-
     if (currentY > 160) {
-      const dx = x - ORIENTAL_PEARL_POS.x;
-      const dz = z - ORIENTAL_PEARL_POS.z;
+      const cx = Math.max(SHANGHAI_BOUNDS.minX, Math.min(SHANGHAI_BOUNDS.maxX, nextX));
+      const cz = Math.max(SHANGHAI_BOUNDS.minZ, Math.min(SHANGHAI_BOUNDS.maxZ, nextZ));
+      const dx = cx - ORIENTAL_PEARL_POS.x;
+      const dz = cz - ORIENTAL_PEARL_POS.z;
       const r = Math.hypot(dx, dz) || 0.001;
       const minR = ORIENTAL_PEARL_POS.skywalkInnerR + radius * 0.5;
       const maxR = ORIENTAL_PEARL_POS.skywalkOuterR - radius * 0.5;
@@ -563,23 +562,35 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
       };
     }
 
-    for (let pass = 0; pass < 2; pass++) {
-      for (const box of walls) {
-        if (currentY + 1.55 <= box.minY || currentY >= box.maxY) continue;
-        const exMinX = box.minX - radius;
-        const exMaxX = box.maxX + radius;
-        const exMinZ = box.minZ - radius;
-        const exMaxZ = box.maxZ + radius;
-        if (x > exMinX && x < exMaxX && z > exMinZ && z < exMaxZ) {
-          const penLeft = x - exMinX;
-          const penRight = exMaxX - x;
-          const penTop = z - exMinZ;
-          const penBottom = exMaxZ - z;
-          const minPen = Math.min(penLeft, penRight, penTop, penBottom);
-          if (minPen === penLeft) x = exMinX;
-          else if (minPen === penRight) x = exMaxX;
-          else if (minPen === penTop) z = exMinZ;
-          else z = exMaxZ;
+    // Swept sub-stepping (<= 0.45 m) prevents high-speed bicycles from tunneling through river parapets/walls
+    const totalDist = Math.hypot(nextX - prevX, nextZ - prevZ);
+    const subSteps = totalDist > 0.45 && totalDist < 20 ? Math.min(12, Math.ceil(totalDist / 0.45)) : 1;
+    let x = subSteps > 1 ? prevX : nextX;
+    let z = subSteps > 1 ? prevZ : nextZ;
+    const stepDx = (nextX - x) / subSteps;
+    const stepDz = (nextZ - z) / subSteps;
+
+    for (let st = 0; st < subSteps; st++) {
+      x = Math.max(SHANGHAI_BOUNDS.minX, Math.min(SHANGHAI_BOUNDS.maxX, x + stepDx));
+      z = Math.max(SHANGHAI_BOUNDS.minZ, Math.min(SHANGHAI_BOUNDS.maxZ, z + stepDz));
+      for (let pass = 0; pass < 2; pass++) {
+        for (const box of walls) {
+          if (currentY + 1.55 <= box.minY || currentY >= box.maxY) continue;
+          const exMinX = box.minX - radius;
+          const exMaxX = box.maxX + radius;
+          const exMinZ = box.minZ - radius;
+          const exMaxZ = box.maxZ + radius;
+          if (x > exMinX && x < exMaxX && z > exMinZ && z < exMaxZ) {
+            const penLeft = x - exMinX;
+            const penRight = exMaxX - x;
+            const penTop = z - exMinZ;
+            const penBottom = exMaxZ - z;
+            const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+            if (minPen === penLeft) x = exMinX;
+            else if (minPen === penRight) x = exMaxX;
+            else if (minPen === penTop) z = exMinZ;
+            else z = exMaxZ;
+          }
         }
       }
     }
@@ -602,25 +613,25 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
     return null;
   };
 
+  const _camProbe = new T.Vector3();
   const clipCameraRay = (focus: T.Vector3, desiredCam: T.Vector3): T.Vector3 => {
     const out = desiredCam.clone();
-    const dir = out.clone().sub(focus);
-    if (dir.length() < 0.05) return out;
+    if (out.distanceTo(focus) < 0.05) return out;
 
     const steps = 16;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
-      const p = focus.clone().lerp(desiredCam, t);
+      _camProbe.lerpVectors(focus, desiredCam, t);
       for (const box of walls) {
         if (
-          p.y > box.minY &&
-          p.y < box.maxY &&
-          p.x > box.minX - 0.16 &&
-          p.x < box.maxX + 0.16 &&
-          p.z > box.minZ - 0.16 &&
-          p.z < box.maxZ + 0.16
+          _camProbe.y > box.minY &&
+          _camProbe.y < box.maxY &&
+          _camProbe.x > box.minX - 0.16 &&
+          _camProbe.x < box.maxX + 0.16 &&
+          _camProbe.z > box.minZ - 0.16 &&
+          _camProbe.z < box.maxZ + 0.16
         ) {
-          return focus.clone().lerp(desiredCam, Math.max(0.18, (i - 1) / steps));
+          return out.lerpVectors(focus, desiredCam, Math.max(0.05, (i - 1) / steps));
         }
       }
     }
@@ -678,14 +689,7 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
       bundWest.dispose();
       fountains.dispose();
       eastLandmarks.dispose();
-      for (const th of trees) {
-        th.foliageMat.dispose();
-        th.group.traverse((n) => {
-          if ((n as T.Mesh).isMesh) {
-            (n as T.Mesh).geometry?.dispose();
-          }
-        });
-      }
+      disposeObjectTree(root);
       for (const d of disposables) d.dispose();
     },
   };

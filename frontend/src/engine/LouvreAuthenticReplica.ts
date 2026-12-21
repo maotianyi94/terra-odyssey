@@ -17,19 +17,20 @@ import {
 } from './ParisPhotoLandmarks';
 import { paving, stone, polygon } from './ParisGeometry';
 import type { ParisCity } from './ParisCity';
-import { arcBlocked, buildArcDeTriomphe, type BuiltArc } from './ArcDeTriomphe';
-import { buildEiffelTower, eiffelBlocked, eiffelDeckBlocked, eiffelDeckGround, type BuiltEiffel } from './EiffelTower';
-import { buildParisSquares, squaresBlocked, type BuiltSquares } from './ParisSquares';
-import { buildParisFlora, type BuiltParisFlora } from './ParisFlora';
-import { buildParisLandmarks, parisLandmarksBlocked, type BuiltParisLandmarks } from './ParisLandmarks';
+import { createParisBaseGroundMaterial } from './ParisHorizon';
+import type { BuiltParisSkylineBundle } from './ParisSkylineBundle';
 import {
-  buildParisEast,
+  arcBlocked,
   EAST_SEINE_HOLES,
   eastGroundAt,
+  eiffelBlocked,
+  eiffelDeckBlocked,
+  eiffelDeckGround,
   inEastSeine,
   parisEastBlocked,
-  type BuiltParisEast,
-} from './ParisEast';
+  parisLandmarksBlocked,
+  squaresBlocked,
+} from '../data/parisBounds';
 import { buildSeine, inSeine, SEINE_WATER_Y } from './ParisSeine';
 import { buildAvenue } from './ParisTrees';
 import { buildGalleries } from './LouvreGalleries';
@@ -98,7 +99,8 @@ export function buildParis(): BuiltWorldBiome {
     clock: { value: 0 },
   };
   const { lighting, facade, mineral } = courtyard(court, reflections);
-  const gravel = stone('#cbbda3');
+  const basinNightU = { value: 0 };
+  const gravel = createParisBaseGroundMaterial(basinNightU);
   // Base Paris ground plane with BOTH the Louvre pyramid void AND the sunken Seine channel punched out
   // so bridges, high-sky cameras, and boat views look cleanly down into the sunken river bed!
   const seineRing = (() => {
@@ -116,31 +118,30 @@ export function buildParis(): BuiltWorldBiome {
   // The camera initially faces east into the courtyard. Wait for a frame
   // before constructing the monuments behind it. Teleports must not wait.
   let seineBoat: ReturnType<typeof riverTraffic> | undefined;
+  let skylineBundle: BuiltParisSkylineBundle | undefined;
+  let skylineLoading = false;
   let cityWarmup: number | undefined;
   let firstVisit = true;
   function skyline() {
     if (disposed || seineBoat) return;
     monuments(city);
-    arc = buildArcDeTriomphe(city, mineral);
-    eiffel = buildEiffelTower(city, mineral);
-    eiffel.setNight(lastNight);
-    squares = buildParisSquares(city, mineral);
-    flora = buildParisFlora(city);
-    flora.applySeason(lastSeason);
-    landmarks = buildParisLandmarks(city, mineral);
-    landmarks.setNight(lastNight);
-    eastParis = buildParisEast(city, mineral);
-    eastParis.setNight(lastNight);
     seineBoat = riverTraffic(city);
     seineBoat.setNight(lastNight);
     seineBoat.update(clock);
+    if (!skylineLoading) {
+      skylineLoading = true;
+      import('./ParisSkylineBundle')
+        .then(({ buildParisSkylineBundle }) => {
+          if (disposed) return;
+          skylineBundle = buildParisSkylineBundle(city, mineral, lastNight, lastSeason);
+          skylineBundle.tick(clock);
+        })
+        .catch((err) => {
+          skylineLoading = false;
+          console.warn('Paris skyline lazy load failed', err);
+        });
+    }
   }
-  let arc: BuiltArc | undefined;
-  let eiffel: BuiltEiffel | undefined;
-  let squares: BuiltSquares | undefined;
-  let flora: BuiltParisFlora | undefined;
-  let landmarks: BuiltParisLandmarks | undefined;
-  let eastParis: BuiltParisEast | undefined;
   let lastSeason: import('../types').SeasonId = 'autumn';
   const water = banks(city, bankData);
   const seine = buildSeine(city, mineral);
@@ -299,7 +300,7 @@ export function buildParis(): BuiltWorldBiome {
       });
     }
     if (city.visible && (x < -100 || Math.abs(z) > 105)) garden.update(x, z);
-    if (city.visible) arc?.update(x, z);
+    if (city.visible) skylineBundle?.update(x, z, economy || limited);
     if (gallery.visible) {
       updateHalls ??= buildGalleries(gallery, mineral);
       nearbyPainting = updateHalls(x, y, z, economy || limited, clock);
@@ -351,8 +352,8 @@ export function buildParis(): BuiltWorldBiome {
       if (y < -1.5 || y > 2.5) return null;
       let best: import('./WorldArchitectures').WorldSeat | null = null;
       let bestD = maxDist;
-      if (squares?.seats) {
-        for (const s of squares.seats) {
+      if (skylineBundle?.seats) {
+        for (const s of skylineBundle.seats) {
           const d = Math.hypot(s.x - x, s.z - z);
           if (d < bestD) {
             bestD = d;
@@ -382,8 +383,9 @@ export function buildParis(): BuiltWorldBiome {
       const count = Math.ceil(from.distanceTo(to) / 0.25);
       for (let i = 1; i <= count; i++) {
         p.lerpVectors(from, to, i / count);
-        // Outdoors high in the sky (> 27 m, above Haussmann roofs): never clip against 2D building footprints.
+        // Outdoors high in the sky (> 27 m, above Haussmann roofs): only test Eiffel deck barriers > 50 m.
         if (!inMuseum && p.y > 27) {
+          if (p.y > 50 && eiffelDeckBlocked(p.x, p.z, p.y, 0.25)) break;
           out.copy(p);
           continue;
         }
@@ -404,7 +406,7 @@ export function buildParis(): BuiltWorldBiome {
     applySeason: (season) => {
       lastSeason = season;
       garden.applySeason(season);
-      flora?.applySeason(season);
+      skylineBundle?.applySeason(season);
       for (const { map } of districts) map?.setSeason(season);
     },
     updateDynamic: (dt, elapsed, night, twilight) => {
@@ -416,20 +418,15 @@ export function buildParis(): BuiltWorldBiome {
       clock = reflections.clock.value = elapsed;
       if (Math.abs(night - lastNight) > 0.01) {
         lastNight = night;
+        basinNightU.value = night;
         for(const {map} of districts)map?.setNight(night);
-        eiffel?.setNight(night);
-        landmarks?.setNight(night);
-        eastParis?.setNight(night);
+        skylineBundle?.setNight(night);
         seine.setNight(night);
         seineBoat?.setNight(night);
       }
       if (court.visible) lighting(elapsed, Math.max(night,(twilight ?? 0)*.58));
       if (city.visible) seineBoat?.update(elapsed);
-      if (city.visible) arc?.tick(elapsed);
-      if (city.visible) eiffel?.tick(elapsed);
-      if (city.visible) squares?.tick(elapsed);
-      if (city.visible) flora?.tick(elapsed);
-      if (city.visible) eastParis?.tick(elapsed);
+      if (city.visible) skylineBundle?.tick(elapsed);
       if (city.visible) garden.tick(elapsed);
       if (city.visible) seine.tick(elapsed);
     },

@@ -96,9 +96,15 @@ function facadeMaterial(mineral: T.Texture, night: { value: number }) {
           vec3 lamp = vec3(1., .72, .42);
           float fw = max(fwidth(u), fwidth(v));
           float detail = 1. - smoothstep(.3, 1.1, fw);
-          if (kind > 2.5) { // flat roof over the mansard
-            cityCol = vec3(.29, .31, .34) * (1. + .5 * mineral(vCityPos.xz * 1.7));
-            cityRough = .7; cityMetal = .25;
+          if (kind > 2.5) { // varied Parisian zinc/slate/terrace roof tops (organic from Eiffel aerial view!)
+            float rSeed = cityHash(vec2(floor(vCityPos.x / 18.), floor(vCityPos.z / 18.)));
+            vec3 rSlate = mix(vec3(.30, .34, .39), vec3(.43, .46, .50), rSeed);
+            vec3 rWarm = vec3(.52, .47, .41);
+            cityCol = mix(rSlate, rWarm, step(.76, rSeed) * .55) * (0.88 + 0.34 * mineral(vCityPos.xz * 0.45));
+            // Subtle roof ridges & skylight frames visible from above
+            float ridge = smoothstep(0.06, 0.0, abs(fract((vCityPos.x + vCityPos.z) * 0.08) - 0.5));
+            cityCol *= 1.0 - 0.10 * ridge;
+            cityRough = .66; cityMetal = .28;
             return;
           }
           if (kind > 1.5) { // zinc mansard with standing seams and dormers
@@ -1146,7 +1152,7 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
       if (Math.abs(x - lastX) + Math.abs(z - lastZ) < 6 && economy === lastEconomy) return;
       lastX = x; lastZ = z; lastEconomy = economy;
       const detailRange = economy ? 170 : small ? 230 : 360;
-      const farCut = economy ? 1250 : small ? 1700 : Infinity;
+      const farCut = economy ? 2100 : small ? 2400 : Infinity;
       const shadowRange = economy || small ? 0 : 260;
       for (const c of chunks) {
         const d = Math.hypot(c.cx - x, c.cz - z) - c.r;

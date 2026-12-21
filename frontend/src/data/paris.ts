@@ -17,6 +17,7 @@ export function westTrafficShare(x: number) {
   return Math.max(0, Math.min(1, .5 + (westBoundary - x) / 500));
 }
 export const parisWest = -4695;
+export const parisEast = 1675;
 export function inParis(x:number,z:number) {
   return x>=parisWest && x<=1680 && z>=-520 && z<=(x < -3610 ? 754 : 1500);
 }

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { metres } from '../data/paris';
 import { limestoneGLSL } from './PalaceStone';
 import { Batch, paving, polygon, stone } from './ParisGeometry';
-import { SEINE_QUAY_Y, SEINE_WATER_Y } from './ParisSeine';
+import { SEINE_WATER_Y } from './ParisSeine';
 
 // Paris East Expansion: Île de la Cité, Pont Neuf, Sainte-Chapelle & Cathédrale Notre-Dame de Paris
 // Stitches seamlessly onto the eastern edge of parisSeine.json (x = 440, north arm z = 132.8..242.1,
@@ -773,14 +773,72 @@ export function buildParisEast(parent: T.Group, mineral: T.Texture): BuiltParisE
     group.add(nd);
   }
 
-  // 7. Right Bank & Left Bank Parisian Framing Facades + Bouquinistes Bookstalls
+  // 7. Right Bank & Left Bank Parisian Haussmann Framing Facades, Bouquinistes, Café Terrace, Trees & Parvis Life!
+  const haussFacadeMat = new T.MeshStandardMaterial({ color: '#e4dccb', roughness: 0.85, metalness: 0.02 });
+  haussFacadeMat.onBeforeCompile = (s) => {
+    s.uniforms.uMineral = { value: mineral };
+    s.uniforms.uNight = nightU;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHF; varying vec3 vHFN;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvHF = (modelMatrix * vec4(position, 1.)).xyz;\nvHFN = normalize(mat3(modelMatrix) * objectNormal);'
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform float uNight; varying vec3 vHF; varying vec3 vHFN;\n${limestoneGLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec3 an = abs(vHFN);
+        float wall = 1.0 - step(0.6, an.y);
+        float u = an.x > 0.5 ? vHF.z : vHF.x;
+        float y = vHF.y;
+        float plot = floor(u / 18.0);
+        float tint = 0.94 + 0.1 * fract(sin(plot * 41.7) * 1831.3);
+        vec3 st = limestone(vec2(u * 0.8, y), y, 0.55) * tint;
+        // 5 floors of Parisian Haussmann French windows + ground shopfront arcades + 2F/5F balcony lines
+        float bay = fract(u / 3.2);
+        float flr = fract((y - 3.6) / 3.1);
+        float inWin = wall * step(3.9, y) * step(y, 19.4)
+                    * step(0.24, bay) * step(bay, 0.76) * step(0.18, flr) * step(flr, 0.82);
+        float shop = wall * step(y, 3.4) * step(0.14, bay) * step(bay, 0.86) * step(0.15, y);
+        float balcony = wall * (smoothstep(0.22, 0.0, abs(y - 6.7)) + smoothstep(0.22, 0.0, abs(y - 16.0)));
+        vec3 winCol = vec3(0.16, 0.2, 0.25);
+        diffuseColor.rgb *= st;
+        diffuseColor.rgb = mix(diffuseColor.rgb, winCol, max(inWin, shop * 0.85));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.16, 0.15), balcony * 0.75);`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if (uNight > 0.05) {
+          vec3 an2 = abs(vHFN);
+          float wall2 = 1.0 - step(0.6, an2.y);
+          float u2 = an2.x > 0.5 ? vHF.z : vHF.x;
+          float y2 = vHF.y;
+          float bay2 = fract(u2 / 3.2);
+          float flr2 = fract((y2 - 3.6) / 3.1);
+          float wMask = wall2 * step(3.9, y2) * step(y2, 19.4)
+                      * step(0.26, bay2) * step(bay2, 0.74) * step(0.2, flr2) * step(flr2, 0.8);
+          float seed = fract(sin(dot(vec2(floor(u2 / 3.2), floor(y2 / 3.1)), vec2(12.9, 78.2))) * 43758.5);
+          float lit = step(0.55, seed) * wMask + wall2 * step(y2, 3.3) * step(0.16, bay2) * step(bay2, 0.84) * 0.6;
+          totalEmissiveRadiance += vec3(1.0, 0.78, 0.44) * lit * uNight * 0.85;
+        }`
+      );
+  };
+  haussFacadeMat.customProgramCacheKey = () => 'east-paris-haussmann-v1';
+
   {
     const b = new Batch();
-    const haussWall = gothicStoneMat(mineral, '#dcd4c3');
     const haussRoof = stone('#4d5a66', 0.58, 0.28);
     const stallGreen = stone('#214534', 0.56, 0.25);
+    const wood = stone('#6b4a2f', 0.74);
+    const awningRed = stone('#7f2222', 0.76);
+    const marbleTop = stone('#eee8dc', 0.32, 0.05);
+    const treeTrunk = stone('#544332', 0.9);
+    const treeLeaves = ['#5c7835', '#958032', '#b06429', '#4c6c31'].map((c) => stone(c, 0.86));
 
-    // Right Bank quay frontage (Quai de la Mégisserie / Hôtel de Ville silhouette)
+    // Right Bank quay frontage (Quai de la Mégisserie / Hôtel de Ville) with full Haussmann windows
     const rightBlocks: [number, number, number, number, number][] = [
       [570, 96, 155, 20, 34],
       [785, 134, 180, 21, 36],
@@ -788,7 +846,7 @@ export function buildParisEast(parent: T.Group, mineral: T.Texture): BuiltParisE
       [1310, 286, 190, 21, 36],
     ];
     for (const [bx, bz, bw, bh, bd] of rightBlocks) {
-      b.box(haussWall, bx, bh * 0.5, bz, bw, bh, bd, -0.26);
+      b.box(haussFacadeMat, bx, bh * 0.5, bz, bw, bh, bd, -0.26);
       b.box(haussRoof, bx, bh + 2.2, bz, bw - 3, 4.4, bd - 3, -0.26);
     }
     // Left Bank Latin Quarter frontage (Quai des Grands-Augustins / Shakespeare & Co)
@@ -799,8 +857,40 @@ export function buildParisEast(parent: T.Group, mineral: T.Texture): BuiltParisE
       [1325, 668, 190, 19, 36],
     ];
     for (const [bx, bz, bw, bh, bd] of leftBlocks) {
-      b.box(haussWall, bx, bh * 0.5, bz, bw, bh, bd, -0.26);
+      b.box(haussFacadeMat, bx, bh * 0.5, bz, bw, bh, bd, -0.26);
       b.box(haussRoof, bx, bh + 2.1, bz, bw - 3, 4.2, bd - 3, -0.26);
+    }
+    // Parvis Notre-Dame flanking lush multi-lobe plane trees, benches & cozy bistro café terrace!
+    const parvisLobe = new T.IcosahedronGeometry(2.15, 0);
+    const parvisTrees: [number, number, number][] = [
+      [1082, 410, 1.05], [1106, 412, 0.95], [1132, 414, 1.1], [1158, 416, 1.0], [1184, 418, 1.08],
+      [1082, 522, 1.0], [1112, 524, 1.12], [1142, 526, 0.96], [1172, 528, 1.05],
+      [1342, 434, 1.15], [1365, 455, 1.05], [1362, 502, 1.1], // Square Jean XXIII garden behind apse!
+    ];
+    parvisTrees.forEach(([tx, tz, sc], i) => {
+      b.column(treeTrunk, tx, 2.6 * sc, tz, 0.42 * sc, 5.2 * sc);
+      const m1 = treeLeaves[i % treeLeaves.length];
+      const m2 = treeLeaves[(i + 1) % treeLeaves.length];
+      b.place(parvisLobe, m1, tx, 7.3 * sc, tz, 1.3 * sc, 1.1 * sc, 1.3 * sc);
+      b.place(parvisLobe, m2, tx + 1.6 * sc, 6.3 * sc, tz + 1.0 * sc, 1.0 * sc, 0.9 * sc, 1.0 * sc);
+      b.place(parvisLobe, m1, tx - 1.5 * sc, 6.5 * sc, tz - 1.1 * sc, 1.02 * sc, 0.9 * sc, 1.02 * sc);
+      b.place(parvisLobe, m2, tx + 0.3 * sc, 8.4 * sc, tz - 0.5 * sc, 0.92 * sc, 0.8 * sc, 0.92 * sc);
+    });
+    // Park benches & Parvis bistro café terrace facing Notre-Dame West Facade
+    for (const [bx, bz] of [[1102, 424], [1146, 426], [1104, 512], [1148, 514]]) {
+      b.box(wood, bx, 0.54, bz, 2.0, 0.08, 0.48);
+      b.box(wood, bx, 0.86, bz + (bz < 470 ? -0.2 : 0.2), 2.0, 0.44, 0.06);
+      b.box(iron, bx - 0.8, 0.3, bz, 0.08, 0.46, 0.5);
+      b.box(iron, bx + 0.8, 0.3, bz, 0.08, 0.46, 0.5);
+    }
+    // Cozy outdoor café terrace tables along Parvis north promenade
+    for (let ci = 0; ci < 5; ci++) {
+      const cx = 1112 + ci * 4.2;
+      const cz = 432;
+      b.column(iron, cx, 0.44, cz, 0.05, 0.72);
+      b.column(marbleTop, cx, 0.82, cz, 0.38, 0.05);
+      b.box(awningRed, cx - 0.55, 0.52, cz, 0.38, 0.05, 0.38);
+      b.box(awningRed, cx + 0.55, 0.52, cz, 0.38, 0.05, 0.38);
     }
     // Iconic dark-green Bouquinistes bookstalls along Left Bank Quai Saint-Michel / Montebello!
     for (let i = 0; i < 18; i++) {
@@ -813,12 +903,87 @@ export function buildParisEast(parent: T.Group, mineral: T.Texture): BuiltParisE
     b.finish(group, true);
   }
 
+  // 8. Living Parvis Notre-Dame: Strolling Pedestrians & Fluttering Parisian Pigeons!
+  const walkerColors = ['#2d3a4b', '#6d3430', '#384f3d', '#494258', '#8a6b48', '#2a2a2e'];
+  const walkers: { x0: number; z0: number; x1: number; z1: number; speed: number; phase: number; body: T.Group }[] = [];
+  const headGeo = new T.SphereGeometry(0.14, 7, 6);
+  const torsoGeo = new T.BoxGeometry(0.36, 0.62, 0.2);
+  const legGeo = new T.BoxGeometry(0.12, 0.72, 0.14);
+  const skinMat = stone('#e8c7ad', 0.8);
+  const pantsMat = stone('#242830', 0.85);
+  for (let i = 0; i < 14; i++) {
+    const g = new T.Group();
+    const coat = stone(walkerColors[i % walkerColors.length], 0.8);
+    const torso = new T.Mesh(torsoGeo, coat);
+    torso.position.y = 1.08;
+    const head = new T.Mesh(headGeo, skinMat);
+    head.position.y = 1.56;
+    const legL = new T.Mesh(legGeo, pantsMat);
+    legL.position.set(-0.09, 0.4, 0);
+    const legR = new T.Mesh(legGeo, pantsMat);
+    legR.position.set(0.09, 0.4, 0);
+    g.add(torso, head, legL, legR);
+    group.add(g);
+    const laneZ = 438 + (i % 7) * 10.5;
+    walkers.push({
+      x0: 1096 + (i % 3) * 12,
+      z0: laneZ,
+      x1: 1204 - (i % 4) * 8,
+      z1: laneZ + ((i % 2) * 2 - 1) * 14,
+      speed: 0.045 + (i % 5) * 0.009,
+      phase: (i * 0.37) % 1,
+      body: g,
+    });
+  }
+
+  // Fluttering & pecking Parisian pigeons around Point Zéro on Parvis Notre-Dame!
+  const pigeonGeo = new T.ConeGeometry(0.11, 0.32, 5);
+  pigeonGeo.rotateX(Math.PI / 2);
+  const pigeonMat = stone('#7d8790', 0.78);
+  const pigeonCount = 14;
+  const pigeonInst = new T.InstancedMesh(pigeonGeo, pigeonMat, pigeonCount);
+  group.add(pigeonInst);
+  const pObj = new T.Object3D();
+
   parent.add(group);
 
   return {
     group,
     tick(elapsed: number) {
       clock.value = elapsed;
+      // Animate strolling Parvis visitors
+      for (const w of walkers) {
+        const u = (elapsed * w.speed + w.phase) % 2;
+        const t = u <= 1 ? u : 2 - u;
+        const x = w.x0 + (w.x1 - w.x0) * t;
+        const z = w.z0 + (w.z1 - w.z0) * t;
+        w.body.position.set(x, 0.08, z);
+        const dir = u <= 1 ? 1 : -1;
+        w.body.rotation.y = Math.atan2((w.x1 - w.x0) * dir, (w.z1 - w.z0) * dir);
+        const stride = Math.sin(elapsed * 6.5 + w.phase * 12) * 0.36;
+        w.body.children[2].rotation.x = stride;
+        w.body.children[3].rotation.x = -stride;
+      }
+      // Animate pigeons (some pecking near Point Zéro, 4 circling gently overhead!)
+      const pzx = NOTRE_DAME_POS[0] - 78;
+      const pzz = NOTRE_DAME_POS[1] - 10;
+      for (let i = 0; i < pigeonCount; i++) {
+        if (i < 10) {
+          const a = i * 0.628 + elapsed * (0.18 + (i % 3) * 0.06);
+          const rad = 3.2 + (i % 4) * 2.4;
+          pObj.position.set(pzx + Math.cos(a) * rad, 0.22 + Math.abs(Math.sin(elapsed * 5 + i)) * 0.04, pzz + Math.sin(a) * rad);
+          pObj.rotation.set(Math.sin(elapsed * 4 + i * 2) * 0.28, -a, 0);
+        } else {
+          const a = elapsed * 0.72 + i * 1.57;
+          const rad = 12 + (i - 10) * 3.5;
+          pObj.position.set(pzx + Math.cos(a) * rad, 5.2 + Math.sin(elapsed * 2.1 + i) * 1.4, pzz + Math.sin(a) * rad);
+          pObj.rotation.set(0, -a, Math.sin(elapsed * 14 + i) * 0.35);
+        }
+        pObj.scale.setScalar(1);
+        pObj.updateMatrix();
+        pigeonInst.setMatrixAt(i, pObj.matrix);
+      }
+      pigeonInst.instanceMatrix.needsUpdate = true;
     },
     setNight(night: number) {
       const n = Math.max(0, Math.min(1, night));

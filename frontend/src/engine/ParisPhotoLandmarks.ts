@@ -3,7 +3,7 @@ import { buildPalaceFronts } from './PalaceFronts';
 import { limestoneGLSL, mineralMap } from './PalaceStone';
 import { createClassicalFacadeTexture } from './proceduralTextures';
 import * as T from 'three';
-import { Batch, floor, paving, polygon, shape, stone, tile } from './ParisGeometry';
+import { Batch, floor, paving, polygon, stone, tile } from './ParisGeometry';
 import { paris } from '../data/paris';
 import { seineBoatTransform } from './ParisSeine';
 import { buildSeineBoat } from './SeineBoat';
@@ -91,6 +91,8 @@ function pyramid(group: T.Group, base: number, height: number, door: boolean, re
     steel = stone('#83949b', 0.31, 0.64);
   const glass = new T.MeshStandardMaterial({
     color: '#75acbb',
+    emissive: new T.Color('#ffcf7a'),
+    emissiveIntensity: 0,
     metalness: 0.27,
     roughness: 0.085,
     envMapIntensity: 1.6,
@@ -168,6 +170,7 @@ function pyramid(group: T.Group, base: number, height: number, door: boolean, re
     b.box(steel, -15.85, 0.04, 0, 5, 0.08, 7.3);
   }
   b.finish(group, false);
+  return glass;
 }
 
 export function courtyard(root: T.Group, reflection: Reflection) {
@@ -245,7 +248,22 @@ export function courtyard(root: T.Group, reflection: Reflection) {
   }
   const main = new T.Group();
   root.add(main);
-  pyramid(main, 35, 21, true, reflection);
+  const pyrGlassMats: T.MeshStandardMaterial[] = [];
+  pyrGlassMats.push(pyramid(main, 35, 21, true, reflection));
+  // Subtle warm golden uplight core inside the main Louvre Pyramid at night
+  const pyrNightGlowMat = new T.MeshBasicMaterial({
+    color: '#ffd180',
+    transparent: true,
+    opacity: 0,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  const pyrNightGlow = new T.Mesh(new T.ConeGeometry(13.5, 16.5, 4, 1, true), pyrNightGlowMat);
+  pyrNightGlow.rotation.y = Math.PI / 4;
+  pyrNightGlow.position.set(0, 8.2, 0);
+  pyrNightGlow.renderOrder = 1;
+  main.add(pyrNightGlow);
   for (const [x, z] of [
     [0, -46],
     [0.3, 45.5],
@@ -255,7 +273,7 @@ export function courtyard(root: T.Group, reflection: Reflection) {
     small.position.set(x, 0, z);
     small.rotation.y = Math.PI / 4;
     root.add(small);
-    pyramid(small, 7.6, 4.6, false, reflection);
+    pyrGlassMats.push(pyramid(small, 7.6, 4.6, false, reflection));
   }
   const b = new Batch(),
     rim = stone('#686964',.49,.14),
@@ -372,6 +390,9 @@ export function courtyard(root: T.Group, reflection: Reflection) {
     }
     flagVerts.needsUpdate = true;
     fronts.night.value = night;
+    for (const gm of pyrGlassMats) gm.emissiveIntensity = night * 0.42;
+    pyrNightGlowMat.opacity = night * 0.16;
+    pyrNightGlow.visible = night > 0.02;
     walk.tick(t);
     water.normalMap!.offset.set(t * 0.008, t * 0.005);
     for (let i = 0; i < drops.length / 3; i++) {

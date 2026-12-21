@@ -489,15 +489,61 @@ export function buildSeine(root: T.Group, mineral: T.Texture) {
     }
   }
   batch.finish(group, false);
+
+  // Two passing oncoming scenic Bateau-Mouche boats cruising the Seine (lateral offset avoids player boat)
+  const passerWakeMat = new T.MeshBasicMaterial({
+    color: '#d8ecef',
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
+  const passerHullMat = stone('#f0ebe0', 0.52, 0.12);
+  const passerTrimMat = stone('#1e3d4f', 0.45, 0.28);
+  const passerGlassMat = new T.MeshStandardMaterial({
+    color: '#2c4a58',
+    emissive: '#ffcf7d',
+    emissiveIntensity: 0.15,
+    roughness: 0.18,
+    metalness: 0.25,
+  });
+  const passers: { g: T.Group; timeOffset: number; latOffset: number }[] = [];
+  for (const [timeOffset, latOffset] of [
+    [410, 14.5],
+    [920, -14.5],
+  ]) {
+    const g = new T.Group();
+    const hMesh = new T.Mesh(new T.BoxGeometry(24, 1.35, 5.4), passerHullMat);
+    hMesh.position.y = 0.65;
+    const stripe = new T.Mesh(new T.BoxGeometry(24.3, 0.35, 5.5), passerTrimMat);
+    stripe.position.y = 1.15;
+    const cabin = new T.Mesh(new T.BoxGeometry(15.5, 1.8, 4.7), passerGlassMat);
+    cabin.position.y = 2.05;
+    const roof = new T.Mesh(new T.BoxGeometry(16.2, 0.18, 5.0), passerHullMat);
+    roof.position.y = 3.0;
+    const wake = new T.Mesh(new T.PlaneGeometry(18, 4.4).rotateX(-Math.PI / 2), passerWakeMat);
+    wake.position.set(-19, 0.08, 0);
+    g.add(hMesh, stripe, cabin, roof, wake);
+    group.add(g);
+    passers.push({ g, timeOffset, latOffset });
+  }
+
   return {
     group,
     tick(elapsed: number) {
       clock.value = elapsed;
+      for (const p of passers) {
+        const pose = seineBoatTransform(elapsed + p.timeOffset);
+        const nx = Math.sin(pose.yaw);
+        const nz = Math.cos(pose.yaw);
+        p.g.position.set(pose.x + nx * p.latOffset, pose.y, pose.z + nz * p.latOffset);
+        p.g.rotation.y = pose.yaw;
+      }
     },
     setNight(n: number) {
       night.value = n;
       quayGlobe.emissiveIntensity = 0.1 + n * 2.2;
       penicheGlass.emissiveIntensity = 0.15 + n * 1.35;
+      passerGlassMat.emissiveIntensity = 0.15 + n * 1.65;
     },
   };
 }

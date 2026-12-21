@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeObjectTree } from './disposeUtils';
 import { PbfReader } from 'pbf';
 import { VectorTile, classifyRings } from '@mapbox/vector-tile';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -460,6 +461,7 @@ export function buildRealWorldGisLayer(
     dispose: () => {
       disposed = true;
       clearTimeout(deferredGisTimer);
+      disposeObjectTree(group);
       stoneDiff.dispose();
       stoneNor.dispose();
       winEmissiveTex.dispose();

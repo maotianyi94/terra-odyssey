@@ -197,6 +197,7 @@ function boxUV(w: number, h: number, d: number) {
 export interface BuiltArc {
   group: T.Group;
   update(x: number, z: number): void;
+  setNight?(night: number): void;
   tick(elapsed: number): void;
 }
 
@@ -463,11 +464,35 @@ export function buildArcDeTriomphe(parent: T.Group, mineral: T.Texture): BuiltAr
   const slab = new T.Mesh(new T.BoxGeometry(2.2, 0.12, 1.2), stone('#6d6860', 0.6));
   slab.position.set(0, ISLAND_Y + 0.07, 0);
   group.add(slab);
-  const flameMat = new T.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.85, depthWrite: false });
-  const flame = new T.Mesh(new T.ConeGeometry(0.14, 0.55, 10, 1, true), flameMat);
-  flame.position.set(0, ISLAND_Y + 0.42, 0);
+  const flameMat = new T.MeshBasicMaterial({
+    color: '#ff9d2e',
+    transparent: true,
+    opacity: 0.88,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const flame = new T.Mesh(new T.ConeGeometry(0.16, 0.62, 10, 1, true), flameMat);
+  flame.position.set(0, ISLAND_Y + 0.44, 0);
   group.add(flame);
-  // No PointLight here: adding a light would recompile every lit material in the scene.
+  const flameCore = new T.Mesh(
+    new T.ConeGeometry(0.08, 0.38, 8, 1, true),
+    new T.MeshBasicMaterial({ color: '#fff3b8', transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false })
+  );
+  flameCore.position.set(0, ISLAND_Y + 0.34, 0);
+  group.add(flameCore);
+  // Warm architectural golden vault uplight cones at night (zero dynamic PointLights!)
+  const vaultGlowMat = new T.MeshBasicMaterial({
+    color: '#ffcf7d',
+    transparent: true,
+    opacity: 0,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  const vaultGlow = new T.Mesh(new T.CylinderGeometry(5.6, 8.8, 22, 16, 1, true), vaultGlowMat);
+  vaultGlow.position.set(0, ISLAND_Y + 11, 0);
+  vaultGlow.visible = false;
+  group.add(vaultGlow);
 
   // --- Bollards and chains round the monument:
   // Outer ring of 100 iconic white stone bollards right along the 38 m circular island curb (matching Place de l'Étoile);
@@ -546,15 +571,23 @@ export function buildArcDeTriomphe(parent: T.Group, mineral: T.Texture): BuiltAr
   group.updateMatrixWorld(true);
   arcInv.value.copy(group.matrixWorld).invert();
 
+  let nightLevel = 0;
+
   return {
     group,
-    update(x, z) {
+    update(x: number, z: number) {
       if (!texturesRequested && Math.hypot(x - paris.etoile[0], z - paris.etoile[1]) < 1100) loadReliefs();
     },
-    tick(elapsed) {
-      const f = 0.85 + 0.15 * Math.sin(elapsed * 13) * Math.sin(elapsed * 7.3);
-      flame.scale.set(1, f, 1);
-      flameMat.opacity = 0.75 + 0.2 * f;
+    setNight(night: number) {
+      nightLevel = Math.max(0, Math.min(1, night));
+      vaultGlowMat.opacity = nightLevel * 0.11;
+      vaultGlow.visible = nightLevel > 0.04;
+    },
+    tick(elapsed: number) {
+      const f = 0.85 + 0.18 * Math.sin(elapsed * 13) * Math.sin(elapsed * 7.3);
+      flame.scale.set(1 + (f - 0.85) * 0.4, f, 1 + (f - 0.85) * 0.4);
+      flameCore.scale.set(1, 0.85 + 0.25 * Math.cos(elapsed * 17), 1);
+      flameMat.opacity = 0.78 + 0.2 * f + nightLevel * 0.12;
     },
   };
 }

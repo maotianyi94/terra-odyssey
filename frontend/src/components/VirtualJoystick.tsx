@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export interface JoystickVector {
   x: number; // -1 (left) .. +1 (right)
@@ -51,6 +51,13 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ vectorRef, lab
     vectorRef.current = { x: 0, y: 0, active: false };
     setKnob({ x: 0, y: 0, active: false });
   };
+
+  useEffect(() => {
+    return () => {
+      activePointerId.current = null;
+      vectorRef.current = { x: 0, y: 0, active: false };
+    };
+  }, [vectorRef]);
 
   return (
     <div

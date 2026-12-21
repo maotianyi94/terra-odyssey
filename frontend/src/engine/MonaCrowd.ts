@@ -414,6 +414,7 @@ export async function makeAudience(lite = false, ambient = false) {
     'shade'
   );
   const dummy = new T.Object3D();
+const NEUTRAL_EYE = new T.Color('#ffffff');
   let lastTime = -Infinity;
   function update(p: T.Vector3, camera: T.PerspectiveCamera, time: number, economy = false) {
     const zone = groups && area(p);
@@ -492,7 +493,7 @@ export async function makeAudience(lite = false, ambient = false) {
       const facing = vx * Math.sin(dummy.rotation.y) + vz * Math.cos(dummy.rotation.y) < 0;
       const radius = (facing ? 20.0 : 18.0) + (person.close ? 0.5 : 0);
       person.close = Boolean(detail) && vx * vx + vz * vz < radius * radius;
-      const neutralEye = new T.Color('#ffffff');
+      const neutralEye = NEUTRAL_EYE;
       for (const { mesh, tint, female, close } of batches) {
         if (close !== null && close !== person.close) continue;
         if (female !== null && female !== person.female) continue;

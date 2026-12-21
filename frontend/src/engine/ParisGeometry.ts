@@ -24,6 +24,9 @@ export class Batch {
   private batches = new Map<T.Material, Map<T.BufferGeometry, T.Matrix4[]>>();
   private cube = new T.BoxGeometry();
   private shaft = new T.CylinderGeometry(0.5, 0.55, 1, 12);
+  private ball = new T.SphereGeometry(1, 8, 6);
+  private spire = new T.ConeGeometry(1, 1, 8);
+  private cylCache = new Map<string, T.BufferGeometry>();
   private obj = new T.Object3D();
   place(
     g: T.BufferGeometry,
@@ -63,6 +66,36 @@ export class Batch {
   }
   column(m: T.Material, x: number, y: number, z: number, d: number, h: number) {
     this.place(this.shaft, m, x, y, z, d, h, d);
+  }
+  cyl(
+    m: T.Material,
+    rTop: number,
+    rBot: number,
+    h: number,
+    x: number,
+    y: number,
+    z: number,
+    seg = 12,
+    yaw = 0
+  ) {
+    if (Math.abs(rTop - rBot) / Math.max(0.01, rBot) < 0.22 && seg >= 8 && seg <= 14) {
+      const d = (rTop + rBot);
+      this.place(this.shaft, m, x, y, z, d, h, d, yaw);
+      return;
+    }
+    const key = `${rTop.toFixed(2)}_${rBot.toFixed(2)}_${seg}`;
+    let geo = this.cylCache.get(key);
+    if (!geo) {
+      geo = new T.CylinderGeometry(rTop, rBot, 1, seg);
+      this.cylCache.set(key, geo);
+    }
+    this.place(geo, m, x, y, z, 1, h, 1, yaw);
+  }
+  sphere(m: T.Material, x: number, y: number, z: number, rx: number, ry = rx, rz = rx) {
+    this.place(this.ball, m, x, y, z, rx, ry, rz);
+  }
+  cone(m: T.Material, x: number, y: number, z: number, r: number, h: number) {
+    this.place(this.spire, m, x, y, z, r, h, r);
   }
   beam(m: T.Material, a: T.Vector3, b: T.Vector3, size: number) {
     const v = b.clone().sub(a),

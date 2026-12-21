@@ -217,6 +217,33 @@ export interface RoomEnvSyncState {
   updatedAt: number;
 }
 
+export interface RoomSummonEvent {
+  id: number;
+  roomCode: string;
+  senderKey: string;
+  senderName: string;
+  landmarkId: string;
+  landmarkName: string;
+  x: number;
+  y: number;
+  z: number;
+  lat: number;
+  lng: number;
+  createdAt: string;
+}
+
+export interface RoomPostcardItem {
+  id: number;
+  roomCode: string;
+  ssoId?: string;
+  authorName: string;
+  landmarkId: string;
+  landmarkName: string;
+  caption: string;
+  imageData: string;
+  createdAt: string;
+}
+
 export interface FlightTelemetry {
   lat: number;
   lng: number;

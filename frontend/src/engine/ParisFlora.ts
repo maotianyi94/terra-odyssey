@@ -183,7 +183,7 @@ export function buildParisFlora(root: T.Group): BuiltParisFlora {
     for (const sx of [-hw, hw]) {
       for (const sz of [-hd, hd]) {
         const [bx, bz] = toW(sx, sz);
-        b.place(new T.SphereGeometry(0.42, 8, 6), hedgeMat, bx, 0.68, bz, 1, 1.05, 1);
+        b.sphere(hedgeMat, bx, 0.68, bz, 0.42, 0.44, 0.42);
       }
     }
     // Dense layered flower clusters inside the bed
@@ -236,15 +236,15 @@ export function buildParisFlora(root: T.Group): BuiltParisFlora {
       for (const sz of [-0.46, 0.46]) {
         const ca = Math.cos(yaw), sa = Math.sin(yaw);
         const px = x + sx * ca + sz * sa, pz = z - sx * sa + sz * ca;
-        b.place(new T.SphereGeometry(0.08, 6, 5), boxTrim, px, 1.02, pz, 1, 1, 1);
+        b.sphere(boxTrim, px, 1.02, pz, 0.08);
       }
     }
     b.column(trunkMat, x, 1.45, z, 0.14, 1.15);
-    b.place(new T.SphereGeometry(0.76, 10, 8), hedgeMat, x, 2.38, z, 1, 1.15, 1);
+    b.sphere(hedgeMat, x, 2.38, z, 0.76, 0.87, 0.76);
     // Tiny golden citrus accents tucked into the topiary crown
     for (let k = 0; k < 4; k++) {
       const a = k * 1.57 + x;
-      b.place(new T.SphereGeometry(0.08, 5, 4), citrusMat, x + Math.cos(a) * 0.68, 2.25 + (k % 2) * 0.28, z + Math.sin(a) * 0.68, 1, 1, 1);
+      b.sphere(citrusMat, x + Math.cos(a) * 0.68, 2.25 + (k % 2) * 0.28, z + Math.sin(a) * 0.68, 0.08);
     }
   };
 

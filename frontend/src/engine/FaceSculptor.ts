@@ -204,6 +204,7 @@ export function collectFaceSculptTargets(root: THREE.Object3D): FaceSculptTarget
 
     // Clone BufferGeometry once per rig instance so sculpting never mutates cached template assets!
     mesh.geometry = mesh.geometry.clone();
+    mesh.userData.__clonedGeo = true;
     const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
     if (!posAttr) return;
     targets.push({
@@ -461,6 +462,7 @@ export function applyAnalyticalHairVariant(
   if (!needsAnalytical) return;
 
   mesh.geometry = mesh.geometry.clone();
+  mesh.userData.__clonedGeo = true;
   const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
   if (!posAttr) return;
 
@@ -565,6 +567,7 @@ export function apply3DGarmentStyling(
   // Subtle physical +4mm down-vest silhouette step on torso for `vest`
   if (style === 'vest') {
     mesh.geometry = mesh.geometry.clone();
+    mesh.userData.__clonedGeo = true;
     const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
     const nrmAttr = mesh.geometry.attributes.normal as THREE.BufferAttribute;
     if (posAttr && nrmAttr) {
@@ -659,6 +662,7 @@ export function apply3DTrouserSilhouette(
   if (!isPalazzo && fit === 'straight') return;
 
   mesh.geometry = mesh.geometry.clone();
+  mesh.userData.__clonedGeo = true;
   const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
   if (!posAttr) return;
 

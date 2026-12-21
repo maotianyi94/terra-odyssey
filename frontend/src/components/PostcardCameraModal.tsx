@@ -1,12 +1,26 @@
 import React, { useState } from 'react';
-import { Camera, Download, Eye, EyeOff, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Camera, Download, Eye, EyeOff, Lock, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import { AvatarConfig, DestinationConfig, SeasonId } from '../types';
+import { PARIS_STAMPS } from '../data/parisStamps';
+import type { PhotoChallenge } from '../data/photoChallenges';
 
-export type FilterPreset = 'natural' | 'golden_dawn' | 'vintage_film' | 'polar_night';
+export type FilterPreset =
+  | 'natural'
+  | 'golden_dawn'
+  | 'vintage_film'
+  | 'polar_night'
+  | 'lumiere_gold'
+  | 'cinema_paris';
 
 interface PostcardCameraModalProps {
   open: boolean;
   destination: DestinationConfig;
+  liveCoords?: { lat: number; lng: number };
+  parisStampCount?: number;
+  completedChallenges?: string[];
+  matchingChallenges?: PhotoChallenge[];
+  onPhotoCaptured?: () => void;
+  onShareToPostcardWall?: (thumbDataUrl: string, caption: string) => Promise<boolean>;
   timeOfDay: number;
   season: SeasonId;
   avatar: AvatarConfig;
@@ -35,22 +49,46 @@ const FOCAL_OPTIONS = [
   { label: '135mm 细节', fov: 20 },
 ];
 
-const FILTER_OPTIONS: Array<{ id: FilterPreset; label: string; cssFilter: string }> = [
+const FILTER_OPTIONS: Array<{
+  id: FilterPreset;
+  label: string;
+  cssFilter: string;
+  unlockNeed?: number;
+}> = [
   { id: 'natural', label: '原片直出', cssFilter: 'none' },
   { id: 'golden_dawn', label: '晨曦暖金', cssFilter: 'saturate(1.22) sepia(0.18) contrast(1.06)' },
   { id: 'vintage_film', label: '柯达胶片', cssFilter: 'contrast(1.1) saturate(0.92) sepia(0.26)' },
   { id: 'polar_night', label: '极夜幽蓝', cssFilter: 'saturate(1.25) hue-rotate(-8deg) contrast(1.12)' },
+  {
+    id: 'lumiere_gold',
+    label: '卢米埃尔暖金',
+    cssFilter: 'contrast(1.12) saturate(1.28) sepia(0.24) brightness(1.04)',
+    unlockNeed: 2,
+  },
+  {
+    id: 'cinema_paris',
+    label: '午夜巴黎胶片',
+    cssFilter: 'contrast(1.18) saturate(1.14) hue-rotate(-10deg) sepia(0.12)',
+    unlockNeed: 4,
+  },
 ];
 
 function formatClock(t: number): string {
-  const h = Math.floor(((t % 24) + 24) % 24);
-  const m = Math.floor((t % 1) * 60);
+  const norm = ((t % 24) + 24) % 24;
+  const h = Math.floor(norm);
+  const m = Math.floor((norm - h) * 60);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
 export const PostcardCameraModal: React.FC<PostcardCameraModalProps> = ({
   open,
   destination,
+  liveCoords,
+  parisStampCount,
+  completedChallenges = [],
+  matchingChallenges = [],
+  onPhotoCaptured,
+  onShareToPostcardWall,
   timeOfDay,
   season,
   avatar,
@@ -64,8 +102,14 @@ export const PostcardCameraModal: React.FC<PostcardCameraModalProps> = ({
   const [filter, setFilter] = useState<FilterPreset>('natural');
   const [caption, setCaption] = useState('在世界的另一端，看一场永不落幕的日出与星河。');
   const [postcardUrl, setPostcardUrl] = useState<string | null>(null);
+  const [shareThumbUrl, setShareThumbUrl] = useState<string | null>(null);
+  const [sharingWall, setSharingWall] = useState(false);
+  const [sharedWallDone, setSharedWallDone] = useState(false);
 
   if (!open) return null;
+
+  const doneSet = new Set(completedChallenges);
+  const readyNewChallenge = matchingChallenges.find((c) => !doneSet.has(c.id)) ?? matchingChallenges[0];
 
   const takeSnapshot = () => {
     const rawUrl = onCaptureCanvasDataUrl();
@@ -115,10 +159,12 @@ export const PostcardCameraModal: React.FC<PostcardCameraModalProps> = ({
 
       ctx.fillStyle = '#475569';
       ctx.font = '500 18px "PingFang SC", "Montserrat", sans-serif';
-      ctx.fillText(caption || destination.tagline, pad, photoH + 116);
+      ctx.fillText(caption || destination.tagline, pad, photoH + 116, photoW - 430);
 
-      const latStr = `${Math.abs(destination.lat).toFixed(4)}°${destination.lat >= 0 ? 'N' : 'S'}`;
-      const lngStr = `${Math.abs(destination.lng).toFixed(4)}°${destination.lng >= 0 ? 'E' : 'W'}`;
+      const latVal = liveCoords?.lat ?? destination.lat;
+      const lngVal = liveCoords?.lng ?? destination.lng;
+      const latStr = `${Math.abs(latVal).toFixed(4)}°${latVal >= 0 ? 'N' : 'S'}`;
+      const lngStr = `${Math.abs(lngVal).toFixed(4)}°${lngVal >= 0 ? 'E' : 'W'}`;
       const metaRight = `${latStr}  ${lngStr}  ·  ${formatClock(timeOfDay)}  ·  ${SEASON_LABEL[season]}`;
       ctx.textAlign = 'right';
       ctx.fillStyle = '#0284c7';
@@ -129,7 +175,42 @@ export const PostcardCameraModal: React.FC<PostcardCameraModalProps> = ({
       ctx.font = '500 16px "PingFang SC", sans-serif';
       ctx.fillText(`摄影：${avatar.nickname}（${avatar.title}） · TERRA ODYSSEY`, W - pad, photoH + 114);
 
+      // Paris golden postal cancellation wax-seal stamp when shooting in Paris!
+      if (destination.id === 'louvre') {
+        ctx.save();
+        ctx.translate(W - pad - 68, pad + 68);
+        ctx.rotate(-0.18);
+        ctx.strokeStyle = 'rgba(217, 119, 6, 0.85)';
+        ctx.fillStyle = 'rgba(255, 251, 235, 0.86)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 44, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#b45309';
+        ctx.font = '700 13px "Montserrat", sans-serif';
+        ctx.fillText('PARIS · FRANCE', 0, -14);
+        ctx.font = '700 16px "PingFang SC", serif';
+        ctx.fillText('光之城印记', 0, 6);
+        ctx.font = '600 12px "Montserrat", sans-serif';
+        ctx.fillText(`STAMP ${parisStampCount ?? 1}/${PARIS_STAMPS.length}`, 0, 24);
+        ctx.restore();
+      }
+
       setPostcardUrl(c.toDataURL('image/png'));
+      // Generate compact JPEG thumbnail (< 75 KB) for optional sharing to the multiplayer Postcard Wall
+      const thumb = document.createElement('canvas');
+      thumb.width = 560;
+      thumb.height = 368;
+      thumb.getContext('2d')!.drawImage(c, 0, 0, thumb.width, thumb.height);
+      setShareThumbUrl(thumb.toDataURL('image/jpeg', 0.78));
+      setSharedWallDone(false);
+      onPhotoCaptured?.();
     };
     img.src = rawUrl;
   };
@@ -138,6 +219,31 @@ export const PostcardCameraModal: React.FC<PostcardCameraModalProps> = ({
     <>
       {!postcardUrl ? (
         <div className="camera-viewfinder-overlay">
+          {/* Live Photo Challenge Hit Banner */}
+          {readyNewChallenge && (
+            <div
+              className="hud-glass"
+              style={{
+                position: 'fixed',
+                top: 'calc(18px + var(--safe-top))',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 42,
+                padding: '6px 14px',
+                borderRadius: 999,
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: '#fef3c7',
+                borderColor: 'rgba(251, 191, 36, 0.55)',
+                pointerEvents: 'none',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {doneSet.has(readyNewChallenge.id)
+                ? `📸 经典机位：${readyNewChallenge.title}（已达成）`
+                : `🎯 摄影挑战命中：${readyNewChallenge.title} · 按下快门即解锁！`}
+            </div>
+          )}
           {/* Rule-of-thirds viewfinder lines */}
           <div className="viewfinder-grid">
             <div className="vf-line v1" />
@@ -162,16 +268,24 @@ export const PostcardCameraModal: React.FC<PostcardCameraModalProps> = ({
               </div>
 
               <div className="chip-grid">
-                {FILTER_OPTIONS.map((fl) => (
-                  <button
-                    key={fl.id}
-                    type="button"
-                    className={`choice-chip ${filter === fl.id ? 'selected' : ''}`}
-                    onClick={() => setFilter(fl.id)}
-                  >
-                    <Sparkles size={12} /> {fl.label}
-                  </button>
-                ))}
+                {FILTER_OPTIONS.map((fl) => {
+                  const locked = Boolean(fl.unlockNeed && completedChallenges.length < fl.unlockNeed);
+                  return (
+                    <button
+                      key={fl.id}
+                      type="button"
+                      disabled={locked}
+                      title={locked ? `完成 ${fl.unlockNeed} 项摄影挑战后解锁` : fl.label}
+                      className={`choice-chip ${filter === fl.id ? 'selected' : ''}`}
+                      style={locked ? { opacity: 0.48, cursor: 'not-allowed' } : undefined}
+                      onClick={() => {
+                        if (!locked) setFilter(fl.id);
+                      }}
+                    >
+                      {locked ? <Lock size={11} /> : <Sparkles size={12} />} {fl.label}
+                    </button>
+                  );
+                })}
               </div>
 
               <button
@@ -255,6 +369,26 @@ export const PostcardCameraModal: React.FC<PostcardCameraModalProps> = ({
                 <Download size={15} />
                 <span>下载高清明信片 (.png)</span>
               </a>
+
+              {onShareToPostcardWall && shareThumbUrl && (
+                <button
+                  type="button"
+                  className="hud-btn"
+                  disabled={sharingWall || sharedWallDone}
+                  onClick={async () => {
+                    setSharingWall(true);
+                    try {
+                      const ok = await onShareToPostcardWall(shareThumbUrl, caption || destination.tagline);
+                      if (ok) setSharedWallDone(true);
+                    } finally {
+                      setSharingWall(false);
+                    }
+                  }}
+                >
+                  <Send size={15} />
+                  <span>{sharedWallDone ? '已贴到联机明信片墙' : sharingWall ? '上传中…' : '贴到联机明信片墙'}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
