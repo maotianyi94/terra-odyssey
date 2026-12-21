@@ -3,6 +3,7 @@ import { MathUtils, type PerspectiveCamera, type Scene, type Vector3 } from 'thr
 import { levels } from '../data/paris';
 import type { CulturalHotspot } from '../types';
 import type { makeAudience } from './MonaCrowd';
+import { getVrmProtoMode } from './VrmAvatarEngine';
 
 export function atRail(x: number, y: number, z: number) {
   return Math.abs(y - levels['1F']) < 1 && Math.abs(x) < 3.45 && z >= 96.4 && z <= 97.06;
@@ -10,6 +11,7 @@ export function atRail(x: number, y: number, z: number) {
 
 // At the edge of the crowd, transition from the shoulder camera to eye level.
 export function immersion(p: Vector3) {
+  if (getVrmProtoMode() !== 'off') return 0;
   if (Math.abs(p.y - levels['1F']) > 1.6 || p.z < 96.35) return 0;
   return (
     (1 - MathUtils.smoothstep(Math.abs(p.x), 3.85, 5.15)) *
@@ -39,6 +41,10 @@ export class MonaAudience {
   private retryAt = 0;
 
   update(scene: Scene, p: Vector3, camera: PerspectiveCamera, time: number, economy = false) {
+    if (getVrmProtoMode() !== 'off') {
+      if (this.crowd) this.crowd.group.visible = false;
+      return;
+    }
     const near = Math.abs(p.y - levels['1F']) < 2 && p.z > 91 && p.z < 128 && Math.abs(p.x) < 15;
     if (this.crowd) {
       this.crowd.group.visible = near;

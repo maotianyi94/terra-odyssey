@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@mapbox/vector-tile": "^3.0.0",
+    "@pixiv/three-vrm": "^3.6.1",
     "lucide-react": "^0.460.0",
     "pbf": "^5.2.1",
     "react": "^18.3.0",

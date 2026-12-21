@@ -13,6 +13,12 @@ import { BuiltWorldBiome } from './WorldArchitectures';
 
 import type { makeAudience } from './MonaCrowd';
 import { louvreRoutes } from './LouvreVisitors';
+import {
+  applyVrmShadingMode,
+  getVrmProtoMode,
+  syncVrmUrbanNightLight,
+  type VrmProtoMode,
+} from './VrmAvatarEngine';
 
 export interface NpcWaypoint {
   x: number;
@@ -340,6 +346,8 @@ export class NpcCrowdManager {
     ag.partner = undefined;
     ag.waypoints = route;
     ag.wpIndex = (start + 1) % route.length;
+    if (!ag.rig.root.parent) this.group.add(ag.rig.root);
+    ag.rig.root.visible = true;
     ag.speed = ag.greetTimer = ag.animationTime = 0;
     ag.pose = p.pose ?? 'idle';
     ag.waitTimer = index % 4 === 0 ? 0 : p.pauseSec * (0.36 + (index % 6) * 0.1);
@@ -441,14 +449,18 @@ export class NpcCrowdManager {
     waterLevel: number,
     playerPos: THREE.Vector3,
     camera?: THREE.PerspectiveCamera,
-    economy = false
+    economy = false,
+    nightUrban = 0
   ): void {
     if (this.museum) {
       this.populate(playerPos, biome, dt);
-      // Start only after the regular pool has loaded. All gathering members
-      // share the lightweight pose and the visitor textures already in memory.
-      if (camera && this.gatherings) this.gatherings.update(playerPos, camera, elapsed, economy);
-      else if (
+      const vrmActive = getVrmProtoMode() !== 'off';
+      if (vrmActive) {
+        if (this.gatherings) this.gatherings.group.visible = false;
+      } else if (camera && this.gatherings) {
+        this.gatherings.group.visible = true;
+        this.gatherings.update(playerPos, camera, elapsed, economy);
+      } else if (
         camera &&
         !this.loading &&
         elapsed >= this.retry &&
@@ -650,10 +662,27 @@ export class NpcCrowdManager {
       }
       ag.animationTime += dt;
       if (!this.museum || d2 < 100 || ag.animationTime >= (d2 > 400 ? 0.1 : 0.05)) {
+        if (rig.vrmState && rig.ready) {
+          syncVrmUrbanNightLight(rig.vrmState, nightUrban);
+        }
         animateTravelerRig(rig, ag.pose, ag.speed, ag.animationTime, elapsed, 0);
         ag.animationTime = 0;
       }
     }
+  }
+
+  public applyVrmShadingInPlace(mode: Exclude<VrmProtoMode, 'off'>): boolean {
+    if (this.agents.length === 0) return false;
+    let allVrm = true;
+    for (const { rig } of this.agents) {
+      if (rig.vrmState) {
+        applyVrmShadingMode(rig.vrmState.vrm, mode, rig.vrmState.palette, true);
+        rig.vrmState.nightUrbanMix = -1;
+      } else {
+        allVrm = false;
+      }
+    }
+    return allVrm;
   }
 
   public clear(): void {

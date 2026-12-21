@@ -14,6 +14,13 @@ import {
   apply3DGarmentStyling,
   apply3DTrouserSilhouette,
 } from './FaceSculptor';
+import {
+  animateVrmTravelerRig,
+  disposeVrmRig,
+  getVrmProtoMode,
+  populateVrmIntoRig,
+  type VrmRuntimeState,
+} from './VrmAvatarEngine';
 
 export interface MorphMeshEntry {
   mesh: THREE.Mesh;
@@ -51,6 +58,9 @@ export interface TravelerRig {
   photoBlend?: number;
   bikeBlend?: number;
   pedalPhase?: number;
+  appliedPose?: 'none' | 'bike' | 'sit' | 'photo';
+  appliedBlend?: number;
+  appliedExtra?: number;
   jumpBlend: number;
   ready: boolean;
   disposed?: boolean;
@@ -58,6 +68,7 @@ export interface TravelerRig {
   labelSprite?: THREE.Sprite;
   chatSprite?: THREE.Sprite;
   chatText?: string;
+  vrmState?: VrmRuntimeState;
 }
 
 interface LoadedHumanAsset {
@@ -1042,6 +1053,11 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
     root.add(rig.labelSprite);
   }
 
+  if (getVrmProtoMode() !== 'off') {
+    populateVrmIntoRig(rig, config, showLabel, visitor, root.id);
+    return rig;
+  }
+
   const modReq = resolveModularPacks(bodyModel, config, visitor);
   const packIds = [modReq.hairPack, modReq.topPack, modReq.botPack, modReq.shoePack].filter(
     Boolean
@@ -1345,10 +1361,8 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         const mn = (mat?.name || '').toLowerCase();
 
         if (mn.includes('hair_transparency') || mn.includes('scalp_transparency')) {
-          // Clone indicator for safe GPU disposal if analytical hair modifies geometry
           const hasHat = config.hairStyle === 'beret' || config.hairStyle === 'explorerHat';
           applyAnalyticalHairVariant(mesh, landmarks, bodyModel === 'female', hairCut, hasHat);
-          mesh.userData.__clonedGeo = true;
         } else if (mn === 'jacket_material' || mn === 'fit_shirts' || mn === 'garment_outer') {
           apply3DGarmentStyling(
             mesh,
@@ -1360,7 +1374,6 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
             accentColor,
             false
           );
-          mesh.userData.__clonedGeo = true;
         } else if (mn === 'shirt_material' || mn === 'garment_inner') {
           apply3DGarmentStyling(
             mesh,
@@ -1374,7 +1387,6 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
           );
         } else if (mn === 'pants_material' || mn === 'slim_jeans' || mn === 'garment_bottom') {
           apply3DTrouserSilhouette(mesh, landmarks, config.bottomStyle, config.trouserFit);
-          mesh.userData.__clonedGeo = true;
         }
       });
 
@@ -1531,6 +1543,17 @@ export function disposeTravelerRig(rig: TravelerRig) {
   setRigChatBubble(rig, null);
   rig.labelSprite?.material.map?.dispose();
   rig.labelSprite?.material.dispose();
+  if (rig.vrmState) {
+    rig.contactShadow.geometry.dispose();
+    for (const mat of Array.isArray(rig.contactShadow.material)
+      ? rig.contactShadow.material
+      : [rig.contactShadow.material]) {
+      mat.dispose();
+    }
+    disposeVrmRig(rig.vrmState);
+    rig.vrmState = undefined;
+    return;
+  }
   const skeletons = new Set<THREE.Skeleton>();
   rig.root.traverse((n) => {
     if (n instanceof THREE.SkinnedMesh) skeletons.add(n.skeleton);
@@ -1627,6 +1650,23 @@ export function animateTravelerRig(
   const shadowScale = Math.max(0.55, 1 - heightAboveGround * 0.25);
   rig.contactShadow.scale.set(shadowScale, shadowScale, 1);
 
+  if (rig.vrmState) {
+    if (rig.ready) {
+      animateVrmTravelerRig(
+        rig,
+        rig.vrmState,
+        pose,
+        moveSpeed,
+        dt,
+        elapsed,
+        heightAboveGround,
+        ridingBicycle,
+        seatHeight
+      );
+    }
+    return;
+  }
+
   if (!rig.ready || !rig.mixer || !rig.modelRoot) return;
 
   const isAirborne = !ridingBicycle && heightAboveGround > 0.025;
@@ -1658,10 +1698,18 @@ export function animateTravelerRig(
     }
   }
 
-  if (rig.bikeBlend) cyclingPose(rig, -rig.bikeBlend, rig.pedalPhase ?? 0);
-  if (rig.photoBlend) holdCamera(rig, -rig.photoBlend);
+  // Undo the EXACT procedural pose branch applied on the previous frame (prevents drift/contortion)
+  if (rig.appliedPose === 'bike' && rig.appliedBlend) {
+    cyclingPose(rig, -rig.appliedBlend, rig.appliedExtra ?? 0);
+  } else if (rig.appliedPose === 'sit' && rig.appliedBlend) {
+    seatedPose(rig, -rig.appliedBlend, -(rig.appliedExtra ?? 0));
+  } else if (rig.appliedPose === 'photo' && rig.appliedBlend) {
+    holdCamera(rig, -rig.appliedBlend);
+  }
+  rig.appliedPose = 'none';
+  rig.appliedBlend = 0;
+  rig.appliedExtra = 0;
   if (rig.jumpBlend) applyStandingAirPosture(rig, -rig.jumpBlend);
-  if (rig.sitBlend > 0.01) seatedPose(rig, -rig.sitBlend, -(rig.seatedHead ?? 0));
 
   rig.mixer.update(dt);
 
@@ -1703,6 +1751,9 @@ export function animateTravelerRig(
   if (rig.bikeBlend > 0.001) {
     rig.pedalPhase = (rig.pedalPhase ?? 0) + dt * Math.max(0, moveSpeed) * 0.72;
     cyclingPose(rig, rig.bikeBlend, rig.pedalPhase);
+    rig.appliedPose = 'bike';
+    rig.appliedBlend = rig.bikeBlend;
+    rig.appliedExtra = rig.pedalPhase;
     rig.modelRoot.position.y = rig.baseY - 0.09 * rig.bikeBlend;
     rig.modelRoot.position.z = -0.17 * rig.bikeBlend;
     rig.photoBlend = 0;
@@ -1710,6 +1761,9 @@ export function animateTravelerRig(
     const b = rig.sitBlend;
     rig.seatedHead = (-0.08 + Math.sin(elapsed * 0.7) * 0.03) * b;
     seatedPose(rig, b, rig.seatedHead);
+    rig.appliedPose = 'sit';
+    rig.appliedBlend = b;
+    rig.appliedExtra = rig.seatedHead;
     // Align hips flush with chair cushion height when seated on a chair/bench, else sit on ground
     const sitDrop = seatHeight !== undefined ? Math.max(0.22, 0.85 - seatHeight) : 0.44;
     rig.modelRoot.position.y = rig.baseY - sitDrop * b;
@@ -1719,7 +1773,11 @@ export function animateTravelerRig(
     rig.modelRoot.position.z = 0;
     rig.photoBlend = THREE.MathUtils.damp(rig.photoBlend ?? 0, pose === 'photo' ? 1 : 0, 9, dt);
     if (rig.photoBlend < 0.001) rig.photoBlend = 0;
-    if (rig.photoBlend) holdCamera(rig, rig.photoBlend);
+    if (rig.photoBlend) {
+      holdCamera(rig, rig.photoBlend);
+      rig.appliedPose = 'photo';
+      rig.appliedBlend = rig.photoBlend;
+    }
   }
   if (rig.sitBlend > 0.01) rig.photoBlend = 0;
 }

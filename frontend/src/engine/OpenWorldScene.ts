@@ -23,12 +23,22 @@ import {
   disposeTravelerRig,
   setRigChatBubble,
 } from './AvatarBuilder';
+import {
+  applyVrmShadingMode,
+  getPlayerVrmPresetOverride,
+  getVrmProtoMode,
+  setPlayerVrmPresetOverride,
+  setVrmProtoModeState,
+  syncVrmUrbanNightLight,
+  type VrmPresetId,
+  type VrmProtoMode,
+} from './VrmAvatarEngine';
 import { atRail, immersion, MonaAudience, queueHint } from './MonaApproach';
 import { NpcCrowdManager } from './NpcCrowdManager';
 import { buildParis, type LouvreFloorTag } from './LouvreAuthenticReplica';
 import { getSeineBoatTransform } from './ParisPhotoLandmarks';
 import { seineBridgeCeiling, seineLanding } from './ParisSeine';
-import { eastBridgeCeiling } from './ParisEast';
+import { disposeObjectTree } from './disposeUtils';
 import {
   ORIENTAL_PEARL_POS,
   SHANGHAI_BOUNDS,
@@ -45,14 +55,25 @@ import {
   type BoatViewSpot,
   type BoatWalkState,
 } from './SeineBoat';
-import { eiffelDeckWorldSpawn, type EiffelDeckId } from './EiffelTower';
-import { paris } from '../data/paris';
+import { eastBridgeCeiling, eiffelDeckWorldSpawn, type EiffelDeckId } from '../data/parisBounds';
+import { paris, parisEast } from '../data/paris';
 import type { BuiltWorldBiome, WorldSeat } from './WorldArchitectures';
 
 import {
   createAuroraDomeMaterial,
   createSkyDomeMaterial,
 } from './shaders';
+
+// Pre-allocated scratch colors to eliminate per-frame GC churn in update()
+const _colNightFog = new THREE.Color('#060c1d');
+const _colDuskFog = new THREE.Color('#df7a5e');
+const _colDayFog = new THREE.Color('#a4d2f6');
+const _colTmp = new THREE.Color();
+const _colFogOut = new THREE.Color();
+const _colSunTwilight = new THREE.Color('#ff8c4a');
+const _colSunNight = new THREE.Color('#7c9ec0');
+const _colWaterTwilight = new THREE.Color('#ff7b39');
+const _colWaterNight = new THREE.Color('#38bdf8');
 
 // Paris has no dependency on the satellite, DEM or vector tile builders.
 let externalBuilder: typeof import('./WorldArchitectures')['buildWorldBiome'] | undefined;
@@ -293,6 +314,7 @@ export class OpenWorldController {
   private audience?: MonaAudience;
   private firstPerson=false;
   private showPlayer=true;
+  private portraitInspect = false;
   public ridingBike = false;
   public aboardSeineBoat = false;
   private bikeMesh?: ReturnType<typeof buildVintageParisBicycle>;
@@ -516,10 +538,19 @@ export class OpenWorldController {
   public takingPhoto = false;
   public togglePerspective(){
     if (this.takingPhoto) return;
-    this.setCameraFov(52);
     this.firstPerson=!this.firstPerson;
+    this.syncCameraProjection(this.camera.aspect);
     this.playerRig.root.visible=this.showPlayer&&!this.firstPerson;
     this.camPitch=this.daruPitch() ?? (this.firstPerson?0:.16);
+  }
+  private clearTransientMovementState(): void {
+    this.setBicycleRiding(false);
+    this.aboardSeineBoat = false;
+    this.activeWorldSeat = null;
+    this.activeBoatSeat = null;
+    this.nearbySeatLabel = null;
+    this.bridgeCamCeilY = null;
+    this.pearlElevatorCooldown = 0;
   }
   public dispose(){
     this.shower?.geometry.dispose();
@@ -530,14 +561,34 @@ export class OpenWorldController {
     for(const slot of ['Day','Sunset','Night'])this.skyMat.uniforms['u'+slot+'SkyMap'].value.dispose();
     this.setFootprints([]);
     this.audience?.dispose();
+    if (this.bikeMesh) {
+      this.bikeMesh.group.removeFromParent();
+      disposeObjectTree(this.bikeMesh.group);
+      this.bikeMesh = undefined;
+    }
+    disposeObjectTree(this.hotspotBeacons);
+    this.hotspotBeacons.clear();
+    if (this.citywalkGroup) {
+      disposeObjectTree(this.citywalkGroup);
+      this.citywalkGroup.removeFromParent();
+      this.citywalkGroup = null;
+      this.citywalkLine = null;
+      this.citywalkRing = null;
+    }
     disposeTravelerRig(this.playerRig);
     for (const entry of this.peerRigs.values()) disposeTravelerRig(entry.rig);
     this.peerRigs.clear();
     this.builtBiome.dispose(); this.npcCrowd.clear();
+    disposeObjectTree(this.skyGroup);
+    this.skyGroup.clear();
+    if (this.particlePoints) disposeObjectTree(this.particlePoints);
     this.waterMirror.material.uniforms.normalSampler.value?.dispose();
+    this.waterMirror.geometry.dispose();
+    (this.waterMirror.material as THREE.Material).dispose();
+    (this.waterMirror as unknown as { renderTarget?: THREE.WebGLRenderTarget }).renderTarget?.dispose();
   }
   private starPoints: THREE.Points;
-  private starMat: THREE.PointsMaterial;
+  private starMat: THREE.ShaderMaterial;
   private constellationLines: THREE.LineSegments;
   private constellationMat: THREE.LineBasicMaterial;
   private shootingStarLine: THREE.Line;
@@ -548,6 +599,10 @@ export class OpenWorldController {
 
   private builtBiome: BuiltWorldBiome;
   private hotspotBeacons: THREE.Group;
+  private citywalkGroup: THREE.Group | null = null;
+  private citywalkLine: THREE.Line | null = null;
+  private citywalkRing: THREE.Mesh | null = null;
+  private citywalkTarget: { x: number; y: number; z: number } | null = null;
 
   private particlePoints: THREE.Points;
   private particleMat: THREE.PointsMaterial;
@@ -645,10 +700,11 @@ export class OpenWorldController {
       });
     };
     // Prefetch neighbouring slots only as the simulated sun approaches twilight.
+    // Night sky is rendered physically in GLSL (moon, moonlit clouds, urban glow & pinpoint 3D stars),
+    // so we no longer download the heavy starry wallpaper texture.
     this.loadSky=(hour)=>{
       if(hour>=6.8&&hour<17.5 && (this.destination.id!=='louvre' || this.weather==='clear'))request('Day');
       if((hour>=4.7&&hour<8.1)||(hour>=16&&hour<20.1))request('Sunset');
-      if(hour<6.2||hour>=18.6)request('Night');
     };
     this.scene.add(this.skyGroup);
     this.skyMat.fog = false;
@@ -763,11 +819,12 @@ export class OpenWorldController {
     // 5b. Autonomous Photogrammetry Passersby & Museum Visitors (staggered 2.8s after boot so player's own avatar renders first!)
     this.npcCrowd = new NpcCrowdManager();
     this.scene.add(this.npcCrowd.group);
+    const bootVrm = getVrmProtoMode() !== 'off';
     this.npcTimer=window.setTimeout(() => {
       if (this.destination.id === initialDest.id) {
         this.npcCrowd.rebuildForDestination(this.destination, this.builtBiome);
       }
-    }, initialDest.id === 'louvre' && slowLink() ? 6000 : 2800);
+    }, bootVrm ? 350 : initialDest.id === 'louvre' && slowLink() ? 6000 : 2800);
 
     // 5c. Real-Time Online Multiplayer Friends
     this.peerGroup = new THREE.Group();
@@ -781,40 +838,101 @@ export class OpenWorldController {
     this.setSeason(this.currentSeason);
   }
 
-  private buildNightSkyStars(): { stars: THREE.Points; mat: THREE.PointsMaterial } {
-    const count = 5200;
+  private buildNightSkyStars(): { stars: THREE.Points; mat: THREE.ShaderMaterial } {
+    // Realistic astronomical star catalog: 1,650 stars with power-law magnitude distribution,
+    // soft circular pinpoint sprites, subtle twinkling, and urban light-pollution horizon extinction.
+    const count = 1650;
     const pos = new Float32Array(count * 3);
     const cols = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const mags = new Float32Array(count);
+    const phases = new Float32Array(count);
     const starTints = [
-      new THREE.Color('#bfd4ff'),
-      new THREE.Color('#ffffff'),
-      new THREE.Color('#fff2dc'),
-      new THREE.Color('#ffcc99'),
+      new THREE.Color('#c8dcff'), // O/B blue-white
+      new THREE.Color('#eef4ff'), // A white
+      new THREE.Color('#fff7e8'), // F/G warm white
+      new THREE.Color('#ffdcb5'), // K pale amber
     ];
+    let seed = 42197;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
     for (let i = 0; i < count; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const u = Math.random() * 0.96 + 0.04;
+      const theta = rand() * Math.PI * 2;
+      const u = 0.07 + rand() * 0.93;
       const phi = Math.acos(u);
       const r = 34000;
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       pos[i * 3 + 1] = r * Math.cos(phi);
       pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
 
-      const c = starTints[i % starTints.length];
-      const mag = 0.45 + Math.pow(Math.random(), 2) * 0.55;
-      cols[i * 3] = c.r * mag;
-      cols[i * 3 + 1] = c.g * mag;
-      cols[i * 3 + 2] = c.b * mag;
+      const c = starTints[Math.floor(rand() * starTints.length)];
+      // Power-law astronomical magnitude: ~40 crisp bright stars, hundreds of delicate dim stars
+      const bright = Math.pow(rand(), 4.2);
+      const lum = 0.22 + bright * 0.78;
+      cols[i * 3] = c.r * lum;
+      cols[i * 3 + 1] = c.g * lum;
+      cols[i * 3 + 2] = c.b * lum;
+      sizes[i] = 1.6 + bright * 3.8;
+      mags[i] = bright;
+      phases[i] = rand() * Math.PI * 2;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    const mat = new THREE.PointsMaterial({
-      size: 135,
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aMag', new THREE.BufferAttribute(mags, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 0 },
+        uTime: { value: 0 },
+        uUrbanGlow: { value: 0.9 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aSize;
+        attribute float aMag;
+        attribute float aPhase;
+        uniform float uTime;
+        uniform float uUrbanGlow;
+        uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          vec3 dir = normalize(position);
+          // Atmospheric & urban light-pollution horizon extinction
+          float elevMask = smoothstep(0.08 + uUrbanGlow * 0.14, 0.42 + uUrbanGlow * 0.20, dir.y);
+          // In bright cities only the brightest ~1st/2nd magnitude stars pierce the skyglow
+          float cityThreshold = mix(0.0, 0.24, uUrbanGlow);
+          float magMask = smoothstep(cityThreshold, cityThreshold + 0.35, aMag);
+          float twinkle = 0.84 + 0.16 * sin(uTime * (1.2 + aMag * 2.1) + aPhase);
+          vColor = color;
+          vAlpha = elevMask * magMask * twinkle;
+          gl_PointSize = aSize * uPixelRatio * (0.85 + 0.15 * twinkle);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          float dist = length(gl_PointCoord - vec2(0.5));
+          if (dist > 0.5) discard;
+          // Pinpoint bright core + soft optical Airy halo (never a square block)
+          float core = smoothstep(0.24, 0.0, dist);
+          float halo = smoothstep(0.5, 0.08, dist) * 0.42;
+          float alpha = (core + halo) * vAlpha * uOpacity;
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(vColor * (1.0 + core * 0.6), alpha);
+        }
+      `,
       vertexColors: true,
       transparent: true,
-      opacity: 0,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
       fog: false,
     });
     return { stars: new THREE.Points(geo, mat), mat };
@@ -869,13 +987,16 @@ export class OpenWorldController {
     this.waterMirror.visible=dest.biomeType!=='parisian_plaza';
     const normals=this.waterMirror.material.uniforms.normalSampler;
     if(this.waterMirror.visible&&!normals.value){
-      normals.value=new THREE.TextureLoader().load('./textures/waternormals.jpg',tex=>{tex.wrapS=tex.wrapT=THREE.RepeatWrapping;});
+      normals.value=new THREE.TextureLoader().load('./textures/waternormals.jpg',tex=>{
+        if (this.dead) { tex.dispose(); return; }
+        tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+      });
     }
   }
 
   public loadDestination(dest: DestinationConfig): void {
-    this.setBicycleRiding(false);
-    this.aboardSeineBoat = false;
+    this.clearTransientMovementState();
+    this.setCitywalkTarget(null);
     this.setFootprints([]);
     this.audience?.dispose();
     this.audience = undefined;
@@ -958,7 +1079,15 @@ export class OpenWorldController {
   }
 
   private rebuildHotspotMarkers(): void {
+    disposeObjectTree(this.hotspotBeacons);
     this.hotspotBeacons.clear();
+    if (this.citywalkGroup) {
+      disposeObjectTree(this.citywalkGroup);
+      this.citywalkGroup.removeFromParent();
+      this.citywalkGroup = null;
+      this.citywalkLine = null;
+      this.citywalkRing = null;
+    }
     const accent = new THREE.Color(this.destination.accentHex);
     for (const hs of this.destination.hotspots) {
       const [hx, hyHint, hz] = hs.position;
@@ -995,21 +1124,156 @@ export class OpenWorldController {
     const wasRiding = this.ridingBike;
     this.ridingBike = false;
     this.avatarConfig = config;
+    // Detach bike BEFORE disposing playerRig so bike materials aren't disposed prematurely
+    if (this.bikeMesh) {
+      this.bikeMesh.group.removeFromParent();
+      disposeObjectTree(this.bikeMesh.group);
+      this.bikeMesh = undefined;
+    }
     disposeTravelerRig(this.playerRig);
     this.playerRig = buildTravelerRig(config, false);
     this.playerRig.root.visible = this.showPlayer&&!this.firstPerson;
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.root.rotation.y = this.playerHeading;
     this.scene.add(this.playerRig.root);
-    if (this.bikeMesh) {
-      this.bikeMesh.group.removeFromParent();
-      this.bikeMesh = undefined;
-    }
     if (wasRiding) this.setBicycleRiding(true);
   }
 
   public setPlayerVisible(visible: boolean): void {
     this.showPlayer=visible; this.playerRig.root.visible = visible&&!this.firstPerson;
+  }
+
+  public applyVrmPrototypeConfig(mode: VrmProtoMode, preset: VrmPresetId | null): void {
+    const prevMode = getVrmProtoMode();
+    const prevPreset = getPlayerVrmPresetOverride();
+    setVrmProtoModeState(mode);
+    setPlayerVrmPresetOverride(preset);
+
+    // Fast 0ms in-place MToon shader switch when toggling 2.5D <-> Toon on the same active VRM character!
+    if (
+      prevMode !== 'off' &&
+      mode !== 'off' &&
+      prevPreset === preset &&
+      this.playerRig.vrmState
+    ) {
+      applyVrmShadingMode(
+        this.playerRig.vrmState.vrm,
+        mode,
+        this.playerRig.vrmState.palette,
+        false
+      );
+      this.playerRig.vrmState.nightUrbanMix = -1;
+      this.npcCrowd.applyVrmShadingInPlace(mode);
+      for (const entry of this.peerRigs.values()) {
+        if (entry.rig.vrmState) {
+          applyVrmShadingMode(entry.rig.vrmState.vrm, mode, entry.rig.vrmState.palette, false);
+        }
+      }
+      return;
+    }
+
+    // Rebuild player avatar
+    this.updateAvatar(this.avatarConfig);
+
+    // Rebuild crowd & peers whenever switching between legacy <-> VRM
+    if ((prevMode === 'off') !== (mode === 'off')) {
+      clearTimeout(this.npcTimer);
+      this.npcCrowd.rebuildForDestination(this.destination, this.builtBiome);
+      for (const entry of this.peerRigs.values()) disposeTravelerRig(entry.rig);
+      this.peerGroup.clear();
+      this.peerRigs.clear();
+    }
+  }
+
+  public setProtoCameraView(view: 'portrait' | 'fullbody' | 'roam'): void {
+    this.firstPerson = false;
+    this.tripod = null;
+    this.showPlayer = true;
+    this.setCameraFov(50);
+    if (view === 'portrait') {
+      this.portraitInspect = true;
+      this.camYaw = this.playerHeading + 0.22;
+      this.camPitch = 0.035;
+      this.camDistance = 1.46;
+      this.liveCamDist = 1.46;
+    } else if (view === 'fullbody') {
+      this.portraitInspect = true;
+      this.camYaw = this.playerHeading + 0.28;
+      this.camPitch = 0.045;
+      this.camDistance = 2.88;
+      this.liveCamDist = 2.88;
+    } else {
+      this.portraitInspect = false;
+      this.camYaw = this.playerHeading + Math.PI;
+      this.camPitch =
+        this.destination.id === 'shanghai'
+          ? -0.14
+          : this.destination.id === 'louvre'
+          ? -0.025
+          : 0.14;
+      this.camDistance = 3.45;
+      this.liveCamDist = 3.45;
+    }
+    this.playerRig.root.visible = true;
+  }
+
+  public setCitywalkTarget(target: { x: number; y: number; z: number } | null): void {
+    this.citywalkTarget = target ? { ...target } : null;
+    if (!target) {
+      if (this.citywalkGroup) this.citywalkGroup.visible = false;
+      return;
+    }
+    if (!this.citywalkGroup) {
+      const g = new THREE.Group();
+      g.name = 'citywalk-3d-guide';
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.35, 36, 16, 1, true), beamMat);
+      beam.position.y = 18;
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#fde047',
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.1, 32), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.24;
+      const beacon = new THREE.Group();
+      beacon.name = 'citywalk-beacon';
+      beacon.add(beam, ring);
+      g.add(beacon);
+
+      const linePos = new Float32Array(24 * 3);
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+      const lineMat = new THREE.LineBasicMaterial({
+        color: '#67e8f9',
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      });
+      const line = new THREE.Line(lineGeo, lineMat);
+      line.frustumCulled = false;
+      g.add(line);
+      this.scene.add(g);
+      this.citywalkGroup = g;
+      this.citywalkLine = line;
+      this.citywalkRing = ring;
+    }
+    const beacon = this.citywalkGroup.getObjectByName('citywalk-beacon');
+    if (beacon) {
+      const gy = this.builtBiome.getGroundHeight(target.x, target.z, target.y);
+      beacon.position.set(target.x, gy, target.z);
+    }
+    this.citywalkGroup.visible = true;
   }
 
   public setConstellationsVisible(visible: boolean): void {
@@ -1194,6 +1458,7 @@ export class OpenWorldController {
   }
 
   public teleportNearPeer(peer: PeerTraveler): void {
+    this.clearTransientMovementState();
     const offsetAngle = peer.rotY + Math.PI * 0.45;
     const desiredX = peer.x + Math.sin(offsetAngle) * 1.45;
     const desiredZ = peer.z + Math.cos(offsetAngle) * 1.45;
@@ -1216,6 +1481,7 @@ export class OpenWorldController {
 
   restoreView(v: OpenWorldController['viewpoint']) {
     this.firstPerson = v.first === true;
+    this.playerRig.root.visible = this.showPlayer && !this.firstPerson;
     this.teleportToCoords(v.x, v.y, v.z, v.heading);
     this.camYaw = v.yaw;
     this.camPitch = THREE.MathUtils.clamp(v.pitch, -1.48, 1.52);
@@ -1303,15 +1569,13 @@ export class OpenWorldController {
   }
 
   public teleportToFootprint(fp: FootprintItem): void {
+    this.clearTransientMovementState();
     if(this.destination.id==='louvre'){
       const safe=this.safeFootprint(fp);
       this.teleportToCoords(safe.posX,safe.posY ?? 0,safe.posZ);
       return;
     }
-    const gy = this.builtBiome.getGroundHeight(fp.posX, fp.posZ);
-    this.playerPos.set(fp.posX + 1.1, gy, fp.posZ + 1.1);
-    this.resetJump();
-    this.pose = 'idle';
+    this.teleportToCoords(fp.posX + 1.1, fp.posY ?? 0, fp.posZ + 1.1);
   }
 
   public upsertSinglePeer(p: PeerTraveler): void {
@@ -1556,12 +1820,21 @@ export class OpenWorldController {
     const wet = hasCurtainPrecip ? this.rainAmount : 0;
     const specialAtmos = !hasCurtainPrecip ? this.rainAmount : 0;
     const cloud = THREE.MathUtils.smoothstep(sunDir.y, -0.05, 0.28) * this.cloudiness;
-    this.skyMat.uniforms.uCloudCover.value = cloud;
+    const urbanGlow =
+      biome === 'parisian_plaza' || biome === 'shanghai_metropolis'
+        ? 0.92
+        : biome === 'royal_garden'
+        ? 0.55
+        : biome === 'aegean_cliff' || biome === 'fuji_lake'
+        ? 0.22
+        : 0.04;
+    this.skyMat.uniforms.uUrbanGlow.value = urbanGlow;
+    this.skyMat.uniforms.uCloudCover.value = this.cloudiness;
     this.skyMat.uniforms.uRain.value = wet;
     if (paris) {
       const highTower = this.playerPos.y > 45;
-      const baseFog = highTower ? 0.00012 : 0.00024;
-      (this.scene.fog as THREE.FogExp2).density = baseFog + cloud * 0.00052 + wet * 0.0018;
+      const baseFog = highTower ? 0.000058 : 0.00022;
+      (this.scene.fog as THREE.FogExp2).density = baseFog + cloud * 0.00048 + wet * 0.0018;
     } else if (biome === 'desert_oasis') {
       (this.scene.fog as THREE.FogExp2).density = 0.00008 + cloud * 0.00045 + specialAtmos * 0.0042;
     } else if (biome === 'fuji_lake') {
@@ -1572,9 +1845,7 @@ export class OpenWorldController {
       (this.scene.fog as THREE.FogExp2).density =
         0.000055 + cloud * 0.00032 + (wet + specialAtmos) * 0.0014;
     }
-    const nightFog = new THREE.Color('#060c1d');
-    const duskFog = new THREE.Color('#df7a5e');
-    const dayFog = new THREE.Color('#a4d2f6');
+    _colDayFog.set('#a4d2f6');
     if (cloud > 0) {
       const overcastHex =
         biome === 'desert_oasis'
@@ -1582,21 +1853,21 @@ export class OpenWorldController {
           : biome === 'aegean_cliff'
           ? '#d9c2bc'
           : '#c5c9ca';
-      dayFog.lerp(new THREE.Color(overcastHex), cloud);
+      _colDayFog.lerp(_colTmp.set(overcastHex), cloud);
     }
     if (specialAtmos > 0.01) {
-      if (biome === 'desert_oasis') dayFog.lerp(new THREE.Color('#d69e5c'), specialAtmos * 0.88);
-      else if (biome === 'aegean_cliff') dayFog.lerp(new THREE.Color('#e8b4a6'), specialAtmos * 0.72);
-      else if (biome === 'fuji_lake') dayFog.lerp(new THREE.Color('#f5d0de'), specialAtmos * 0.45);
+      if (biome === 'desert_oasis') _colDayFog.lerp(_colTmp.set('#d69e5c'), specialAtmos * 0.88);
+      else if (biome === 'aegean_cliff') _colDayFog.lerp(_colTmp.set('#e8b4a6'), specialAtmos * 0.72);
+      else if (biome === 'fuji_lake') _colDayFog.lerp(_colTmp.set('#f5d0de'), specialAtmos * 0.45);
     }
-    const fogCol = nightFog.clone().lerp(dayFog, dayFactor).lerp(duskFog, twilightFactor * 0.72);
-    (this.scene.fog as THREE.FogExp2).color.copy(fogCol);
+    _colFogOut.copy(_colNightFog).lerp(_colDayFog, dayFactor).lerp(_colDuskFog, twilightFactor * 0.72);
+    (this.scene.fog as THREE.FogExp2).color.copy(_colFogOut);
 
     if (waterUniforms.sunColor) {
       waterUniforms.sunColor.value
         .set('#fff5e0')
-        .lerp(new THREE.Color('#ff7b39'), twilightFactor * 0.85)
-        .lerp(new THREE.Color('#38bdf8'), nightFactor * 0.6);
+        .lerp(_colWaterTwilight, twilightFactor * 0.85)
+        .lerp(_colWaterNight, nightFactor * 0.6);
     }
 
     const indoorCeiling = this.builtBiome.getIndoorCeiling(
@@ -1627,8 +1898,8 @@ export class OpenWorldController {
     this.sunLight.intensity = THREE.MathUtils.lerp(outsideSun*(1-.35*wet),.14,this.indoorMix);
     this.sunLight.color
       .set('#fff6e5')
-      .lerp(new THREE.Color('#ff8c4a'), twilightFactor * 0.8)
-      .lerp(new THREE.Color('#7c9ec0'), nightFactor * 0.7);
+      .lerp(_colSunTwilight, twilightFactor * 0.8)
+      .lerp(_colSunNight, nightFactor * 0.7);
     const hemi = .32 + dayFactor * .75 + cloud*.155 - wet*.18;
     const env = .26 + dayFactor * .62 - cloud*.47 - wet*.09;
     if (paris) {
@@ -1647,8 +1918,11 @@ export class OpenWorldController {
       this.setBicycleRiding(false);
     }
     this.rain(dt, hasCurtainPrecip && !isIndoors);
-    this.starMat.opacity = nightFactor * 0.45*(1-wet); // Subtle bright stars layered atop real ESO Milky Way panorama
-    this.constellationMat.opacity = nightFactor * 0.38*(1-wet);
+    const starOpacity = nightFactor * (1 - wet) * (1 - this.cloudiness * 0.85);
+    this.starMat.uniforms.uOpacity.value = starOpacity;
+    this.starMat.uniforms.uTime.value = elapsed;
+    this.starMat.uniforms.uUrbanGlow.value = urbanGlow;
+    this.constellationMat.opacity = nightFactor * 0.22 * (1 - urbanGlow * 0.48) * (1 - wet) * (1 - this.cloudiness * 0.85);
 
     this.shootingStarTimer -= dt;
     const shootMat = this.shootingStarLine.material as THREE.LineBasicMaterial;
@@ -1676,7 +1950,7 @@ export class OpenWorldController {
     );
 
     // Fully transparent sky layers still consume fill rate on mobile.
-    this.starPoints.visible = this.starMat.opacity>.001;
+    this.starPoints.visible = starOpacity > 0.004;
     this.constellationLines.visible = this.constellationsEnabled && this.constellationMat.opacity>.001;
     this.shootingStarLine.visible = shootMat.opacity>.001 && wet<.4;
     this.auroraDome.visible = this.auroraMat.uniforms.uIntensity.value>.001;
@@ -1691,6 +1965,32 @@ export class OpenWorldController {
       this.updateSeasonalParticles(dt, elapsed, nightFactor);
     }
     this.builtBiome.updateDynamic(dt, elapsed, nightFactor, twilightFactor);
+    if (this.citywalkGroup) {
+      this.citywalkGroup.visible = Boolean(
+        this.citywalkTarget && !isIndoors && this.destination.id === 'louvre'
+      );
+    }
+    if (this.citywalkGroup?.visible && this.citywalkTarget && this.citywalkLine && this.citywalkRing) {
+      const pulse = 1 + 0.16 * Math.sin(elapsed * 3.4);
+      this.citywalkRing.scale.set(pulse, pulse, 1);
+      const posAttr = this.citywalkLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const px = this.playerPos.x, py = this.playerPos.y + 0.35, pz = this.playerPos.z;
+      const tx = this.citywalkTarget.x, tz = this.citywalkTarget.z;
+      const dx = tx - px, dz = tz - pz;
+      const dist = Math.hypot(dx, dz);
+      const span = Math.min(dist, 95); // guide ribbon extends up to 95 m ahead toward next Citywalk stop
+      const nx = dist > 0.01 ? dx / dist : 0;
+      const nz = dist > 0.01 ? dz / dist : 0;
+      const n = posAttr.count;
+      for (let i = 0; i < n; i++) {
+        const f = i / (n - 1);
+        const sx = px + nx * span * f;
+        const sz = pz + nz * span * f;
+        const sy = Math.max(py, this.builtBiome.getGroundHeight(sx, sz, py) + 0.35) + Math.sin(f * Math.PI) * 0.28;
+        posAttr.setXYZ(i, sx, sy, sz);
+      }
+      posAttr.needsUpdate = true;
+    }
 
     // PC Keyboard Camera Orbit (Q / E keys, or Left/Right Arrows when WASD is driving forward/back!)
     const wasdDriving = keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD');
@@ -1729,6 +2029,9 @@ export class OpenWorldController {
     let stepTriggered = false;
 
     if (inputMag > 0.08) {
+      if (this.portraitInspect) {
+        this.portraitInspect = false;
+      }
       if (this.activeBoatSeat || this.activeWorldSeat) {
         this.standUpFromSeat(true);
       }
@@ -1842,7 +2145,7 @@ export class OpenWorldController {
         const candidateX = THREE.MathUtils.clamp(
           this.playerPos.x + this.moveDirection.x * stepDist,
           isParis ? parisWest : isShanghai ? SHANGHAI_BOUNDS.minX : -53,
-          isParis ? 395 : isShanghai ? SHANGHAI_BOUNDS.maxX : 52
+          isParis ? parisEast : isShanghai ? SHANGHAI_BOUNDS.maxX : 52
         );
         const candidateZ = THREE.MathUtils.clamp(
           this.playerPos.z + this.moveDirection.z * stepDist,
@@ -1953,6 +2256,10 @@ export class OpenWorldController {
 
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.root.rotation.y = this.playerHeading;
+    const nightUrban = isIndoors ? 0 : (1 - dayFactor) * (0.35 + 0.65 * urbanGlow);
+    if (this.playerRig.vrmState && this.playerRig.ready) {
+      syncVrmUrbanNightLight(this.playerRig.vrmState, nightUrban);
+    }
     const activeSeatHeight = this.activeBoatSeat?.seatHeight ?? this.activeWorldSeat?.seatHeight;
     animateTravelerRig(
       this.playerRig,
@@ -1970,14 +2277,19 @@ export class OpenWorldController {
     this.builtBiome.visit?.(this.playerPos.x, groundY, this.playerPos.z, this.economy);
     const isPortrait = this.camera.aspect < 0.85;
     const closeZoomT = THREE.MathUtils.clamp((3.8 - this.liveCamDist) / 1.8, 0, 1);
-    const standingFocusY = THREE.MathUtils.lerp(isPortrait ? 1.08 : 1.22, 1.44, closeZoomT);
+    const standingFocusY =
+      this.portraitInspect && this.camDistance < 1.85
+        ? 1.43
+        : this.portraitInspect
+        ? 0.72
+        : THREE.MathUtils.lerp(isPortrait ? 1.08 : 1.22, 1.44, closeZoomT);
     const lookHeight = this.pose === 'sit' ? 0.98 : this.firstPerson ? 1.48 : standingFocusY;
     const focusPoint = new THREE.Vector3(
       this.playerPos.x,
       this.playerPos.y + lookHeight - (this.firstPerson ? 0 : 0.65 * Math.min(0.84, this.airHeight)),
       this.playerPos.z
     );
-    if (!this.firstPerson && isIndoors) {
+    if (!this.firstPerson && isIndoors && !this.portraitInspect) {
       // Ease into an over-shoulder view indoors on ALL biomes so character never blocks exhibits on mobile/touch.
       let offset = this.destination.id === 'louvre' ? (this.playerPos.y > 6 ? 0.64 : 0.24) : 0.42;
       if (this.destination.id === 'louvre') {
@@ -2149,7 +2461,8 @@ export class OpenWorldController {
       this.destination.waterLevel,
       this.playerPos,
       this.camera,
-      this.economy
+      this.economy,
+      nightUrban
     );
 
     let activeHotspot: CulturalHotspot | null = null;
@@ -2202,8 +2515,8 @@ export class OpenWorldController {
     });
 
     const distanceToWater =
-      this.destination.biomeType === 'parisian_plaza'
-        ? this.builtBiome.waterDistance!(this.playerPos.x,this.playerPos.z)
+      this.builtBiome.waterDistance
+        ? this.builtBiome.waterDistance(this.playerPos.x,this.playerPos.z)
         : Math.max(0, 34 - this.playerPos.z);
     const floorTag = this.builtBiome.getFloorTag(
       this.playerPos.x,
