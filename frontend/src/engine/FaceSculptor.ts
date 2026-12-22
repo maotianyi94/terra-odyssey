@@ -458,7 +458,7 @@ export function applyAnalyticalHairVariant(
   const needsAnalytical =
     tuckUnderHat ||
     (female && (hairCut === 'lob' || hairCut === 'sleek')) ||
-    (!female && (hairCut === 'crop' || hairCut === 'swept'));
+    (!female && (hairCut === 'crop' || hairCut === 'swept' || hairCut === 'wavy'));
   if (!needsAnalytical) return;
 
   mesh.geometry = mesh.geometry.clone();
@@ -517,6 +517,13 @@ export function applyAnalyticalHairVariant(
       x += 0.015 * crownW;
       y += 0.007 * crownW * smooth01(-0.04, 0.05, dx);
       x = lm.midX + (x - lm.midX) * (1 - 0.08 * (1 - crownW));
+    } else if (!female && hairCut === 'wavy') {
+      // Airy masculine tousled wavy crown & side texture (never a female bob wig!)
+      const crownW = smooth01(lm.eyeY + 0.005, lm.eyeY + 0.105, y);
+      const wave = Math.sin(y * 85.0 + z * 55.0) * 0.0036;
+      x = lm.midX + dx * (1 + 0.085 * crownW) + (dx >= 0 ? 1 : -1) * wave * crownW;
+      y += 0.009 * crownW;
+      z += wave * 0.65 * crownW;
     }
 
     if (tuckUnderHat) {

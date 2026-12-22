@@ -15,12 +15,11 @@ import {
   apply3DTrouserSilhouette,
 } from './FaceSculptor';
 import {
-  animateVrmTravelerRig,
-  disposeVrmRig,
-  getVrmProtoMode,
-  populateVrmIntoRig,
-  type VrmRuntimeState,
-} from './VrmAvatarEngine';
+  createHumanSkinSSSMaterial,
+  createTactileGarmentMaterial,
+  createWetLivingEyeMaterial,
+  enhanceHairMaterialWithAnisotropy,
+} from './HumanRealismShader';
 
 export interface MorphMeshEntry {
   mesh: THREE.Mesh;
@@ -68,7 +67,6 @@ export interface TravelerRig {
   labelSprite?: THREE.Sprite;
   chatSprite?: THREE.Sprite;
   chatText?: string;
-  vrmState?: VrmRuntimeState;
 }
 
 interface LoadedHumanAsset {
@@ -316,14 +314,14 @@ function resolveOutfitColors(config: AvatarConfig) {
     string,
     { top: string; accent: string; trouser: string; shoe: string }
   > = {
-    parisian: { top: '#1d3557', accent: '#e9c46a', trouser: '#263040', shoe: '#f5f5f4' },
-    louvre: { top: '#8b2635', accent: '#f8fafc', trouser: '#19202b', shoe: '#f5f5f4' },
+    parisian: { top: '#b89066', accent: '#efe8dc', trouser: '#232a36', shoe: '#2b211c' },
+    louvre: { top: '#7f2937', accent: '#f3eee6', trouser: '#1d2430', shoe: '#26201d' },
     arctic: { top: '#bc6c25', accent: '#e2e8f0', trouser: '#1e293b', shoe: '#3b2f26' },
     resort: { top: '#3877ac', accent: '#f4efe6', trouser: '#dcd4c4', shoe: '#fafaf9' },
     royal: { top: '#7f1d32', accent: '#eab308', trouser: '#1e2430', shoe: '#27272a' },
     nordic: { top: '#d8cfc2', accent: '#6b7280', trouser: '#2d3440', shoe: '#f8fafc' },
-    academy: { top: '#1e3a5f', accent: '#e8e2d5', trouser: '#24344d', shoe: '#f8fafc' },
-    midnight: { top: '#1f232a', accent: '#8b2635', trouser: '#161920', shoe: '#1c1917' },
+    academy: { top: '#243b58', accent: '#ebe4d6', trouser: '#223044', shoe: '#292524' },
+    midnight: { top: '#252a33', accent: '#8b2635', trouser: '#181c24', shoe: '#1c1917' },
   };
   const preset = styleDefaults[config.outfitStyle] || styleDefaults.parisian;
   return {
@@ -545,8 +543,9 @@ function attachBoneAccessories(
     alignGroupToWorldAnchor(spineBone, rig.accessoryGroup, chestAnchor);
 
     // Anatomical chest & back thickness relative to spine centerline (unaffected by swinging arms!)
-    const frontZ = female ? 0.128 : 0.132;
-    const backZ = female ? -0.105 : -0.118;
+    const hasThickCoat = config.topStyle === 'trench' || config.topStyle === 'turtleneck';
+    const frontZ = (female ? 0.128 : 0.132) + (hasThickCoat ? 0.017 : 0);
+    const backZ = (female ? -0.105 : -0.118) - (hasThickCoat ? 0.01 : 0);
     const neckRelY = neckPos.y - chestAnchor.y;
     const neckRelZ = neckPos.z - chestAnchor.z;
 
@@ -751,17 +750,18 @@ function upgradeCharacterMaterial(
   const std = origMat as THREE.MeshStandardMaterial;
   const mn = (std.name || meshName || '').toLowerCase();
 
-  // 1. CC4 Outer Cornea & Lower-Eyelid Wet Tearline Meniscus
+  // 1. CC4 Outer Cornea & Lower-Eyelid Wet Tearline Meniscus (premultipliedAlpha preserves 100% clearcoat specular!)
   if (mn.includes('cornea') || mn.includes('tearline')) {
     return new THREE.MeshPhysicalMaterial({
       name: std.name,
       color: mn.includes('tearline') ? 0xfff5f2 : 0xffffff,
       transparent: true,
-      opacity: mn.includes('tearline') ? 0.14 : 0.06,
-      roughness: 0.02,
+      premultipliedAlpha: true,
+      opacity: mn.includes('tearline') ? 0.12 : 0.08,
+      roughness: 0.015,
       metalness: 0.0,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
+      clearcoatRoughness: 0.015,
       depthWrite: false,
     });
   }
@@ -772,12 +772,12 @@ function upgradeCharacterMaterial(
       name: std.name,
       color: 0x160c09,
       transparent: true,
-      opacity: 0.04,
+      opacity: 0.03,
       depthWrite: false,
     });
   }
 
-  // 3. CC4 Multi-Layer Alpha Hair Cards, Scalp & 3D Eyelashes (MSAA alphaToCoverage = razor-sharp wisps, 0 white edge halo!)
+  // 3. CC4 Multi-Layer Alpha Hair Cards, Scalp & 3D Eyelashes (Anisotropic Silk Sheen + Soft Scalp Blending)
   if (
     mn.includes('hair_transparency') ||
     mn.includes('scalp_transparency') ||
@@ -788,68 +788,42 @@ function upgradeCharacterMaterial(
     const hMat = std.clone();
     const isEyelash = mn.includes('eyelash');
     const isScalp = mn.includes('scalp');
-    if (mn.includes('transparency') || isEyelash) {
-      hMat.transparent = false;
-      hMat.alphaTest = isScalp ? 0.2 : isEyelash ? 0.16 : 0.33;
-      (hMat as THREE.Material & { alphaToCoverage?: boolean }).alphaToCoverage = true;
-      hMat.depthWrite = true;
-      hMat.side = THREE.DoubleSide;
-      if (isScalp) {
-        hMat.polygonOffset = true;
-        hMat.polygonOffsetFactor = -1;
-        hMat.polygonOffsetUnits = -2;
-      }
-    }
-    hMat.color.set(isEyelash ? '#14100e' : hairColor);
-    hMat.roughness = isEyelash ? 0.5 : 0.74;
-    hMat.metalness = 0.0;
-    return hMat;
+    const mode = isScalp ? 'scalp' : isEyelash ? 'eyelash' : 'core';
+    return enhanceHairMaterialWithAnisotropy(hMat, hairColor, mode);
   }
 
-  // 4. CC4 & RPM Photorealistic Wet Iris Eyeball
+  // 4. CC4 & RPM Photorealistic Wet Iris Eyeball (Dual Corneal Sky Catchlight + Iris Caustic Depth)
   if (mn.includes('std_eye_') || meshName === 'EyeLeft' || meshName === 'EyeRight') {
-    return new THREE.MeshPhysicalMaterial({
+    return createWetLivingEyeMaterial({
       name: std.name,
       map: std.map,
       normalMap: std.normalMap,
       color: eyeTint,
-      transparent: false,
-      depthWrite: true,
-      roughness: 0.1,
-      metalness: 0.0,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
     });
   }
 
   // 5. CC4 4-Region Micro-Pore Human Skin (`Std_Skin_Head`, `Std_Skin_Body`, `Std_Skin_Arm`, `Std_Skin_Leg`, `Std_Nails`)
   if (mn.includes('std_skin') || mn.includes('std_nails') || meshName === 'Wolf3D_Head' || meshName === 'Wolf3D_Body') {
-    return new THREE.MeshPhysicalMaterial({
+    const isHead = mn.includes('skin_head') || meshName === 'Wolf3D_Head';
+    const isNails = mn.includes('nails');
+    return createHumanSkinSSSMaterial({
       name: std.name,
       map: std.map,
       normalMap: std.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap: std.roughnessMap,
       color: skinTint,
-      transparent: false,
-      depthWrite: true,
-      roughness: mn.includes('nails') ? 0.32 : 0.58,
-      metalness: 0.0,
-      clearcoat: mn.includes('nails') ? 0.45 : 0.06,
-      clearcoatRoughness: 0.44,
-      sheen: 0.32,
-      sheenRoughness: 0.65,
-      sheenColor: new THREE.Color('#e27d6a'),
+      isHead,
+      isNails,
     });
   }
 
   // 6. Inner Crisp White Shirt (`Shirt_Material` under Female Blazer)
   if (mn === 'shirt_material') {
-    const sMat = std.clone();
-    sMat.color.set('#f8fafc');
-    sMat.roughness = 0.78;
-    sMat.metalness = 0.01;
-    return sMat;
+    return createTactileGarmentMaterial({
+      baseMat: std,
+      colorHex: '#f6f5f2',
+      fabric: 'crisp_shirt',
+    });
   }
 
   // 7. Primary Outerwear / Top (`Jacket_Material`, `Fit_shirts`, `Garment_Outer`, `Wolf3D_Outfit_Top`)
@@ -859,22 +833,20 @@ function upgradeCharacterMaterial(
     mn === 'garment_outer' ||
     meshName === 'Wolf3D_Outfit_Top'
   ) {
-    const tMat = std.clone();
-    tMat.transparent = false;
-    tMat.color.set(topColor);
-    tMat.roughness = 0.76;
-    tMat.metalness = 0.02;
-    return tMat;
+    return createTactileGarmentMaterial({
+      baseMat: std,
+      colorHex: topColor,
+      fabric: topStyle === 'turtleneck' ? 'knit_sweater' : 'wool_coat',
+    });
   }
 
   // 7b. Layered Inner Knit / Shirt (`Garment_Inner`)
   if (mn === 'garment_inner') {
-    const iMat = std.clone();
-    iMat.transparent = false;
-    iMat.color.set(topStyle === 'plain' ? '#f8fafc' : accentColor);
-    iMat.roughness = 0.8;
-    iMat.metalness = 0.01;
-    return iMat;
+    return createTactileGarmentMaterial({
+      baseMat: std,
+      colorHex: topStyle === 'plain' ? '#f6f5f2' : accentColor,
+      fabric: 'knit_sweater',
+    });
   }
 
   // 8. Tailored Trousers / Denim Jeans (`Pants_Material`, `Slim_Jeans`, `Garment_Bottom`, `Wolf3D_Outfit_Bottom`)
@@ -884,12 +856,11 @@ function upgradeCharacterMaterial(
     mn === 'garment_bottom' ||
     meshName === 'Wolf3D_Outfit_Bottom'
   ) {
-    const bMat = std.clone();
-    bMat.transparent = false;
-    bMat.color.set(trouserColor);
-    bMat.roughness = 0.82;
-    bMat.metalness = 0.02;
-    return bMat;
+    return createTactileGarmentMaterial({
+      baseMat: std,
+      colorHex: trouserColor,
+      fabric: 'denim_trouser',
+    });
   }
 
   // 8b. Leather Waist Belt (`Belt_Material`, `Garment_Belt`)
@@ -947,8 +918,7 @@ export function updateRigFaceSculpt(rig: TravelerRig, config: AvatarConfig): voi
   }
 }
 
-function resolveModularPacks(bodyModel: HumanBodyModel, config: AvatarConfig, visitor: boolean) {
-  if (visitor) return { hairPack: null, topPack: null, botPack: null, shoePack: null };
+function resolveModularPacks(bodyModel: HumanBodyModel, config: AvatarConfig, _visitor: boolean) {
   const female = bodyModel === 'female';
   const cut = config.hairCut ?? 'original';
   const top = config.topStyle;
@@ -962,8 +932,7 @@ function resolveModularPacks(bodyModel: HumanBodyModel, config: AvatarConfig, vi
     else if (cut === 'wavy') hairPack = 'hair_f_halfup';
     else if (cut === 'pixie') hairPack = 'hair_f_pixie';
   } else {
-    if (cut === 'short' || cut === 'swept') hairPack = 'hair_m_quiff';
-    else if (cut === 'wavy') hairPack = 'hair_m_wolf';
+    if (cut === 'short') hairPack = 'hair_m_quiff';
     else if (cut === 'bun') hairPack = 'hair_m_bun';
   }
 
@@ -1053,11 +1022,6 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
     root.add(rig.labelSprite);
   }
 
-  if (getVrmProtoMode() !== 'off') {
-    populateVrmIntoRig(rig, config, showLabel, visitor, root.id);
-    return rig;
-  }
-
   const modReq = resolveModularPacks(bodyModel, config, visitor);
   const packIds = [modReq.hairPack, modReq.topPack, modReq.botPack, modReq.shoePack].filter(
     Boolean
@@ -1140,8 +1104,19 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
               n.includes('occlusion') ||
               n.includes('eyelash')
           );
+          const noFaceSelfShadow = rawNames.some(
+            (n) =>
+              n.includes('skin_head') ||
+              n.includes('std_eye') ||
+              n.includes('cornea') ||
+              n.includes('tearline') ||
+              n.includes('occlusion') ||
+              n.includes('eyelash') ||
+              n.includes('scalp_transparency') ||
+              n.includes('brow_transparency')
+          );
           mesh.castShadow = !visitor && !noShadowAlphaCard;
-          mesh.receiveShadow = true;
+          mesh.receiveShadow = !noFaceSelfShadow;
           mesh.frustumCulled = false;
 
           // Register both CC4 (`Eye_Blink_L/R`, `Mouth_Smile_L/R`) and ARKit blendshapes
@@ -1280,7 +1255,7 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
             !roleName.includes('scalp') &&
             !roleName.includes('hair_transparency') &&
             !roleName.includes('eyelash');
-          sk.receiveShadow = true;
+          sk.receiveShadow = !roleName.includes('scalp');
           sk.frustumCulled = false;
           hostParent.add(sk);
           sk.bind(baseSkel, baseBind);
@@ -1389,6 +1364,34 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
           apply3DTrouserSilhouette(mesh, landmarks, config.bottomStyle, config.trouserFit);
         }
       });
+
+      // Attach lightweight Dual-Pass soft feathered hair wisp fringe on visible Hair_Transparency SkinnedMeshes (zero extra geometry RAM!)
+      if (!visitor) {
+        const hairCores: THREE.SkinnedMesh[] = [];
+        cloned.traverse((n) => {
+          if (!(n as THREE.SkinnedMesh).isSkinnedMesh || !n.visible || n.userData.__hairFringe) return;
+          const sm = n as THREE.SkinnedMesh;
+          const mat = (Array.isArray(sm.material) ? sm.material[0] : sm.material) as THREE.MeshStandardMaterial;
+          const mn = (mat?.name || '').toLowerCase();
+          if (mn.includes('hair_transparency') && mat.map) {
+            hairCores.push(sm);
+          }
+        });
+        for (const core of hairCores) {
+          const baseMat = (Array.isArray(core.material) ? core.material[0] : core.material) as THREE.MeshStandardMaterial;
+          const fringeMat = enhanceHairMaterialWithAnisotropy(baseMat.clone(), hairColor, 'fringe');
+          const fringe = new THREE.SkinnedMesh(core.geometry, fringeMat);
+          fringe.name = `${core.name}_wisp_fringe`;
+          fringe.userData.__hairFringe = true;
+          fringe.userData.__clonedGeo = false; // shares core.geometry directly!
+          fringe.castShadow = false;
+          fringe.receiveShadow = false;
+          fringe.frustumCulled = false;
+          fringe.renderOrder = 3;
+          (core.parent || cloned).add(fringe);
+          fringe.bind(core.skeleton, core.bindMatrix);
+        }
+      }
 
       // Collect & apply 5-region fine-grained facial sculpting (`眉毛 · 眼睛 · 鼻子 · 轮廓 · 嘴巴`)
       if (!visitor) {
@@ -1543,17 +1546,6 @@ export function disposeTravelerRig(rig: TravelerRig) {
   setRigChatBubble(rig, null);
   rig.labelSprite?.material.map?.dispose();
   rig.labelSprite?.material.dispose();
-  if (rig.vrmState) {
-    rig.contactShadow.geometry.dispose();
-    for (const mat of Array.isArray(rig.contactShadow.material)
-      ? rig.contactShadow.material
-      : [rig.contactShadow.material]) {
-      mat.dispose();
-    }
-    disposeVrmRig(rig.vrmState);
-    rig.vrmState = undefined;
-    return;
-  }
   const skeletons = new Set<THREE.Skeleton>();
   rig.root.traverse((n) => {
     if (n instanceof THREE.SkinnedMesh) skeletons.add(n.skeleton);
@@ -1650,23 +1642,6 @@ export function animateTravelerRig(
   const shadowScale = Math.max(0.55, 1 - heightAboveGround * 0.25);
   rig.contactShadow.scale.set(shadowScale, shadowScale, 1);
 
-  if (rig.vrmState) {
-    if (rig.ready) {
-      animateVrmTravelerRig(
-        rig,
-        rig.vrmState,
-        pose,
-        moveSpeed,
-        dt,
-        elapsed,
-        heightAboveGround,
-        ridingBicycle,
-        seatHeight
-      );
-    }
-    return;
-  }
-
   if (!rig.ready || !rig.mixer || !rig.modelRoot) return;
 
   const isAirborne = !ridingBicycle && heightAboveGround > 0.025;
@@ -1722,8 +1697,11 @@ export function animateTravelerRig(
   // Live CC4 facial micro-expressions: natural periodic blink + warm smile
   if (rig.morphMeshes.length > 0) {
     const blinkCycle = (elapsed + rig.blinkSeed) % 4.3;
+    const restBlink = rig.bodyModel === 'male' ? 0.13 : 0.02;
     const blinkWeight =
-      blinkCycle < 0.15 ? Math.sin((blinkCycle / 0.15) * Math.PI) : 0;
+      blinkCycle < 0.15
+        ? Math.max(restBlink, Math.sin((blinkCycle / 0.15) * Math.PI))
+        : restBlink;
     const smileWeight =
       pose === 'wave' || pose === 'photo' ? Math.min(0.4, rig.baseSmile + 0.14) : rig.baseSmile;
     for (const entry of rig.morphMeshes) {

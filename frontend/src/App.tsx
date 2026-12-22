@@ -74,30 +74,24 @@ import { LouvreFloorMapWidget } from './components/LouvreFloorMapWidget';
 import { ScenicRadarMapWidget } from './components/ScenicRadarMapWidget';
 import { WorldDestinationModal } from './components/WorldDestinationModal';
 import { JoystickVector, VirtualJoystick } from './components/VirtualJoystick';
-import {
-  VrmPrototypePanel,
-  type ProtoCameraId,
-  type ProtoSceneId,
-} from './components/VrmPrototypePanel';
-import {
-  getVrmProtoMode,
-  VRM_PRESETS,
-  type VrmPresetId,
-  type VrmProtoMode,
-} from './engine/VrmAvatarEngine';
 
 const INITIAL_AVATAR: AvatarConfig = {
   nickname: '寰宇旅人',
   title: '追光漫游者',
   bodyModel: 'female',
+  portrait: 'lin',
+  hairCut: 'lob',
+  topStyle: 'trench',
+  bottomStyle: 'jeans',
+  shoeStyle: 'boots',
   skinColor: '#f3cfb6',
   hairStyle: 'natural',
-  hairColor: '#2c221e',
+  hairColor: '#36251d',
   hatColor: '#9e2a2b',
   outfitStyle: 'parisian',
-  primaryColor: '#1d3557',
-  accentColor: '#e9c46a',
-  accessory: 'none',
+  primaryColor: '#b89066',
+  accentColor: '#efe8dc',
+  accessory: 'camera',
 };
 
 const LOCAL_SEED_FOOTPRINTS: FootprintItem[] = [
@@ -222,6 +216,31 @@ const LOCAL_SEED_FOOTPRINTS: FootprintItem[] = [
   },
 ];
 
+function upgradeLegacyDefaultAvatar(saved: Partial<AvatarConfig>): AvatarConfig {
+  const merged = { ...INITIAL_AVATAR, ...saved };
+  const isOldOfficeDefault =
+    (!saved.topStyle || saved.topStyle === 'plain') &&
+    (saved.primaryColor === '#1d3557' || !saved.primaryColor) &&
+    (saved.accentColor === '#e9c46a' || !saved.accentColor);
+  if (isOldOfficeDefault) {
+    merged.topStyle = 'trench';
+    merged.bottomStyle = saved.bottomStyle || 'jeans';
+    merged.shoeStyle = saved.shoeStyle || 'boots';
+    merged.hairCut =
+      saved.hairCut && saved.hairCut !== 'original'
+        ? saved.hairCut
+        : merged.bodyModel === 'male'
+        ? 'swept'
+        : 'lob';
+    merged.hairColor = saved.hairColor === '#2c221e' ? '#36251d' : merged.hairColor;
+    merged.primaryColor = merged.bodyModel === 'male' ? '#2c3e55' : '#b89066';
+    merged.accentColor = '#efe8dc';
+    if (!saved.accessory || saved.accessory === 'none') {
+      merged.accessory = 'camera';
+    }
+  }
+  return merged;
+}
 const SEASON_SHORT: Record<SeasonId, string> = {
   spring: '春',
   summer: '夏',
@@ -413,13 +432,6 @@ function Journey() {
   const [celestialMenuOpen, setCelestialMenuOpen] = useState<boolean>(false);
   const [pureView, setPureView] = useState<boolean>(false);
   const [moveSpeedMult, setMoveSpeedMult] = useState<number>(1);
-  const [vrmProtoMode, setVrmProtoMode] = useState<VrmProtoMode>(() => getVrmProtoMode());
-  const [vrmProtoPreset, setVrmProtoPreset] = useState<VrmPresetId>('female_a');
-  const [vrmProtoPanelOpen, setVrmProtoPanelOpen] = useState<boolean>(
-    () => getVrmProtoMode() !== 'off'
-  );
-  const [vrmProtoCamera, setVrmProtoCamera] = useState<ProtoCameraId>('roam');
-  const [vrmProtoScene, setVrmProtoScene] = useState<ProtoSceneId | null>(null);
 
   // Traveler Profile & Social State
   const [avatar, setAvatar] = useState<AvatarConfig>(INITIAL_AVATAR);
@@ -663,8 +675,9 @@ function Journey() {
         if (!request.signal.aborted && data?.user?.userId) setSelfUserId(String(data.user.userId));
         if (!request.signal.aborted && data?.profile) {
           if (!avatarSaved.current && data.profile.avatar) {
-            setAvatar((prev) => ({ ...prev, ...data.profile.avatar }));
-            worldCtrlRef.current?.updateAvatar({ ...INITIAL_AVATAR, ...data.profile.avatar });
+            const upgraded = upgradeLegacyDefaultAvatar(data.profile.avatar);
+            setAvatar(upgraded);
+            worldCtrlRef.current?.updateAvatar(upgraded);
           }
           if (Array.isArray(data.profile.visitedLandmarks)) {
             setVisitedIds((prev) => Array.from(new Set([...data.profile.visitedLandmarks, ...prev])));
@@ -2371,115 +2384,6 @@ function Journey() {
     return renderer.domElement.toDataURL('image/png');
   };
 
-  const handleApplyVrmProto = useCallback(
-    (nextMode: VrmProtoMode, nextPreset: VrmPresetId) => {
-      setVrmProtoMode(nextMode);
-      setVrmProtoPreset(nextPreset);
-      try {
-        const url = new URL(window.location.href);
-        if (nextMode === 'off') {
-          url.searchParams.delete('proto');
-        } else {
-          url.searchParams.set('proto', nextMode === 'toon' ? 'toon' : 'vrm');
-        }
-        window.history.replaceState(null, '', url.toString());
-      } catch {
-        // ignore URL update error
-      }
-      if (nextMode !== 'off') {
-        const meta = VRM_PRESETS[nextPreset];
-        setAvatar((prev) => ({
-          ...prev,
-          bodyModel: meta.bodyModel,
-          hairColor: meta.defaultHair,
-          primaryColor: meta.defaultTop,
-          accentColor: meta.defaultAccent,
-        }));
-      }
-      worldCtrlRef.current?.applyVrmPrototypeConfig(
-        nextMode,
-        nextMode === 'off' ? null : nextPreset
-      );
-    },
-    []
-  );
-
-  const handleToggleVrmProtoLab = useCallback(() => {
-    setVrmProtoPanelOpen((prevOpen) => {
-      const nextOpen = !prevOpen;
-      if (nextOpen && vrmProtoMode === 'off') {
-        handleApplyVrmProto('2.5d', vrmProtoPreset);
-        window.setTimeout(() => {
-          worldCtrlRef.current?.setProtoCameraView('fullbody');
-          setVrmProtoCamera('fullbody');
-        }, 80);
-      }
-      return nextOpen;
-    });
-  }, [vrmProtoMode, vrmProtoPreset, handleApplyVrmProto]);
-
-  const handleSelectProtoCamera = useCallback((camView: ProtoCameraId) => {
-    setVrmProtoCamera(camView);
-    setIsFirstPerson(false);
-    worldCtrlRef.current?.setProtoCameraView(camView);
-  }, []);
-
-  const handleSelectProtoScene = useCallback(
-    async (sceneId: ProtoSceneId) => {
-      setVrmProtoScene(sceneId);
-      if (sceneId === 'shanghai_bund') {
-        const shDest = WORLD_DESTINATIONS.find((d) => d.id === 'shanghai');
-        if (shDest && (stateRef.current.destination.id !== 'shanghai' || stateRef.current.mode !== 'world')) {
-          await landRef.current(shDest, 0);
-        }
-        setTimeOfDay(19.6);
-        setSeason('autumn');
-        worldCtrlRef.current?.setSeason('autumn');
-        // Stand on Bund waterfront terrace so Lujiazui & Oriental Pearl glow right behind in portrait/fullbody, or ahead in roam!
-        const heading = vrmProtoCamera === 'roam' ? Math.PI / 2 : -Math.PI / 2 + 0.12;
-        worldCtrlRef.current?.teleportToCoords(-197.8, 1.85, 16.5, heading);
-        worldCtrlRef.current?.setProtoCameraView(vrmProtoCamera);
-        showToast('🌃 已切换至上海外滩璀璨夜景（实测霓虹与江面冷暖光融合）');
-        return;
-      }
-
-      const louvreDest = WORLD_DESTINATIONS.find((d) => d.id === 'louvre');
-      if (louvreDest && (stateRef.current.destination.id !== 'louvre' || stateRef.current.mode !== 'world')) {
-        await landRef.current(louvreDest, 0);
-      }
-
-      if (sceneId === 'louvre_711') {
-        setTimeOfDay(14.5);
-        // Stand inside Room 711 with Mona Lisa framed behind in portrait/fullbody or facing Mona Lisa in roam
-        const heading = vrmProtoCamera === 'roam' ? Math.PI : 0;
-        worldCtrlRef.current?.teleportToCoords(-0.85, 8.5, 97.9, heading);
-        setCurrentFloor('1F');
-        worldCtrlRef.current?.setProtoCameraView(vrmProtoCamera);
-        showToast('🖼️ 已进入卢浮宫 711 蒙娜丽莎厅（实测室内展厅柔光融合）');
-      } else if (sceneId === 'louvre_sunset') {
-        setTimeOfDay(18.25);
-        setSeason('autumn');
-        worldCtrlRef.current?.setSeason('autumn');
-        // Napoleon Courtyard facing west-southwest so glass pyramid & Richelieu wing frame behind in portrait/fullbody!
-        const heading = vrmProtoCamera === 'roam' ? 0.52 : -2.45;
-        worldCtrlRef.current?.teleportToCoords(-23.5, 0, -14.5, heading);
-        setCurrentFloor('0F');
-        worldCtrlRef.current?.setProtoCameraView(vrmProtoCamera);
-        showToast('🌅 已切换至卢浮宫拿破仑广场·落日金辉');
-      } else {
-        setTimeOfDay(14.3);
-        setSeason('spring');
-        worldCtrlRef.current?.setSeason('spring');
-        const heading = vrmProtoCamera === 'roam' ? 0.52 : -2.45;
-        worldCtrlRef.current?.teleportToCoords(-23.5, 0, -14.5, heading);
-        setCurrentFloor('0F');
-        worldCtrlRef.current?.setProtoCameraView(vrmProtoCamera);
-        showToast('☀️ 已切换至卢浮宫拿破仑广场·正午晴空');
-      }
-    },
-    [vrmProtoCamera, showToast]
-  );
-
   const solarInfo = useMemo(() => formatSolarClock(timeOfDay), [timeOfDay]);
 
   return (
@@ -2602,20 +2506,6 @@ function Journey() {
               >
                 <Zap size={13} className="speed-zap-icon" />
                 <span>移速 {moveSpeedMult}x</span>
-              </button>
-            )}
-
-            {mode === 'world' && (
-              <button
-                type="button"
-                className={`hud-glass vrm-proto-top-pill ${
-                  vrmProtoPanelOpen || vrmProtoMode !== 'off' ? 'active' : ''
-                }`}
-                onClick={handleToggleVrmProtoLab}
-                title="打开新版 VRM 2.5D 角色融合实机原型对比台"
-              >
-                <Sparkles size={13} />
-                <span>{vrmProtoMode !== 'off' ? 'VRM 2.5D 原型中' : '新版人物原型'}</span>
               </button>
             )}
           </div>
@@ -3181,7 +3071,7 @@ function Journey() {
           )}
 
           {/* Desktop-Only Compact PC Free-Look & Keybind Guide Pill (Hidden on Mobile!) */}
-          {!pureView && !cameraOpen && !anyUiOpen && !vrmProtoPanelOpen && (
+          {!pureView && !cameraOpen && !anyUiOpen && (
             <div className={`hud-glass pc-control-hint-pill ${pointerLocked ? 'is-locked' : ''}`}>
               <MousePointer size={12} className="sky-icon" />
               {pointerLocked ? (
@@ -3227,23 +3117,6 @@ function Journey() {
                 {nearbyFootprint.authorName.split(' · ')[0]}：“{nearbyFootprint.message.slice(0, 20)}…”
               </span>
             </button>
-          )}
-
-          {!pureView && !cameraOpen && mode === 'world' && vrmProtoPanelOpen && (
-            <VrmPrototypePanel
-              mode={vrmProtoMode}
-              presetId={vrmProtoPreset}
-              activeCamera={vrmProtoCamera}
-              activeScene={vrmProtoScene}
-              onChangeMode={(m) => handleApplyVrmProto(m, vrmProtoPreset)}
-              onChangePreset={(p) =>
-                handleApplyVrmProto(vrmProtoMode === 'off' ? '2.5d' : vrmProtoMode, p)
-              }
-              onChangeCamera={handleSelectProtoCamera}
-              onSelectScene={handleSelectProtoScene}
-              onTriggerWave={() => worldCtrlRef.current?.triggerPose('wave')}
-              onClose={() => setVrmProtoPanelOpen(false)}
-            />
           )}
 
           {/* Compact Bottom-Right Circular Icon Cluster (Zero Obstruction of Center Character!) */}

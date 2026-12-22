@@ -1,0 +1,347 @@
+import * as THREE from 'three';
+
+/**
+ * Global ambient urban night streetlamp bounce factor (0 in daylight/indoors, 0..1 outdoors at dusk/night).
+ * Updated once per frame by `OpenWorldScene` so all human skin, eyes, hair, and fabrics stay naturally
+ * illuminated on the Shanghai Bund & Paris Seine at night without projecting flashlight circles onto the ground.
+ */
+export const humanLightingUniforms = {
+  uNightFill: { value: 0 },
+};
+
+export function setHumanNightFill(value: number): void {
+  humanLightingUniforms.uNightFill.value = THREE.MathUtils.clamp(value, 0, 1);
+}
+
+let cachedWoolBumpTex: THREE.CanvasTexture | null = null;
+let cachedKnitBumpTex: THREE.CanvasTexture | null = null;
+
+export function getWoolTwillBumpMap(): THREE.CanvasTexture {
+  if (cachedWoolBumpTex) return cachedWoolBumpTex;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const diag = ((x * 2 + y * 2) % 8) / 8;
+      const twill = 0.5 + 0.32 * Math.sin(diag * Math.PI * 2);
+      const cross = 0.5 + 0.14 * Math.cos(((x - y) % 6) * (Math.PI / 3));
+      const hash = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+      const grain = (hash - Math.floor(hash) - 0.5) * 0.16;
+      const v = Math.max(0, Math.min(255, Math.round((twill * 0.72 + cross * 0.28 + grain) * 255)));
+      const i = (y * size + x) * 4;
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(18, 18);
+  cachedWoolBumpTex = tex;
+  return tex;
+}
+
+export function getRibbedKnitBumpMap(): THREE.CanvasTexture {
+  if (cachedKnitBumpTex) return cachedKnitBumpTex;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const ribPhase = (x % 16) / 16;
+      const chevron = Math.abs(ribPhase - 0.5) * 2;
+      const stitchRow = ((y + chevron * 5) % 8) / 8;
+      const wale = Math.sin(ribPhase * Math.PI);
+      const loop = 0.5 + 0.38 * Math.sin(stitchRow * Math.PI * 2);
+      const v = Math.max(0, Math.min(255, Math.round((0.25 + 0.52 * wale * loop + 0.18 * wale) * 255)));
+      const i = (y * size + x) * 4;
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(14, 14);
+  cachedKnitBumpTex = tex;
+  return tex;
+}
+
+/**
+ * 1. Pre-Integrated Subsurface Scattering (SSS) Human Skin Material
+ */
+export function createHumanSkinSSSMaterial(params: {
+  name?: string;
+  map: THREE.Texture | null;
+  normalMap: THREE.Texture | null;
+  roughnessMap: THREE.Texture | null;
+  color: THREE.Color;
+  isHead: boolean;
+  isNails: boolean;
+}): THREE.MeshPhysicalMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({
+    name: params.name,
+    map: params.map,
+    normalMap: params.normalMap,
+    normalScale: params.isHead ? new THREE.Vector2(0.3, 0.3) : new THREE.Vector2(0.52, 0.52),
+    roughnessMap: params.roughnessMap,
+    color: params.color,
+    transparent: false,
+    depthWrite: true,
+    roughness: params.isNails ? 0.28 : params.isHead ? 0.48 : 0.54,
+    metalness: 0.0,
+    clearcoat: params.isNails ? 0.5 : 0.1,
+    clearcoatRoughness: params.isNails ? 0.2 : 0.42,
+    sheen: 0.26,
+    sheenRoughness: 0.64,
+    sheenColor: new THREE.Color('#eba08e'),
+  });
+
+  mat.customProgramCacheKey = () => (params.isHead ? 'human-sss-skin-head-v2' : 'human-sss-skin-body-v2');
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightFill = humanLightingUniforms.uNightFill;
+
+    shader.fragmentShader =
+      `uniform float uNightFill;\n` +
+      shader.fragmentShader
+        .replace(
+          `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );`,
+          `
+          float sssRawNL = dot( geometryNormal, directLight.direction );
+          vec3 sssWrap = vec3(
+            saturate( ( sssRawNL + 0.48 ) / 1.48 ),
+            saturate( ( sssRawNL + 0.25 ) / 1.25 ),
+            saturate( ( sssRawNL + 0.14 ) / 1.14 )
+          );
+          float sssTerminator = exp( -pow( ( sssRawNL + 0.04 ) * 3.0, 2.0 ) );
+          vec3 sssIrrad = ( sssWrap + vec3( 0.24, 0.075, 0.042 ) * sssTerminator ) * directLight.color;
+          float backSun = saturate( dot( -directLight.direction, geometryViewDir ) );
+          float rimFres = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.2 );
+          vec3 sssTrans = vec3( 0.28, 0.095, 0.048 ) * backSun * rimFres * directLight.color;
+          reflectedLight.directDiffuse += ( sssIrrad + sssTrans ) * BRDF_Lambert( material.diffuseColor );
+          `
+        )
+        .replace(
+          `#include <opaque_fragment>`,
+          `
+          float sssViewFill = saturate( dot( geometryNormal, geometryViewDir ) * 0.62 + 0.38 );
+          float sssSkyUp = saturate( geometryNormal.y * 0.5 + 0.5 );
+          vec3 portraitReflector = material.diffuseColor * vec3( 0.15, 0.128, 0.118 ) * sssViewFill * ( 0.62 + 0.38 * sssSkyUp );
+          vec3 nightPromenadeFill = material.diffuseColor * vec3( 0.26, 0.21, 0.175 ) * uNightFill * ( 0.42 + 0.58 * sssViewFill );
+          outgoingLight += portraitReflector + nightPromenadeFill;
+          #include <opaque_fragment>
+          `
+        );
+  };
+  return mat;
+}
+
+/**
+ * 2. Wet Living Human Eyeball Material (Pinpoint Corneal Catchlight + Upper-Lid Ambient Shadow)
+ */
+export function createWetLivingEyeMaterial(params: {
+  name?: string;
+  map: THREE.Texture | null;
+  normalMap: THREE.Texture | null;
+  color: THREE.Color;
+}): THREE.MeshPhysicalMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({
+    name: params.name,
+    map: params.map,
+    normalMap: params.normalMap,
+    // Softly warm-toned sclera multiplier so eye whites never look stark glowing white
+    color: params.color.clone().multiply(new THREE.Color('#eae4df')),
+    transparent: false,
+    depthWrite: true,
+    roughness: 0.06,
+    metalness: 0.0,
+    ior: 1.376,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+  });
+
+  mat.customProgramCacheKey = () => 'human-wet-living-eye-v2';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightFill = humanLightingUniforms.uNightFill;
+    shader.fragmentShader =
+      `uniform float uNightFill;\n` +
+      shader.fragmentShader.replace(
+        `#include <opaque_fragment>`,
+        `
+        // Upper-eyelid natural soft shadow across top of eyeball prevents wide-eyed staring look
+        float upperLidAO = mix( 1.0, 0.62, smoothstep( 0.04, 0.38, geometryNormal.y ) );
+        outgoingLight *= upperLidAO;
+
+        vec3 eyeRefl = reflect( -geometryViewDir, geometryNormal );
+        vec3 keyCatchDir = normalize( vec3( -0.28, 0.40, 0.872 ) );
+        vec3 secCatchDir = normalize( vec3( 0.34, -0.24, 0.909 ) );
+        float catchPrimary = smoothstep( 0.9945, 0.999, dot( eyeRefl, keyCatchDir ) );
+        float catchSoft = smoothstep( 0.982, 0.996, dot( eyeRefl, keyCatchDir ) ) * 0.12;
+        float catchSecondary = smoothstep( 0.996, 0.9995, dot( eyeRefl, secCatchDir ) ) * 0.25;
+        outgoingLight += material.diffuseColor * ( 0.11 + 0.18 * uNightFill ) * upperLidAO;
+        outgoingLight += vec3( 1.45, 1.40, 1.35 ) * ( catchPrimary + catchSoft + catchSecondary );
+        #include <opaque_fragment>
+        `
+      );
+  };
+  return mat;
+}
+
+/**
+ * 3. Anisotropic Multi-Strand Human Hair Material
+ * - Preserves deep rich dark-espresso / chestnut pigment (NEVER washes out to silver-gray!)
+ * - Scales anisotropic silk sheen by incoming scene light so hair looks naturally glossy, not frosted.
+ */
+export function enhanceHairMaterialWithAnisotropy(
+  mat: THREE.MeshStandardMaterial,
+  hairHex: string,
+  mode: 'core' | 'fringe' | 'scalp' | 'eyelash'
+): THREE.MeshStandardMaterial {
+  const c = new THREE.Color(hairHex || '#281c16');
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  if (mode !== 'eyelash') {
+    hsl.l = Math.max(0.055, Math.min(0.76, hsl.l));
+    if (hsl.s < 0.12) {
+      hsl.h = 0.065;
+      hsl.s = 0.24;
+    }
+    c.setHSL(hsl.h, hsl.s, hsl.l);
+  } else {
+    c.set('#16100e');
+  }
+
+  mat.color.copy(c);
+  mat.metalness = 0.0;
+  mat.roughness = mode === 'eyelash' ? 0.48 : 0.54;
+  mat.side = THREE.DoubleSide;
+
+  if (mode === 'scalp') {
+    mat.transparent = true;
+    mat.alphaTest = 0.0;
+    mat.opacity = 0.92;
+    mat.depthWrite = false;
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = -1;
+    mat.polygonOffsetUnits = -2;
+    return mat;
+  }
+
+  if (mode === 'eyelash') {
+    mat.transparent = true;
+    mat.alphaTest = 0.04;
+    mat.depthWrite = false;
+    return mat;
+  }
+
+  if (mode === 'core') {
+    mat.transparent = false;
+    mat.alphaTest = mat.map ? 0.34 : 0.0;
+    (mat as THREE.Material & { alphaToCoverage?: boolean }).alphaToCoverage = Boolean(mat.map);
+    mat.depthWrite = true;
+  } else {
+    mat.transparent = true;
+    mat.opacity = 0.78;
+    mat.alphaTest = 0.015;
+    mat.depthWrite = false;
+  }
+
+  mat.customProgramCacheKey = () => `human-aniso-hair-${mode}-v2`;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightFill = humanLightingUniforms.uNightFill;
+    shader.fragmentShader =
+      `uniform float uNightFill;\n` +
+      shader.fragmentShader.replace(
+        `#include <opaque_fragment>`,
+        `
+        vec3 upView = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+        vec3 hairTangent = normalize( upView - geometryNormal * dot( upView, geometryNormal ) + vec3( 1e-4 ) );
+        vec3 crownHalf = normalize( geometryViewDir + normalize( vec3( 0.15, 0.80, 0.55 ) ) );
+
+        float dotTH1 = dot( hairTangent, normalize( crownHalf + geometryNormal * 0.12 ) );
+        float sinTH1 = sqrt( max( 0.0, 1.0 - dotTH1 * dotTH1 ) );
+        float anisoPrimary = pow( sinTH1, 56.0 );
+
+        float dotTH2 = dot( hairTangent, normalize( crownHalf - geometryNormal * 0.20 ) );
+        float sinTH2 = sqrt( max( 0.0, 1.0 - dotTH2 * dotTH2 ) );
+        float anisoSecondary = pow( sinTH2, 22.0 );
+
+        // Modulate sheen by actual scene irradiance so dark hair stays rich dark chestnut/espresso (never frosty gray!)
+        float lightEnergy = clamp( dot( outgoingLight, vec3( 0.333 ) ) * 2.2 + 0.25, 0.2, 1.35 );
+        vec3 hairTintBoost = material.diffuseColor * 1.9 + vec3( 0.055, 0.032, 0.018 );
+        vec3 warmHairSheen = ( hairTintBoost * ( 0.075 * anisoPrimary + 0.13 * anisoSecondary ) ) * lightEnergy;
+
+        float hairRim = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.4 );
+        vec3 rimGlow = ( material.diffuseColor * 1.6 + vec3( 0.07, 0.04, 0.02 ) ) * hairRim * 0.15 * lightEnergy;
+        vec3 nightHairFill = material.diffuseColor * ( 0.22 * uNightFill );
+        outgoingLight += warmHairSheen + rimGlow + nightHairFill;
+        #include <opaque_fragment>
+        `
+      );
+  };
+  return mat;
+}
+
+/**
+ * 4. Tactile Travel Garment Material (Wool Trench Twill / Ribbed Knit Sweater / Tailored Denim + Soft Sheen & Night Fill)
+ */
+export function createTactileGarmentMaterial(params: {
+  baseMat: THREE.MeshStandardMaterial;
+  colorHex: string;
+  fabric: 'wool_coat' | 'knit_sweater' | 'denim_trouser' | 'crisp_shirt';
+}): THREE.MeshPhysicalMaterial {
+  const { baseMat, colorHex, fabric } = params;
+  const col = new THREE.Color(colorHex);
+
+  const isKnit = fabric === 'knit_sweater';
+  const isWool = fabric === 'wool_coat';
+  const bumpMap = isKnit ? getRibbedKnitBumpMap() : isWool ? getWoolTwillBumpMap() : null;
+
+  const mat = new THREE.MeshPhysicalMaterial({
+    name: baseMat.name,
+    map: baseMat.map,
+    normalMap: baseMat.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    bumpMap,
+    bumpScale: isKnit ? 0.012 : isWool ? 0.006 : 0,
+    color: col,
+    transparent: false,
+    depthWrite: true,
+    roughness: isKnit ? 0.84 : isWool ? 0.74 : fabric === 'denim_trouser' ? 0.82 : 0.76,
+    metalness: 0.01,
+    sheen: isKnit || isWool ? 0.34 : 0.12,
+    sheenRoughness: isKnit ? 0.76 : 0.68,
+    sheenColor: col.clone().lerp(new THREE.Color('#fff7ed'), 0.4),
+  });
+
+  mat.customProgramCacheKey = () => `human-tactile-garment-${fabric}-v2`;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightFill = humanLightingUniforms.uNightFill;
+    shader.fragmentShader =
+      `uniform float uNightFill;\n` +
+      shader.fragmentShader.replace(
+        `#include <opaque_fragment>`,
+        `
+        float clothView = saturate( dot( geometryNormal, geometryViewDir ) * 0.55 + 0.45 );
+        outgoingLight += material.diffuseColor * ( 0.045 * clothView + 0.24 * uNightFill * clothView );
+        #include <opaque_fragment>
+        `
+      );
+  };
+  return mat;
+}

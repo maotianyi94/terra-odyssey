@@ -23,16 +23,7 @@ import {
   disposeTravelerRig,
   setRigChatBubble,
 } from './AvatarBuilder';
-import {
-  applyVrmShadingMode,
-  getPlayerVrmPresetOverride,
-  getVrmProtoMode,
-  setPlayerVrmPresetOverride,
-  setVrmProtoModeState,
-  syncVrmUrbanNightLight,
-  type VrmPresetId,
-  type VrmProtoMode,
-} from './VrmAvatarEngine';
+import { setHumanNightFill } from './HumanRealismShader';
 import { atRail, immersion, MonaAudience, queueHint } from './MonaApproach';
 import { NpcCrowdManager } from './NpcCrowdManager';
 import { buildParis, type LouvreFloorTag } from './LouvreAuthenticReplica';
@@ -816,15 +807,14 @@ export class OpenWorldController {
     this.footprintGroup = new THREE.Group();
     this.scene.add(this.footprintGroup);
 
-    // 5b. Autonomous Photogrammetry Passersby & Museum Visitors (staggered 2.8s after boot so player's own avatar renders first!)
+    // 5b. Autonomous Photogrammetry Passersby & Museum Visitors (staggered 1.8s after boot so player's own avatar renders first!)
     this.npcCrowd = new NpcCrowdManager();
     this.scene.add(this.npcCrowd.group);
-    const bootVrm = getVrmProtoMode() !== 'off';
     this.npcTimer=window.setTimeout(() => {
       if (this.destination.id === initialDest.id) {
         this.npcCrowd.rebuildForDestination(this.destination, this.builtBiome);
       }
-    }, bootVrm ? 350 : initialDest.id === 'louvre' && slowLink() ? 6000 : 2800);
+    }, initialDest.id === 'louvre' && slowLink() ? 4500 : 1800);
 
     // 5c. Real-Time Online Multiplayer Friends
     this.peerGroup = new THREE.Group();
@@ -1143,49 +1133,7 @@ export class OpenWorldController {
     this.showPlayer=visible; this.playerRig.root.visible = visible&&!this.firstPerson;
   }
 
-  public applyVrmPrototypeConfig(mode: VrmProtoMode, preset: VrmPresetId | null): void {
-    const prevMode = getVrmProtoMode();
-    const prevPreset = getPlayerVrmPresetOverride();
-    setVrmProtoModeState(mode);
-    setPlayerVrmPresetOverride(preset);
-
-    // Fast 0ms in-place MToon shader switch when toggling 2.5D <-> Toon on the same active VRM character!
-    if (
-      prevMode !== 'off' &&
-      mode !== 'off' &&
-      prevPreset === preset &&
-      this.playerRig.vrmState
-    ) {
-      applyVrmShadingMode(
-        this.playerRig.vrmState.vrm,
-        mode,
-        this.playerRig.vrmState.palette,
-        false
-      );
-      this.playerRig.vrmState.nightUrbanMix = -1;
-      this.npcCrowd.applyVrmShadingInPlace(mode);
-      for (const entry of this.peerRigs.values()) {
-        if (entry.rig.vrmState) {
-          applyVrmShadingMode(entry.rig.vrmState.vrm, mode, entry.rig.vrmState.palette, false);
-        }
-      }
-      return;
-    }
-
-    // Rebuild player avatar
-    this.updateAvatar(this.avatarConfig);
-
-    // Rebuild crowd & peers whenever switching between legacy <-> VRM
-    if ((prevMode === 'off') !== (mode === 'off')) {
-      clearTimeout(this.npcTimer);
-      this.npcCrowd.rebuildForDestination(this.destination, this.builtBiome);
-      for (const entry of this.peerRigs.values()) disposeTravelerRig(entry.rig);
-      this.peerGroup.clear();
-      this.peerRigs.clear();
-    }
-  }
-
-  public setProtoCameraView(view: 'portrait' | 'fullbody' | 'roam'): void {
+  public setInspectCameraView(view: 'portrait' | 'fullbody' | 'roam'): void {
     this.firstPerson = false;
     this.tripod = null;
     this.showPlayer = true;
@@ -1194,14 +1142,14 @@ export class OpenWorldController {
       this.portraitInspect = true;
       this.camYaw = this.playerHeading + 0.22;
       this.camPitch = 0.035;
-      this.camDistance = 1.46;
-      this.liveCamDist = 1.46;
+      this.camDistance = 1.42;
+      this.liveCamDist = 1.42;
     } else if (view === 'fullbody') {
       this.portraitInspect = true;
       this.camYaw = this.playerHeading + 0.28;
       this.camPitch = 0.045;
-      this.camDistance = 2.88;
-      this.liveCamDist = 2.88;
+      this.camDistance = 2.75;
+      this.liveCamDist = 2.75;
     } else {
       this.portraitInspect = false;
       this.camYaw = this.playerHeading + Math.PI;
@@ -2257,9 +2205,7 @@ export class OpenWorldController {
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.root.rotation.y = this.playerHeading;
     const nightUrban = isIndoors ? 0 : (1 - dayFactor) * (0.35 + 0.65 * urbanGlow);
-    if (this.playerRig.vrmState && this.playerRig.ready) {
-      syncVrmUrbanNightLight(this.playerRig.vrmState, nightUrban);
-    }
+    setHumanNightFill(nightUrban);
     const activeSeatHeight = this.activeBoatSeat?.seatHeight ?? this.activeWorldSeat?.seatHeight;
     animateTravelerRig(
       this.playerRig,
@@ -2461,8 +2407,7 @@ export class OpenWorldController {
       this.destination.waterLevel,
       this.playerPos,
       this.camera,
-      this.economy,
-      nightUrban
+      this.economy
     );
 
     let activeHotspot: CulturalHotspot | null = null;

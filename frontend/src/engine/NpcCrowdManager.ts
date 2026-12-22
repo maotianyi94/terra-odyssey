@@ -1,7 +1,7 @@
 import { beyondWall } from './PalaceSight';
 import * as THREE from 'three';
-import { AvatarConfig, DestinationConfig, TravelerPose } from '../types';
-import { faceShapes, tops } from './TravelerStyle';
+import { AvatarConfig, BottomStyle, DestinationConfig, HairCut, ShoeStyle, TopStyle, TravelerPose } from '../types';
+import { faceShapes } from './TravelerStyle';
 import {
   disposeTravelerRig,
   TravelerRig,
@@ -10,15 +10,7 @@ import {
   setRigChatBubble,
 } from './AvatarBuilder';
 import { BuiltWorldBiome } from './WorldArchitectures';
-
-import type { makeAudience } from './MonaCrowd';
 import { louvreRoutes } from './LouvreVisitors';
-import {
-  applyVrmShadingMode,
-  getVrmProtoMode,
-  syncVrmUrbanNightLight,
-  type VrmProtoMode,
-} from './VrmAvatarEngine';
 
 export interface NpcWaypoint {
   x: number;
@@ -49,6 +41,10 @@ interface NpcAgent {
 
 const NPC_PRESETS: Array<{
   bodyModel: 'female' | 'male';
+  topStyle: TopStyle;
+  bottomStyle: BottomStyle;
+  shoeStyle: ShoeStyle;
+  hairCut: HairCut;
   primaryColor: string;
   hatColor: string;
   accentColor: string;
@@ -58,72 +54,104 @@ const NPC_PRESETS: Array<{
 }> = [
   {
     bodyModel: 'female',
-    primaryColor: '#8c5e3c',
+    topStyle: 'trench',
+    bottomStyle: 'jeans',
+    shoeStyle: 'boots',
+    hairCut: 'lob',
+    primaryColor: '#b89066',
     hatColor: '#7f1d1d',
-    accentColor: '#e9c46a',
-    hairStyle: 'beret',
+    accentColor: '#efe8dc',
+    hairStyle: 'natural',
     accessory: 'camera',
     greeting: 'Bonjour！这里的光影太迷人了',
   },
   {
     bodyModel: 'male',
-    primaryColor: '#2b3a4a',
+    topStyle: 'turtleneck',
+    bottomStyle: 'tailored',
+    shoeStyle: 'boots',
+    hairCut: 'swept',
+    primaryColor: '#2c3e55',
     hatColor: '#334155',
-    accentColor: '#38bdf8',
+    accentColor: '#dcd5c9',
     hairStyle: 'natural',
-    accessory: 'backpack',
+    accessory: 'camera',
     greeting: '你好旅人！一起慢慢逛吧',
   },
   {
     bodyModel: 'female',
-    primaryColor: '#6b2737',
+    topStyle: 'turtleneck',
+    bottomStyle: 'jeans',
+    shoeStyle: 'boots',
+    hairCut: 'short',
+    primaryColor: '#7c2f3d',
     hatColor: '#9e2a2b',
-    accentColor: '#f4a261',
-    hairStyle: 'natural',
+    accentColor: '#f3ede3',
+    hairStyle: 'beret',
     accessory: 'scarf',
     greeting: '馆里的藏品细节真的太震撼了！',
   },
   {
     bodyModel: 'male',
-    primaryColor: '#4a5d4e',
+    topStyle: 'turtleneck',
+    bottomStyle: 'tailored',
+    shoeStyle: 'boots',
+    hairCut: 'original',
+    primaryColor: '#48584b',
     hatColor: '#5c4738',
-    accentColor: '#e9c46a',
-    hairStyle: 'explorerHat',
-    accessory: 'camera',
+    accentColor: '#e5ddd0',
+    hairStyle: 'natural',
+    accessory: 'backpack',
     greeting: '刚才拍到一张绝美角度！',
   },
   {
     bodyModel: 'female',
-    primaryColor: '#3b4d6b',
+    topStyle: 'trench',
+    bottomStyle: 'jeans',
+    shoeStyle: 'sneakers',
+    hairCut: 'wavy',
+    primaryColor: '#384c66',
     hatColor: '#1e293b',
-    accentColor: '#93c5fd',
+    accentColor: '#f0eae1',
     hairStyle: 'natural',
     accessory: 'none',
     greeting: '嗨！你也来这里旅行呀',
   },
   {
     bodyModel: 'male',
-    primaryColor: '#5c4033',
+    topStyle: 'trench',
+    bottomStyle: 'tailored',
+    shoeStyle: 'boots',
+    hairCut: 'swept',
+    primaryColor: '#7c624a',
     hatColor: '#475569',
-    accentColor: '#fbbf24',
+    accentColor: '#ece5d8',
     hairStyle: 'natural',
     accessory: 'scarf',
     greeting: '站在这儿看风景心情都变好了',
   },
   {
     bodyModel: 'female',
-    primaryColor: '#7c6a58',
+    topStyle: 'turtleneck',
+    bottomStyle: 'cargo',
+    shoeStyle: 'boots',
+    hairCut: 'swept',
+    primaryColor: '#cabba6',
     hatColor: '#8b2635',
-    accentColor: '#fde68a',
-    hairStyle: 'beret',
+    accentColor: '#f5efe6',
+    hairStyle: 'natural',
     accessory: 'backpack',
     greeting: '这边的建筑比例真是艺术品！',
   },
   {
     bodyModel: 'male',
-    primaryColor: '#1f2937',
+    topStyle: 'turtleneck',
+    bottomStyle: 'tailored',
+    shoeStyle: 'boots',
+    hairCut: 'crop',
+    primaryColor: '#2d3542',
     hatColor: '#374151',
-    accentColor: '#60a5fa',
+    accentColor: '#d9d2c5',
     hairStyle: 'natural',
     accessory: 'camera',
     greeting: 'Hello！祝你旅途愉快',
@@ -247,11 +275,7 @@ export class NpcCrowdManager {
   private museum = false;
   private nextCheck = 0;
   private centre = new THREE.Vector3(Infinity, 0, 0);
-  private capacity = 12;
-  private gatherings?: Awaited<ReturnType<typeof makeAudience>>;
-  private loading = false;
-  private generation = 0;
-  private retry = 0;
+  private capacity = 14;
 
   public rebuildForDestination(dest: DestinationConfig, biome: BuiltWorldBiome): void {
     this.clear();
@@ -259,8 +283,8 @@ export class NpcCrowdManager {
     this.routes = buildBiomeRoutes(dest.biomeType);
     this.capacity = this.museum
       ? typeof window !== 'undefined' && window.innerWidth < 820
-        ? 9
-        : 12
+        ? 10
+        : 14
       : this.routes.length;
     this.centre.x = Infinity;
     this.nextCheck = 0;
@@ -271,8 +295,6 @@ export class NpcCrowdManager {
     const idx = this.agents.length;
     const preset = NPC_PRESETS[idx % NPC_PRESETS.length];
     const portrait = (['lin', 'classic', 'chen', 'arya', 'lin', 'chen'] as const)[idx % 6];
-    const npcFemale = (preset.bodyModel ?? 'female') !== 'male';
-    const npcCuts = npcFemale ? (['original', 'lob', 'sleek'] as const) : (['original', 'crop'] as const);
     const config: AvatarConfig = {
       ...preset,
       nickname: '',
@@ -280,30 +302,28 @@ export class NpcCrowdManager {
       portrait,
       faceShape: faceShapes[(idx * 3) % faceShapes.length],
       facialHair: idx % 3 === 0 ? 'full' : 'light',
-      hairCut: npcCuts[Math.floor(idx / 2) % npcCuts.length],
-      topStyle: tops[(idx + Math.floor(idx / 2)) % tops.length],
-      skinColor: ['#f3cfb6', '#bb927c', '#deb597', '#916c59', '#f4dac9'][idx % 5],
+      skinColor: ['#f3cfb6', '#deb89c', '#eac4ab', '#c89f84', '#f4dac9'][idx % 5],
       outfitStyle: 'parisian',
-      hairColor: portrait !== 'classic' ? ['#231d1c', '#36221b', '#4a3a36'][idx % 3] : this.museum
-        ? ['#533a29', '#38281c', '#dfbf93', '#603c26', '#a19893'][idx % 5]
-        : '#2c221e',
+      hairColor: ['#2e211b', '#3d291f', '#4e3729', '#251e1c', '#5b402c'][idx % 5],
     };
     if (this.museum) {
       config.primaryColor = [
-        '#593936',
-        '#26374b',
-        '#84323f',
-        '#3e4a41',
-        '#baa68f',
-        '#42383a',
-        '#566671',
-        '#293039',
-        '#b2ac97',
-        '#754044',
-        '#364b4b',
-        '#88725b',
-      ][idx];
-      if (idx >= 8) {
+        '#b89066',
+        '#2c3e55',
+        '#7c2f3d',
+        '#48584b',
+        '#cabba6',
+        '#3a4a5e',
+        '#8c6d52',
+        '#2d3542',
+        '#b5a793',
+        '#6e3b42',
+        '#3b504e',
+        '#9a7b5c',
+        '#445164',
+        '#765c48',
+      ][idx % 14];
+      if (idx >= 10) {
         config.accessory = 'none';
         config.hairStyle = 'natural';
       }
@@ -449,45 +469,10 @@ export class NpcCrowdManager {
     waterLevel: number,
     playerPos: THREE.Vector3,
     camera?: THREE.PerspectiveCamera,
-    economy = false,
-    nightUrban = 0
+    _economy = false
   ): void {
     if (this.museum) {
       this.populate(playerPos, biome, dt);
-      const vrmActive = getVrmProtoMode() !== 'off';
-      if (vrmActive) {
-        if (this.gatherings) this.gatherings.group.visible = false;
-      } else if (camera && this.gatherings) {
-        this.gatherings.group.visible = true;
-        this.gatherings.update(playerPos, camera, elapsed, economy);
-      } else if (
-        camera &&
-        !this.loading &&
-        elapsed >= this.retry &&
-        (this.agents.some((a) => a.rig.ready) || playerPos.y < -0.5) &&
-        playerPos.y < 2 &&
-        Math.abs(playerPos.x) < 96 &&
-        Math.abs(playerPos.z) < 65
-      ) {
-        const ticket = this.generation;
-        this.loading = true;
-        import('./MonaCrowd')
-          .then((m) => m.makeAudience(true, true))
-          .then((crowd) => {
-            if (ticket !== this.generation) {
-              crowd.dispose();
-              return;
-            }
-            this.gatherings = crowd;
-            this.group.add(crowd.group);
-          })
-          .catch(() => {
-            if (ticket === this.generation) this.retry = elapsed + 15;
-          })
-          .finally(() => {
-            if (ticket === this.generation) this.loading = false;
-          });
-      }
     }
     for (let i = 0; i < this.agents.length; i++) {
       const ag = this.agents[i];
@@ -662,35 +647,13 @@ export class NpcCrowdManager {
       }
       ag.animationTime += dt;
       if (!this.museum || d2 < 100 || ag.animationTime >= (d2 > 400 ? 0.1 : 0.05)) {
-        if (rig.vrmState && rig.ready) {
-          syncVrmUrbanNightLight(rig.vrmState, nightUrban);
-        }
         animateTravelerRig(rig, ag.pose, ag.speed, ag.animationTime, elapsed, 0);
         ag.animationTime = 0;
       }
     }
   }
 
-  public applyVrmShadingInPlace(mode: Exclude<VrmProtoMode, 'off'>): boolean {
-    if (this.agents.length === 0) return false;
-    let allVrm = true;
-    for (const { rig } of this.agents) {
-      if (rig.vrmState) {
-        applyVrmShadingMode(rig.vrmState.vrm, mode, rig.vrmState.palette, true);
-        rig.vrmState.nightUrbanMix = -1;
-      } else {
-        allVrm = false;
-      }
-    }
-    return allVrm;
-  }
-
   public clear(): void {
-    this.generation++;
-    this.loading = false;
-    this.retry = 0;
-    this.gatherings?.dispose();
-    this.gatherings = undefined;
     for (const { rig } of this.agents) disposeTravelerRig(rig);
     this.routes = [];
     this.group.clear();
