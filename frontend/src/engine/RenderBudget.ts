@@ -24,16 +24,16 @@ export class RenderBudget {
     this.target = small ? 30 : 60;
   }
   ratio(width: number, height: number, dpr: number) {
-    const limit = [850000, 1700000, 3200000][this.tier];
+    const limit = [950000, 3200000, 8600000][this.tier];
     return Math.max(
       0.5,
       Math.min(
         Math.sqrt(limit / (width * height)),
         this.tier === 0
-          ? Math.min(1, dpr * 0.8)
+          ? Math.min(1, dpr * 0.85)
           : this.tier === 1
-            ? Math.min(1.25, dpr)
-            : Math.min(width < 820 ? 1.5 : 1.75, dpr)
+            ? Math.min(1.65, dpr)
+            : Math.min(width < 820 ? 1.75 : 2.0, dpr)
       )
     );
   }

@@ -615,16 +615,21 @@ export class OpenWorldController {
 
   private camYaw = 0;
   private camPitch = 0.21;
-  private camDistance = 4.9;
-  private liveCamDist = 4.9;
+  private camDistance = 4.45;
+  private liveCamDist = 4.45;
+  private baseRoamFov = 40;
+  private manualFovOverride: number | null = null;
 
   public syncCameraProjection(aspect: number): void {
     const safeAspect = Math.max(0.35, aspect || 1);
     this.camera.aspect = safeAspect;
-    // On narrow mobile portrait screens (e.g. 390x844 -> aspect ~0.46), widen vertical FOV cleanly
-    // so horizontal architectural context stays natural and the traveler's full 7.5-head silhouette fits gracefully.
+    // Desktop uses a flattering 52mm cinematic lens (vertical FOV 40°) for zero wide-angle distortion;
+    // narrow mobile portrait screens widen smoothly to 58° so full architecture + 7.5-head silhouette fit gracefully.
     const portraitFactor = THREE.MathUtils.clamp((1.0 - safeAspect) / 0.55, 0, 1);
-    this.camera.fov = THREE.MathUtils.lerp(50, 61, portraitFactor);
+    this.baseRoamFov = THREE.MathUtils.lerp(40, 58, portraitFactor);
+    if (!this.portraitInspect && this.manualFovOverride === null) {
+      this.camera.fov = this.baseRoamFov;
+    }
     this.camera.updateProjectionMatrix();
   }
   private lastManualOrbitAt = 0;
@@ -1137,30 +1142,35 @@ export class OpenWorldController {
     this.firstPerson = false;
     this.tripod = null;
     this.showPlayer = true;
-    this.setCameraFov(50);
+    this.manualFovOverride = null;
     if (view === 'portrait') {
+      // 68mm portrait telephoto lens (FOV 31° @ 1.94m): flattering DSLR facial proportions with ZERO wide-angle distortion!
       this.portraitInspect = true;
+      this.setCameraFov(31);
       this.camYaw = this.playerHeading + 0.22;
-      this.camPitch = 0.035;
-      this.camDistance = 1.42;
-      this.liveCamDist = 1.42;
+      this.camPitch = 0.032;
+      this.camDistance = 1.94;
+      this.liveCamDist = 1.94;
     } else if (view === 'fullbody') {
+      // 58mm editorial full-body lens (FOV 36° @ 3.45m)
       this.portraitInspect = true;
-      this.camYaw = this.playerHeading + 0.28;
-      this.camPitch = 0.045;
-      this.camDistance = 2.75;
-      this.liveCamDist = 2.75;
+      this.setCameraFov(36);
+      this.camYaw = this.playerHeading + 0.26;
+      this.camPitch = 0.04;
+      this.camDistance = 3.45;
+      this.liveCamDist = 3.45;
     } else {
       this.portraitInspect = false;
+      this.setCameraFov(this.baseRoamFov);
       this.camYaw = this.playerHeading + Math.PI;
       this.camPitch =
         this.destination.id === 'shanghai'
-          ? -0.14
+          ? -0.12
           : this.destination.id === 'louvre'
-          ? -0.025
-          : 0.14;
-      this.camDistance = 3.45;
-      this.liveCamDist = 3.45;
+          ? -0.02
+          : 0.12;
+      this.camDistance = 3.85;
+      this.liveCamDist = 3.85;
     }
     this.playerRig.root.visible = true;
   }
@@ -2224,10 +2234,10 @@ export class OpenWorldController {
     const isPortrait = this.camera.aspect < 0.85;
     const closeZoomT = THREE.MathUtils.clamp((3.8 - this.liveCamDist) / 1.8, 0, 1);
     const standingFocusY =
-      this.portraitInspect && this.camDistance < 1.85
-        ? 1.43
+      this.portraitInspect && this.camDistance < 2.35
+        ? 1.45
         : this.portraitInspect
-        ? 0.72
+        ? 0.92
         : THREE.MathUtils.lerp(isPortrait ? 1.08 : 1.22, 1.44, closeZoomT);
     const lookHeight = this.pose === 'sit' ? 0.98 : this.firstPerson ? 1.48 : standingFocusY;
     const focusPoint = new THREE.Vector3(
@@ -2235,21 +2245,42 @@ export class OpenWorldController {
       this.playerPos.y + lookHeight - (this.firstPerson ? 0 : 0.65 * Math.min(0.84, this.airHeight)),
       this.playerPos.z
     );
-    if (!this.firstPerson && isIndoors && !this.portraitInspect) {
-      // Ease into an over-shoulder view indoors on ALL biomes so character never blocks exhibits on mobile/touch.
-      let offset = this.destination.id === 'louvre' ? (this.playerPos.y > 6 ? 0.64 : 0.24) : 0.42;
-      if (this.destination.id === 'louvre') {
-        for (const { x, y, z } of museumPieces) {
-          if (Math.abs(y - this.playerPos.y) > 2) continue;
-          const d2 = (x - this.playerPos.x) ** 2 + (z - this.playerPos.z) ** 2;
-          offset = Math.max(offset, 0.76 * THREE.MathUtils.smoothstep(256 - d2, 0, 135));
+    if (!this.firstPerson && !this.portraitInspect && this.tripod === null) {
+      if (isIndoors) {
+        // Ease into an over-shoulder view indoors on ALL biomes so character never blocks exhibits on mobile/touch.
+        let offset = this.destination.id === 'louvre' ? (this.playerPos.y > 6 ? 0.64 : 0.28) : 0.42;
+        if (this.destination.id === 'louvre') {
+          for (const { x, y, z } of museumPieces) {
+            if (Math.abs(y - this.playerPos.y) > 2) continue;
+            const d2 = (x - this.playerPos.x) ** 2 + (z - this.playerPos.z) ** 2;
+            offset = Math.max(offset, 0.76 * THREE.MathUtils.smoothstep(256 - d2, 0, 135));
+          }
+        }
+        if (offset > 0) {
+          const shoulder = focusPoint.clone();
+          shoulder.x += Math.cos(this.camYaw) * offset;
+          shoulder.z -= Math.sin(this.camYaw) * offset;
+          focusPoint.copy(this.builtBiome.clipCameraRay(focusPoint, shoulder));
+        }
+      } else {
+        // Subtle outdoor cinematic over-the-shoulder travel framing (0.18m right-shoulder bias)
+        const outdoorShoulder = 0.18 * THREE.MathUtils.smoothstep(this.liveCamDist, 1.65, 3.1);
+        if (outdoorShoulder > 0.005) {
+          const shoulder = focusPoint.clone();
+          shoulder.x += Math.cos(this.camYaw) * outdoorShoulder;
+          shoulder.z -= Math.sin(this.camYaw) * outdoorShoulder;
+          focusPoint.copy(this.builtBiome.clipCameraRay(focusPoint, shoulder));
         }
       }
-      if (offset > 0) {
-        const shoulder = focusPoint.clone();
-        shoulder.x += Math.cos(this.camYaw) * offset;
-        shoulder.z -= Math.sin(this.camYaw) * offset;
-        focusPoint.copy(this.builtBiome.clipCameraRay(focusPoint, shoulder));
+    }
+
+    // Dynamic anti-distortion portrait dolly-zoom: smoothly narrow FOV toward 31° (68mm portrait lens) when zooming close
+    if (!this.firstPerson && !this.portraitInspect && this.tripod === null) {
+      const closeLensT = THREE.MathUtils.smoothstep(2.55 - this.liveCamDist, 0, 1.25);
+      const targetLensFov = THREE.MathUtils.lerp(this.baseRoamFov, Math.min(this.baseRoamFov, 31.5), closeLensT);
+      if (Math.abs(this.camera.fov - targetLensFov) > 0.08) {
+        this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetLensFov, 10, dt);
+        this.camera.updateProjectionMatrix();
       }
     }
     const inBoatSalon =

@@ -68,6 +68,7 @@ import {
 import type { EarthFlightController } from './engine/EarthFlightScene';
 import { LouvreFloorTag } from './engine/LouvreAuthenticReplica';
 import { OpenWorldController, prepareOtherWorlds, type ParisWeather } from './engine/OpenWorldScene';
+import { CinematicPostPipeline } from './engine/CinematicPostPipeline';
 import { AmbientAudioEngine } from './engine/ambientAudio';
 import { CulturalGuideOverlay } from './components/CulturalGuideOverlay';
 import { LouvreFloorMapWidget } from './components/LouvreFloorMapWidget';
@@ -80,6 +81,16 @@ const INITIAL_AVATAR: AvatarConfig = {
   title: '追光漫游者',
   bodyModel: 'female',
   portrait: 'lin',
+  faceShape: 'heart',
+  eyeSize: 0.12,
+  eyeTilt: 0.05,
+  noseBridge: 0.14,
+  noseWidth: -0.14,
+  cheekWidth: -0.04,
+  jawWidth: -0.10,
+  chinLength: -0.03,
+  lipFullness: 0.06,
+  mouthCorner: 0.14,
   hairCut: 'lob',
   topStyle: 'trench',
   bottomStyle: 'jeans',
@@ -392,6 +403,7 @@ function Journey() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const performanceRef = useRef({ first: 0, fps: 0, tier: 2 });
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const postPipelineRef = useRef<CinematicPostPipeline | null>(null);
   const envTexRef = useRef<THREE.Texture | null>(null);
   const earthCtrlRef = useRef<EarthFlightController | null>(null);
   const earthCtrlPromiseRef = useRef<Promise<EarthFlightController> | null>(null);
@@ -1310,6 +1322,14 @@ function Journey() {
     pmrem.dispose();
 
     worldCtrlRef.current = worldCtrl;
+    const postPipeline = new CinematicPostPipeline(
+      renderer,
+      worldCtrl.scene,
+      worldCtrl.camera,
+      width,
+      height
+    );
+    postPipelineRef.current = postPipeline;
 
     const handleResize = () => {
       const w = mount.clientWidth || window.innerWidth;
@@ -1317,6 +1337,7 @@ function Journey() {
       const ratio = budget.ratio(w,h,window.devicePixelRatio || 1);
       if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
       renderer.setSize(w, h);
+      postPipeline.setSize(w, h);
       if (earthCtrlRef.current) {
         earthCtrlRef.current.camera.aspect = w / h;
         earthCtrlRef.current.camera.updateProjectionMatrix();
@@ -1575,7 +1596,7 @@ function Journey() {
           speed: Number(frame.playerSpeed.toFixed(2)),
           pose: frame.pose,
         };
-        renderer.render(worldCtrl.scene, worldCtrl.camera);
+        postPipeline.render(worldCtrl.scene, worldCtrl.camera, budget.tier > 0);
         submitted = true;
         if (frame.stepTriggered) {
           audioRef.current.playFootstep(frame.pose === 'run');
@@ -1655,6 +1676,8 @@ function Journey() {
       earthCtrlRef.current?.dispose();
       earthCtrlRef.current = null;
       worldCtrl.dispose();envRT.dispose();
+      postPipelineRef.current = null;
+      postPipeline.dispose();
       renderer.dispose();
     };
   }, []);
@@ -2380,7 +2403,11 @@ function Journey() {
     const ctrl = stateRef.current.mode === 'earth' ? earthCtrlRef.current : worldCtrlRef.current;
     if (!renderer || !ctrl) return null;
     // Only the shutter needs the back buffer, read it in the same task.
-    renderer.render(ctrl.scene, ctrl.camera);
+    if (stateRef.current.mode === 'world' && postPipelineRef.current) {
+      postPipelineRef.current.render(ctrl.scene, ctrl.camera, true);
+    } else {
+      renderer.render(ctrl.scene, ctrl.camera);
+    }
     return renderer.domElement.toDataURL('image/png');
   };
 
