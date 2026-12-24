@@ -9,37 +9,43 @@ export function slowLink(device: Device = typeof navigator === 'undefined' ? {} 
   return !!net?.saveData || /^(slow-2g|2g|3g)$/.test(net?.effectiveType ?? '');
 }
 
-// Sample unclamped frame intervals. A tab switch must not count as GPU pressure.
+// Sample unclamped frame intervals. A tab switch or initial asset streaming must not trigger blurry DPR drops.
 export class RenderBudget {
   tier: number;
   fps = 0;
   private duration = 0;
   private frames = 0;
   private streak = 0;
-  private readonly target: number;
+  private warmupMs = 6500;
+  private readonly isSmallDevice: boolean;
   constructor(width: number, device: Device) {
-    const small =
-      width < 820 || (device.deviceMemory ?? 8) <= 4 || (device.hardwareConcurrency ?? 8) <= 4;
-    this.tier = slowLink(device) ? 0 : small ? 1 : 2;
-    this.target = small ? 30 : 60;
+    this.isSmallDevice =
+      width < 820 || (device.deviceMemory ?? 8) <= 3 || (device.hardwareConcurrency ?? 8) <= 3;
+    this.tier = slowLink(device) ? 1 : this.isSmallDevice ? 1 : 2;
   }
   ratio(width: number, height: number, dpr: number) {
-    const limit = [950000, 3200000, 8600000][this.tier];
-    return Math.max(
-      0.5,
-      Math.min(
-        Math.sqrt(limit / (width * height)),
-        this.tier === 0
-          ? Math.min(1, dpr * 0.85)
-          : this.tier === 1
-            ? Math.min(1.65, dpr)
-            : Math.min(width < 820 ? 1.75 : 2.0, dpr)
-      )
-    );
+    const area = Math.max(1, width * height);
+    // High pixel budgets so Retina desktops (e.g. 1728x1117 @ 2x = 7.7M px) always render at crisp 2.0x native DPR,
+    // and even under extreme GPU load never drop below 1.4x CSS DPR (eliminating <1x blurry pixel blocks!).
+    const limit = this.isSmallDevice
+      ? [1800000, 3600000, 5600000][this.tier]
+      : [4200000, 7200000, 11500000][this.tier];
+    const minRatio = this.isSmallDevice ? Math.min(1.15, dpr) : Math.min(1.45, dpr);
+    const maxCap =
+      this.tier === 0
+        ? Math.min(this.isSmallDevice ? 1.25 : 1.5, dpr)
+        : this.tier === 1
+          ? Math.min(1.75, dpr)
+          : Math.min(2.0, dpr);
+    return Math.max(minRatio, Math.min(Math.sqrt(limit / area), maxCap));
   }
   sample(ms: number, hidden: boolean) {
     if (hidden || ms > 800 || ms <= 0) {
       this.duration = this.frames = this.streak = 0;
+      return false;
+    }
+    if (this.warmupMs > 0) {
+      this.warmupMs -= ms;
       return false;
     }
     this.frames++;
@@ -47,13 +53,15 @@ export class RenderBudget {
     if (this.duration < 1000) return false;
     this.fps = Math.round((this.frames * 1000) / this.duration);
     this.frames = this.duration = 0;
+    // Only step down on genuine GPU struggle (< 23 fps for 4s), so 30Hz/45Hz laptop battery-saver caps
+    // never falsely degrade Retina crispness; step back up quickly once smooth (>= 29 fps for 3s).
     this.streak =
-      this.fps < this.target * 0.79
+      this.fps < 23
         ? Math.min(0, this.streak) - 1
-        : this.fps >= this.target * 0.96
+        : this.fps >= 29
           ? Math.max(0, this.streak) + 1
           : 0;
-    if (this.streak <= -2 || this.streak >= 9) {
+    if (this.streak <= -4 || this.streak >= 3) {
       this.tier = Math.max(0, Math.min(2, this.tier + Math.sign(this.streak)));
       this.streak = 0;
     }

@@ -1273,8 +1273,8 @@ function Journey() {
       return;
     }
     setWebglError(null);
-    renderer.setSize(width, height);
     renderer.setPixelRatio(budget.ratio(width, height, window.devicePixelRatio || 1));
+    renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;

@@ -388,44 +388,52 @@ export function createTactileGarmentMaterial(params: {
 }
 
 /**
- * 5. Unified 2K Studio Photo-Baked Protagonist Material (`Protagonist_PBR`)
- * - Preserves 100% native 2K photographic clarity on face, eyes, hair, cream cashmere turtleneck,
- *   camel wool blazer, indigo jeans, and Chelsea boots (zero alpha cards, zero dither dots).
- * - Uses soft pre-integrated wrap sunlight + urban night bounce (`uNightFill`) so golden-hour sunset
- *   and Shanghai Bund night stay radiant without harsh dark shadow blocks across facial features.
- * - Supports optional blazer color tinting for NPC crowd diversity & Wardrobe Studio coat presets
- *   while leaving default `#b89066` camel protagonist pixels 100% untouched.
+ * 5. Unified 4K Multi-View + Micro-PBR Protagonist Material (`Protagonist_PBR`)
+ * - Consumes high-density `4096x4096` seamless multi-view albedo (`map`), tangent-space micro-relief
+ *   (`normalMap` for hair strands, wool twill, cashmere knit, and fine dermal grain), and spatially-varying
+ *   glTF ORM (`roughnessMap` / `aoMap`: wet 0.06 eyes, 0.30 satin lips, 0.50 natural skin, 0.42 hair strands,
+ *   0.90 ultra-matte wool/knit/denim — eliminating any plastic/inflatable-doll vinyl sheen).
+ * - Applies dermal subsurface scattering ONLY on skin pixels while keeping crisp sculptural 3D shadow depth
+ *   on nose bridge, orbital sockets, jawline, hair locks, and tailored coat folds.
  */
 export function createUnifiedProtagonistMaterial(params: {
   baseMat: THREE.MeshStandardMaterial;
   topColorHex: string;
 }): THREE.MeshPhysicalMaterial {
   const { baseMat, topColorHex } = params;
-  if (baseMat.map) {
-    baseMat.map.anisotropy = 8;
+  for (const tex of [baseMat.map, baseMat.normalMap, baseMat.roughnessMap, baseMat.aoMap]) {
+    if (tex) {
+      tex.anisotropy = 16;
+    }
   }
 
   const normHex = (topColorHex || '#b89066').trim().toLowerCase();
   const isDefaultCamel = normHex === '#b89066';
   const targetCoat = new THREE.Color(isDefaultCamel ? '#b89066' : topColorHex);
 
+  const hasRoughMap = Boolean(baseMat.roughnessMap);
   const mat = new THREE.MeshPhysicalMaterial({
     name: baseMat.name || 'Protagonist_PBR',
     map: baseMat.map,
+    normalMap: baseMat.normalMap || null,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: baseMat.roughnessMap || null,
+    aoMap: baseMat.aoMap || baseMat.roughnessMap || null,
+    aoMapIntensity: baseMat.aoMap || baseMat.roughnessMap ? 0.36 : 0.0,
+    envMapIntensity: 0.28,
     color: 0xffffff,
     transparent: false,
     depthWrite: true,
-    roughness: 0.78,
+    roughness: hasRoughMap ? 1.0 : 0.86,
     metalness: 0.0,
-    clearcoat: 0.04,
-    clearcoatRoughness: 0.55,
-    sheen: 0.16,
-    sheenRoughness: 0.74,
+    clearcoat: 0.0,
+    sheen: 0.05,
+    sheenRoughness: 0.88,
     sheenColor: new THREE.Color('#fff5eb'),
   });
 
   const coatMix = isDefaultCamel ? 0.0 : 1.0;
-  mat.customProgramCacheKey = () => 'unified-protagonist-pbr-v3';
+  mat.customProgramCacheKey = () => 'unified-protagonist-pbr-v4';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightFill = humanLightingUniforms.uNightFill;
     shader.uniforms.uTargetCoat = { value: targetCoat };
@@ -447,9 +455,8 @@ export function createUnifiedProtagonistMaterial(params: {
           #include <map_fragment>
           if ( uCoatMix > 0.01 ) {
             // Restrict optional coat recoloring strictly to camel wool blazer region (excluding face, hair, hands & cream inner turtleneck)
-            float inCoatY = smoothstep( 0.79, 0.825, vProtBindPos.y ) * ( 1.0 - smoothstep( 1.385, 1.425, vProtBindPos.y ) );
-            float notHands = 1.0 - smoothstep( 0.42, 0.46, abs( vProtBindPos.x ) );
-            float cMax = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
+            float inCoatY = smoothstep( 0.78, 0.82, vProtBindPos.y ) * ( 1.0 - smoothstep( 1.385, 1.425, vProtBindPos.y ) );
+            float notHands = 1.0 - smoothstep( 0.41, 0.46, abs( vProtBindPos.x ) );
             float cMin = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) );
             float camelMask = smoothstep( 0.06, 0.16, diffuseColor.r - diffuseColor.b ) * ( 1.0 - smoothstep( 0.68, 0.82, cMin ) );
             float mask = clamp( inCoatY * notHands * camelMask * uCoatMix, 0.0, 1.0 );
@@ -462,25 +469,35 @@ export function createUnifiedProtagonistMaterial(params: {
         .replace(
           `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );`,
           `
-          float rawNL = dot( geometryNormal, directLight.direction );
-          // Soft dermal/studio wrap lighting so photo-baked facial features stay luminous & natural from every sun angle
-          vec3 wrapNL = vec3(
-            saturate( ( rawNL + 0.72 ) / 1.72 ),
-            saturate( ( rawNL + 0.64 ) / 1.64 ),
-            saturate( ( rawNL + 0.58 ) / 1.58 )
+          float rawNL = dot( normal, directLight.direction );
+          // Detect exposed skin (face/neck or hands) vs matte wool/hair so only skin gets translucent dermal SSS
+          float isFaceOrHandPos = smoothstep( 1.38, 1.43, vProtBindPos.y ) + smoothstep( 0.39, 0.44, abs( vProtBindPos.x ) );
+          float skinChroma = smoothstep( 0.05, 0.14, material.diffuseColor.r - material.diffuseColor.b )
+            * smoothstep( 0.18, 0.32, material.diffuseColor.g );
+          float skinMask = clamp( isFaceOrHandPos * skinChroma, 0.0, 1.0 );
+
+          vec3 clothNL = vec3( saturate( ( rawNL + 0.15 ) / 1.15 ) );
+          vec3 skinWrap = vec3(
+            saturate( ( rawNL + 0.34 ) / 1.34 ),
+            saturate( ( rawNL + 0.20 ) / 1.20 ),
+            saturate( ( rawNL + 0.12 ) / 1.12 )
           );
-          float rimFres = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.2 );
+          float sssTerm = exp( -pow( ( rawNL + 0.04 ) * 3.4, 2.0 ) );
+          vec3 skinIrrad = skinWrap + vec3( 0.095, 0.032, 0.016 ) * sssTerm;
+          vec3 finalNL = mix( clothNL, skinIrrad, skinMask );
+
+          float rimFres = pow( 1.0 - saturate( dot( normal, geometryViewDir ) ), 3.6 );
           float backSun = saturate( dot( -directLight.direction, geometryViewDir ) );
-          vec3 warmRim = vec3( 0.16, 0.10, 0.06 ) * rimFres * ( 0.35 + 0.65 * backSun ) * directLight.color;
-          reflectedLight.directDiffuse += ( wrapNL * directLight.color + warmRim ) * BRDF_Lambert( material.diffuseColor );
+          vec3 warmRim = vec3( 0.10, 0.065, 0.04 ) * rimFres * backSun * directLight.color;
+          reflectedLight.directDiffuse += ( finalNL * directLight.color + warmRim ) * BRDF_Lambert( material.diffuseColor );
           `
         )
         .replace(
           `#include <opaque_fragment>`,
           `
-          float viewFill = saturate( dot( geometryNormal, geometryViewDir ) * 0.55 + 0.45 );
-          vec3 daySoftFill = material.diffuseColor * vec3( 0.095, 0.088, 0.082 ) * viewFill;
-          vec3 nightSoftFill = material.diffuseColor * vec3( 0.32, 0.27, 0.23 ) * uNightFill * ( 0.45 + 0.55 * viewFill );
+          float viewFill = saturate( dot( normal, geometryViewDir ) * 0.55 + 0.45 );
+          vec3 daySoftFill = material.diffuseColor * vec3( 0.042, 0.038, 0.036 ) * viewFill;
+          vec3 nightSoftFill = material.diffuseColor * vec3( 0.30, 0.25, 0.215 ) * uNightFill * ( 0.45 + 0.55 * viewFill );
           outgoingLight += daySoftFill + nightSoftFill;
           #include <opaque_fragment>
           `
