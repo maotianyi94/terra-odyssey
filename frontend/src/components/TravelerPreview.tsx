@@ -54,26 +54,26 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
     const isClose = zoomMode === 'close';
     const y = isFace
       ? female
-        ? 1.535
-        : 1.675
+        ? 1.56
+        : 1.715
       : isClose
         ? female
-          ? 1.48
-          : 1.66
+          ? 1.49
+          : 1.685
         : 0.90;
     const distance = isFace
       ? female
-        ? 0.92
-        : 0.78
+        ? 0.96
+        : 0.88
       : isClose
         ? female
-          ? 1.32
-          : 1.28
+          ? 1.36
+          : 1.36
         : 4.15;
-    const minAspectDist = isFace ? 0.44 : isClose ? 0.72 : 1.72;
+    const minAspectDist = isFace ? 0.46 : isClose ? 0.74 : 1.72;
     camera.aspect = host.clientWidth / host.clientHeight;
     camera.position.set(0, y, Math.max(distance, minAspectDist / camera.aspect));
-    camera.lookAt(0, isFace ? y - 0.01 : isClose ? y - 0.02 : 0.92, 0);
+    camera.lookAt(0, isFace ? y - 0.015 : isClose ? y - 0.025 : 0.92, 0);
     camera.updateProjectionMatrix();
     current.root.rotation.y = yaw;
     renderer.render(scene, camera);
@@ -171,10 +171,16 @@ export default function TravelerPreview({
   useEffect(() => {
     try {
       studio.current = createStudio(host.current!, status);
+      if (host.current) {
+        (host.current as HTMLDivElement & { __studio?: ReturnType<typeof createStudio> }).__studio = studio.current;
+      }
     } catch {
       status('当前设备无法打开 3D 预览');
     }
     return () => {
+      if (host.current) {
+        delete (host.current as HTMLDivElement & { __studio?: ReturnType<typeof createStudio> }).__studio;
+      }
       studio.current?.dispose();
       studio.current = undefined;
     };

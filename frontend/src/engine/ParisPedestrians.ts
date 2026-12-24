@@ -210,12 +210,17 @@ export function createPedestrians(
           w.rig.root.visible = false;
           continue;
         }
-        const target = Math.atan2(p.ux, p.uz);
-        let dy = target - w.yaw;
-        dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-        w.yaw += dy * Math.min(1, dt * 5);
-        w.x = x;
-        w.z = z;
+        // Gently pause/yield if about to walk directly into the player so walkers don't clip through!
+        if (dist < 0.85) {
+          w.s = Math.max(0, w.s - w.v * speedBoost * dt);
+        } else {
+          const target = Math.atan2(p.ux, p.uz);
+          let dy = target - w.yaw;
+          dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          w.yaw += dy * Math.min(1, dt * 5);
+          w.x = x;
+          w.z = z;
+        }
       } else {
         const target = Math.atan2(w.waveTargetX - w.x, w.waveTargetZ - w.z);
         let dy = target - w.yaw;
@@ -261,10 +266,33 @@ export function createPedestrians(
     }
   }
 
+  function pushOut(x: number, z: number, r: number): { x: number; z: number } {
+    let ox = x;
+    let oz = z;
+    const minD = r + 0.36;
+    const minD2 = minD * minD;
+    for (const w of walkers) {
+      if (!w.rig.root.visible) continue;
+      const dx = ox - w.x;
+      const dz = oz - w.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minD2 && d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        const push = minD - d;
+        ox += (dx / d) * push;
+        oz += (dz / d) * push;
+      } else if (d2 <= 1e-6) {
+        ox += minD;
+      }
+    }
+    return { x: ox, z: oz };
+  }
+
   return {
     group,
     tick,
     notifyGreet,
+    pushOut,
     dispose() {
       for (const w of walkers) disposeTravelerRig(w.rig);
       walkers.length = 0;

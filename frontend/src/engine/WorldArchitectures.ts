@@ -61,6 +61,7 @@ export interface BuiltWorldBiome {
   waterDistance?: (x:number,z:number)=>number;
   findNearestSeat?: (x: number, y: number, z: number, maxDist?: number) => WorldSeat | null;
   notifyPedestrians?: (x: number, z: number, radius?: number) => void;
+  pushOutOfPeople?: (x: number, z: number, y: number, r?: number) => { x: number; z: number };
   getGroundHeight: (x: number, z: number, currentY?: number) => number;
   getFloorTag: (x: number, z: number, currentY?: number) => LouvreFloorTag;
   resolveMovement: (

@@ -399,8 +399,9 @@ export function createTactileGarmentMaterial(params: {
 export function createUnifiedProtagonistMaterial(params: {
   baseMat: THREE.MeshStandardMaterial;
   topColorHex: string;
+  hairColorHex?: string;
 }): THREE.MeshPhysicalMaterial {
-  const { baseMat, topColorHex } = params;
+  const { baseMat, topColorHex, hairColorHex } = params;
   for (const tex of [baseMat.map, baseMat.normalMap, baseMat.roughnessMap, baseMat.aoMap]) {
     if (tex) {
       tex.anisotropy = 16;
@@ -411,16 +412,22 @@ export function createUnifiedProtagonistMaterial(params: {
   const isDefaultCamel = normHex === '#b89066';
   const targetCoat = new THREE.Color(isDefaultCamel ? '#b89066' : topColorHex);
 
+  const normHair = (hairColorHex || '#231b18').trim().toLowerCase();
+  const isDefaultHair =
+    normHair === '#231b18' || normHair === '#2c221e' || normHair === '#211c1c' || normHair === '#181515';
+  const targetHair = new THREE.Color(hairColorHex || '#231b18');
+
   const hasRoughMap = Boolean(baseMat.roughnessMap);
   const mat = new THREE.MeshPhysicalMaterial({
     name: baseMat.name || 'Protagonist_PBR',
     map: baseMat.map,
     normalMap: baseMat.normalMap || null,
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    // Gentle normal & AO scale eliminates mottled shadow blotches on cheek, hairline & denim folds
+    normalScale: new THREE.Vector2(0.16, 0.16),
     roughnessMap: baseMat.roughnessMap || null,
     aoMap: baseMat.aoMap || baseMat.roughnessMap || null,
-    aoMapIntensity: baseMat.aoMap || baseMat.roughnessMap ? 0.36 : 0.0,
-    envMapIntensity: 0.28,
+    aoMapIntensity: baseMat.aoMap || baseMat.roughnessMap ? 0.08 : 0.0,
+    envMapIntensity: 0.32,
     color: 0xffffff,
     transparent: false,
     depthWrite: true,
@@ -433,11 +440,14 @@ export function createUnifiedProtagonistMaterial(params: {
   });
 
   const coatMix = isDefaultCamel ? 0.0 : 1.0;
-  mat.customProgramCacheKey = () => 'unified-protagonist-pbr-v4';
+  const hairMix = isDefaultHair ? 0.0 : 1.0;
+  mat.customProgramCacheKey = () => 'unified-protagonist-pbr-v6';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightFill = humanLightingUniforms.uNightFill;
     shader.uniforms.uTargetCoat = { value: targetCoat };
     shader.uniforms.uCoatMix = { value: coatMix };
+    shader.uniforms.uTargetHair = { value: targetHair };
+    shader.uniforms.uHairMix = { value: hairMix };
 
     shader.vertexShader =
       `varying vec3 vProtBindPos;\n` +
@@ -447,12 +457,44 @@ export function createUnifiedProtagonistMaterial(params: {
       );
 
     shader.fragmentShader =
-      `uniform float uNightFill;\nuniform vec3 uTargetCoat;\nuniform float uCoatMix;\nvarying vec3 vProtBindPos;\n` +
+      `uniform float uNightFill;\nuniform vec3 uTargetCoat;\nuniform float uCoatMix;\nuniform vec3 uTargetHair;\nuniform float uHairMix;\nvarying vec3 vProtBindPos;\n` +
       shader.fragmentShader
         .replace(
           `#include <map_fragment>`,
           `
           #include <map_fragment>
+          // Clean baked hand/cuff multi-view projection artifacts on the dark indigo jeans (hip sides & inner thigh).
+          // In A-pose bind coordinates, jeans sit strictly inside Y in [0.14, 0.855] and |X| < 0.205,
+          // while the actual arms/hands are well outside at |X| > 0.26.
+          {
+            float inJeansY = smoothstep( 0.14, 0.18, vProtBindPos.y ) * ( 1.0 - smoothstep( 0.858, 0.884, vProtBindPos.y ) );
+            float inJeansX = 1.0 - smoothstep( 0.190, 0.222, abs( vProtBindPos.x ) );
+            float inJeansZone = inJeansY * inJeansX;
+            if ( inJeansZone > 0.01 ) {
+              // Authentic indigo denim always has B > R; any warm skin/camel bleed has R >= B - 0.022 or high brightness
+              float warmBleed = smoothstep( -0.028, 0.005, diffuseColor.r - diffuseColor.b );
+              float brightBleed = smoothstep( 0.115, 0.175, max( diffuseColor.r, diffuseColor.g ) );
+              float artifactMask = clamp( max( warmBleed, brightBleed ) * inJeansZone, 0.0, 1.0 );
+              if ( artifactMask > 0.005 ) {
+                float weave = 0.92 + 0.08 * sin( vProtBindPos.y * 190.0 + vProtBindPos.x * 85.0 );
+                float thighShade = 0.82 + 0.18 * smoothstep( 0.0, 0.11, abs( vProtBindPos.x ) );
+                vec3 cleanDenim = vec3( 0.044, 0.074, 0.145 ) * weave * thighShade;
+                diffuseColor.rgb = mix( diffuseColor.rgb, cleanDenim, artifactMask );
+              }
+            }
+          }
+          if ( uHairMix > 0.01 ) {
+            // Recolor baked Lob hair or cranial hair-root under-cap while protecting eyes, eyebrows & facial skin
+            float inHairY = smoothstep( 1.355, 1.385, vProtBindPos.y );
+            float inFaceBox = ( 1.0 - smoothstep( 0.048, 0.058, abs( vProtBindPos.x ) ) )
+              * smoothstep( 1.48, 1.50, vProtBindPos.y )
+              * ( 1.0 - smoothstep( 1.638, 1.652, vProtBindPos.y ) )
+              * smoothstep( 0.055, 0.075, vProtBindPos.z );
+            float hLum = dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
+            float darkHairMask = ( 1.0 - smoothstep( 0.12, 0.26, hLum ) ) * inHairY * ( 1.0 - inFaceBox );
+            vec3 dyedHair = clamp( uTargetHair * ( 0.38 + hLum * 5.2 ), 0.0, 1.0 );
+            diffuseColor.rgb = mix( diffuseColor.rgb, dyedHair, clamp( darkHairMask * uHairMix, 0.0, 1.0 ) );
+          }
           if ( uCoatMix > 0.01 ) {
             // Restrict optional coat recoloring strictly to camel wool blazer region (excluding face, hair, hands & cream inner turtleneck)
             float inCoatY = smoothstep( 0.78, 0.82, vProtBindPos.y ) * ( 1.0 - smoothstep( 1.385, 1.425, vProtBindPos.y ) );
@@ -470,24 +512,24 @@ export function createUnifiedProtagonistMaterial(params: {
           `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );`,
           `
           float rawNL = dot( normal, directLight.direction );
-          // Detect exposed skin (strictly face/neck Y > 1.445m, |X| < 0.070m or hands |X| > 0.39m) vs matte camel wool/hair
-          // so camel blazer lapels (Y = 1.36..1.44m) NEVER get false dermal SSS brightening across the collar!
-          float isFaceSkinPos = smoothstep( 1.445, 1.472, vProtBindPos.y ) * ( 1.0 - smoothstep( 0.056, 0.070, abs( vProtBindPos.x ) ) );
-          float isHandSkinPos = smoothstep( 0.39, 0.44, abs( vProtBindPos.x ) );
+          // Cover full face, cheeks, jaw & temples (|X| < 0.108m, Y > 1.43m) so cheeks never get a dark vertical seam!
+          float isFaceSkinPos = smoothstep( 1.430, 1.460, vProtBindPos.y ) * ( 1.0 - smoothstep( 0.085, 0.112, abs( vProtBindPos.x ) ) );
+          float isHandSkinPos = smoothstep( 0.36, 0.42, abs( vProtBindPos.x ) );
           float isFaceOrHandPos = clamp( isFaceSkinPos + isHandSkinPos, 0.0, 1.0 );
-          float skinChroma = smoothstep( 0.05, 0.14, material.diffuseColor.r - material.diffuseColor.b )
+          float skinChroma = smoothstep( 0.04, 0.13, material.diffuseColor.r - material.diffuseColor.b )
             * smoothstep( 0.18, 0.32, material.diffuseColor.g )
-            * ( 1.0 - smoothstep( 0.72, 0.85, min( material.diffuseColor.r, min( material.diffuseColor.g, material.diffuseColor.b ) ) ) );
+            * ( 1.0 - smoothstep( 0.76, 0.88, min( material.diffuseColor.r, min( material.diffuseColor.g, material.diffuseColor.b ) ) ) );
           float skinMask = clamp( isFaceOrHandPos * skinChroma, 0.0, 1.0 );
 
-          vec3 clothNL = vec3( saturate( ( rawNL + 0.15 ) / 1.15 ) );
+          vec3 clothNL = vec3( saturate( ( rawNL + 0.22 ) / 1.22 ) );
+          // Soft portrait wrap lighting for skin eliminates harsh grey cheek & nose shadows
           vec3 skinWrap = vec3(
-            saturate( ( rawNL + 0.34 ) / 1.34 ),
-            saturate( ( rawNL + 0.20 ) / 1.20 ),
-            saturate( ( rawNL + 0.12 ) / 1.12 )
+            saturate( ( rawNL + 0.56 ) / 1.56 ),
+            saturate( ( rawNL + 0.44 ) / 1.44 ),
+            saturate( ( rawNL + 0.36 ) / 1.36 )
           );
-          float sssTerm = exp( -pow( ( rawNL + 0.04 ) * 3.4, 2.0 ) );
-          vec3 skinIrrad = skinWrap + vec3( 0.095, 0.032, 0.016 ) * sssTerm;
+          float sssTerm = exp( -pow( ( rawNL + 0.04 ) * 3.0, 2.0 ) );
+          vec3 skinIrrad = skinWrap + vec3( 0.11, 0.042, 0.022 ) * sssTerm;
           vec3 finalNL = mix( clothNL, skinIrrad, skinMask );
 
           float rimFres = pow( 1.0 - saturate( dot( normal, geometryViewDir ) ), 3.6 );
@@ -500,7 +542,8 @@ export function createUnifiedProtagonistMaterial(params: {
           `#include <opaque_fragment>`,
           `
           float viewFill = saturate( dot( normal, geometryViewDir ) * 0.55 + 0.45 );
-          vec3 daySoftFill = material.diffuseColor * vec3( 0.042, 0.038, 0.036 ) * viewFill;
+          float faceFillMask = smoothstep( 1.430, 1.460, vProtBindPos.y ) * ( 1.0 - smoothstep( 0.085, 0.112, abs( vProtBindPos.x ) ) );
+          vec3 daySoftFill = material.diffuseColor * mix( vec3( 0.055, 0.050, 0.048 ), vec3( 0.145, 0.125, 0.115 ), faceFillMask ) * viewFill;
           vec3 nightSoftFill = material.diffuseColor * vec3( 0.30, 0.25, 0.215 ) * uNightFill * ( 0.45 + 0.55 * viewFill );
           outgoingLight += daySoftFill + nightSoftFill;
           #include <opaque_fragment>

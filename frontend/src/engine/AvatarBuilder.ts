@@ -87,8 +87,9 @@ const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(dracoLoader);
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
+type HumanAssetKey = 'female' | 'female_base' | 'male';
 const visitorCache: Partial<Record<HumanBodyModel, Promise<LoadedHumanAsset>>> = {};
-const assetCache: Partial<Record<HumanBodyModel, Promise<LoadedHumanAsset>>> = {};
+const assetCache: Partial<Record<HumanAssetKey, Promise<LoadedHumanAsset>>> = {};
 const wardrobePackCache: Record<string, Promise<THREE.Group>> = {};
 
 function loadWardrobePack(packId: string): Promise<THREE.Group> {
@@ -152,15 +153,31 @@ export function getContactShadowTexture(): THREE.CanvasTexture {
  * - `visitor === true` is reserved for `MonaCrowd.ts`'s instanced gallery audience UV atlases (`visitor_*.mo.glb`).
  * - Player, online peers, 3D Wardrobe Studio, and walking NPCs load our Character Creator 4 photorealistic `traveler_female.glb` / `traveler_male.glb`.
  */
-export function loadHumanAsset(modelType: HumanBodyModel, visitor = false): Promise<LoadedHumanAsset> {
-  const cache = visitor ? visitorCache : assetCache;
-  if (cache[modelType]) return cache[modelType]!;
+export function loadHumanAsset(
+  modelType: HumanBodyModel,
+  visitor = false,
+  useCleanFemaleCranium = false
+): Promise<LoadedHumanAsset> {
+  if (visitor) {
+    if (visitorCache[modelType]) return visitorCache[modelType]!;
+  } else {
+    const key: HumanAssetKey =
+      modelType === 'male' ? 'male' : useCleanFemaleCranium ? 'female_base' : 'female';
+    if (assetCache[key]) return assetCache[key]!;
+  }
+
+  const assetKey: HumanAssetKey =
+    modelType === 'male' ? 'male' : useCleanFemaleCranium ? 'female_base' : 'female';
 
   const promise = (async (): Promise<LoadedHumanAsset> => {
     const gltf = visitor
       ? await gltfLoader.loadAsync('./models/visitor_' + modelType + '.mo.glb')
       : await gltfLoader.loadAsync(
-          modelType === 'male' ? './models/traveler_male.glb' : './models/protagonist_female_v5.glb'
+          modelType === 'male'
+            ? './models/traveler_male.glb'
+            : useCleanFemaleCranium
+              ? './models/protagonist_female_v5_base.glb'
+              : './models/protagonist_female_v5.glb'
         );
     const clips: Record<string, THREE.AnimationClip> = {};
     for (const clip of gltf.animations) {
@@ -204,10 +221,10 @@ export function loadHumanAsset(modelType: HumanBodyModel, visitor = false): Prom
     };
   })();
 
-  if (visitor) return (cache[modelType] = promise.catch(() => loadHumanAsset(modelType, false)));
-  cache[modelType] = promise;
+  if (visitor) return (visitorCache[modelType] = promise.catch(() => loadHumanAsset(modelType, false)));
+  assetCache[assetKey] = promise;
   promise.catch(() => {
-    delete cache[modelType];
+    delete assetCache[assetKey];
   });
   return promise;
 }
@@ -755,11 +772,12 @@ function upgradeCharacterMaterial(
   const std = origMat as THREE.MeshStandardMaterial;
   const mn = (std.name || meshName || '').toLowerCase();
 
-  // 0. Unified 2K Studio Photo-Baked Protagonist (`Protagonist_PBR` in `protagonist_female_v3.glb`)
+  // 0. Unified 4K Studio Photo-Baked Protagonist (`Protagonist_PBR` in `protagonist_female_v5.glb` / `_base.glb`)
   if (mn === 'protagonist_pbr') {
     return createUnifiedProtagonistMaterial({
       baseMat: std,
       topColorHex: topColor,
+      hairColorHex: hairColor,
     });
   }
 
@@ -931,27 +949,49 @@ export function updateRigFaceSculpt(rig: TravelerRig, config: AvatarConfig): voi
   }
 }
 
-function resolveModularPacks(bodyModel: HumanBodyModel, config: AvatarConfig, _visitor: boolean) {
+function resolveModularPacks(bodyModel: HumanBodyModel, config: AvatarConfig, visitor: boolean) {
   const female = bodyModel === 'female';
-  // Unified reconstructed female protagonist (`protagonist_female_v3.glb`) already includes sculpted 3D hair, blazer, turtleneck, jeans & Chelsea boots
-  if (female) {
-    return { hairPack: null, topPack: null, botPack: null, shoePack: null };
-  }
-  const cut = config.hairCut ?? 'original';
+  const cut = config.hairCut ?? (female ? 'lob' : 'original');
   const top = config.topStyle;
   const bot = config.bottomStyle;
   const shoe = config.shoeStyle;
 
-  let hairPack: string | null = null;
   if (female) {
-    if (cut === 'short') hairPack = 'hair_f_bob';
-    else if (cut === 'swept' || cut === 'bun') hairPack = 'hair_f_bun';
-    else if (cut === 'wavy') hairPack = 'hair_f_halfup';
-    else if (cut === 'pixie') hairPack = 'hair_f_pixie';
-  } else {
-    if (cut === 'short') hairPack = 'hair_m_quiff';
-    else if (cut === 'bun') hairPack = 'hair_m_bun';
+    if (visitor) {
+      return { hairPack: null, topPack: null, botPack: null, shoePack: null };
+    }
+    const femaleHairMap: Partial<Record<NonNullable<AvatarConfig['hairCut']>, string>> = {
+      pixie: 'hair_f5_pixie',
+      short: 'hair_f5_bob',
+      hush: 'hair_f5_hush',
+      sleek: 'hair_f5_sleek',
+      original: 'hair_f5_wavy',
+      wavy: 'hair_f5_halfup',
+      swept: 'hair_f5_highbun',
+      bun: 'hair_f5_highbun',
+      ponytail: 'hair_f5_ponytail',
+      chignon: 'hair_f5_chignon',
+    };
+    return {
+      hairPack: femaleHairMap[cut] ?? null,
+      topPack: null,
+      botPack: null,
+      shoePack: null,
+    };
   }
+
+  let hairPack: string | null = null;
+  const maleHairMap: Partial<Record<NonNullable<AvatarConfig['hairCut']>, string>> = {
+    crop: 'hair_m_crop',
+    ivy: 'hair_m_ivy',
+    curtain: 'hair_m_curtain',
+    short: 'hair_m_quiff',
+    swept: 'hair_m_swept',
+    wolf: 'hair_m_wolf_hd',
+    broflow: 'hair_m_broflow',
+    bun: 'hair_m_bun_hd',
+  };
+  hairPack = maleHairMap[cut] ?? null;
 
   let topPack: string | null = null;
   if (female) {
@@ -1045,7 +1085,7 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
   ) as string[];
 
   Promise.all([
-    loadHumanAsset(bodyModel, false),
+    loadHumanAsset(bodyModel, false, bodyModel === 'female' && Boolean(modReq.hairPack)),
     ...packIds.map((pid) => loadWardrobePack(pid).then((scene) => [pid, scene] as const).catch(() => null)),
   ])
     .then(([asset, ...loadedPacks]) => {
@@ -1204,14 +1244,17 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         }
       });
 
-      // Locate reference SkinnedMesh & Skeleton for modular 3D hair/garment binding
+      // Locate reference SkinnedMesh & Skeleton for modular 3D hair/garment binding (supports both CC4 `CC_Base_*` & unified 22-bone `Head`/`Spine2`!)
       let refSkinnedMesh: THREE.SkinnedMesh | null = null;
       let headJointIdx = 0;
+      let spine2JointIdx = -1;
       cloned.traverse((n) => {
         if (!refSkinnedMesh && (n as THREE.SkinnedMesh).isSkinnedMesh) {
           refSkinnedMesh = n as THREE.SkinnedMesh;
           refSkinnedMesh.skeleton.bones.forEach((b, idx) => {
-            if ((b.name || '').toLowerCase() === 'cc_base_head') headJointIdx = idx;
+            const bn = (b.name || '').toLowerCase();
+            if (bn === 'cc_base_head' || bn === 'head' || bn === 'mixamorighead') headJointIdx = idx;
+            if (bn === 'cc_base_spine02' || bn === 'spine2' || bn === 'mixamorigspine2') spine2JointIdx = idx;
           });
         }
       });
@@ -1241,11 +1284,22 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
             geo.deleteAttribute('_joints_0');
             geo.deleteAttribute('_weights_0');
           } else {
+            const posA = geo.attributes.position as THREE.BufferAttribute;
             const jArr = new Uint16Array(vCount * 4);
             const wArr = new Float32Array(vCount * 4);
+            const chestBone = spine2JointIdx >= 0 ? spine2JointIdx : headJointIdx;
+            const isFemaleRig = bodyModel === 'female';
             for (let i = 0; i < vCount; i++) {
+              const vy = posA.getY(i);
+              // Blend chest/shoulder-draping long hair locks gently into Spine2 so breathing/nodding never clips into lapels
+              const tChest =
+                isFemaleRig && vy < 1.40
+                  ? Math.min(0.22, Math.max(0, (1.40 - vy) / 0.22) * 0.22)
+                  : 0;
               jArr[i * 4] = headJointIdx;
-              wArr[i * 4] = 1.0;
+              wArr[i * 4] = 1.0 - tChest;
+              jArr[i * 4 + 1] = chestBone;
+              wArr[i * 4 + 1] = tChest;
             }
             geo.setAttribute('skinIndex', new THREE.BufferAttribute(jArr, 4));
             geo.setAttribute('skinWeight', new THREE.BufferAttribute(wArr, 4));
@@ -1692,10 +1746,15 @@ function drivingPose(rig: TravelerRig, blend: number, steer: number): void {
   rig.bones.RightForeArm?.rotateX(armSign * 0.44 * blend);
 }
 
+const _coffeeHandQ = new THREE.Quaternion();
+const _coffeeTiltQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.06);
+
 function holdCoffeePose(rig: TravelerRig, blend: number): void {
   const armSign = rig.isCC4 ? 1 : -1;
-  rig.bones.RightArm?.rotateX(armSign * 0.56 * blend);
-  rig.bones.RightForeArm?.rotateX(armSign * 0.72 * blend);
+  // Natural relaxed forearm bend holding a coffee cup near waist/mid-chest height
+  rig.bones.RightArm?.rotateX(armSign * 0.26 * blend);
+  rig.bones.RightArm?.rotateZ(armSign * 0.20 * blend);
+  rig.bones.RightForeArm?.rotateX(armSign * 0.90 * blend);
 }
 
 function ensureCoffeeCup(rig: TravelerRig): THREE.Group | null {
@@ -1705,22 +1764,21 @@ function ensureCoffeeCup(rig: TravelerRig): THREE.Group | null {
   const cup = new THREE.Group();
   cup.name = 'handheld-paris-coffee';
   const body = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.044, 0.032, 0.13, 10),
-    new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.65 })
+    new THREE.CylinderGeometry(0.039, 0.028, 0.118, 14),
+    new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.62 })
   );
   const sleeve = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.041, 0.036, 0.052, 10),
-    new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.75 })
+    new THREE.CylinderGeometry(0.037, 0.032, 0.048, 14),
+    new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.74 })
   );
   const lid = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.048, 0.046, 0.022, 10),
-    new THREE.MeshStandardMaterial({ color: '#272320', roughness: 0.42 })
+    new THREE.CylinderGeometry(0.042, 0.040, 0.020, 14),
+    new THREE.MeshStandardMaterial({ color: '#272320', roughness: 0.38 })
   );
-  lid.position.y = 0.072;
+  lid.position.y = 0.066;
   cup.add(body, sleeve, lid);
-  // Orient upright in right hand palm (counter-rotating RightHand bone forward tilt)
-  cup.position.set(0.015, 0.075, 0.03);
-  cup.rotation.set(-1.28, 0.08, 0.16);
+  // Seat cup sleeve directly inside the right hand palm center (measured from protagonist_female_v5.glb RightHand verts)
+  cup.position.set(-0.026, -0.044, -0.006);
   cup.visible = false;
   hand.add(cup);
   rig.coffeeCup = cup;
@@ -1888,9 +1946,15 @@ export function animateTravelerRig(
   if (rig.coffeeBlend < 0.001) rig.coffeeBlend = 0;
   if (rig.coffeeBlend > 0.01) {
     const cup = ensureCoffeeCup(rig);
-    if (cup) cup.visible = true;
     holdCoffeePose(rig, rig.coffeeBlend);
     rig.coffeeApplied = rig.coffeeBlend;
+    if (cup && rig.bones.RightHand) {
+      cup.visible = true;
+      // Keep the coffee cup strictly upright in world space (+Y lid on top) regardless of arm animation!
+      rig.root.updateMatrixWorld(true);
+      rig.bones.RightHand.getWorldQuaternion(_coffeeHandQ);
+      cup.quaternion.copy(_coffeeHandQ).invert().multiply(_coffeeTiltQ);
+    }
   } else if (rig.coffeeCup) {
     rig.coffeeCup.visible = false;
   }

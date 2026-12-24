@@ -538,9 +538,43 @@ export function createTraffic(
     renderer.end();
   }
 
+  function pushOut(x: number, z: number, r: number): { x: number; z: number } {
+    let ox = x;
+    let oz = z;
+    for (const c of cars) {
+      if (!c.alive || c.distance > 35) continue;
+      const spec = TYPES[c.type];
+      const hw = spec.W * 0.5 + r;
+      const hl = spec.L * 0.5 + r;
+      const dx = ox - c.x;
+      const dz = oz - c.z;
+      if (Math.abs(dx) > hl + hw || Math.abs(dz) > hl + hw) continue;
+      const sn = Math.sin(c.yaw);
+      const cs = Math.cos(c.yaw);
+      // Local right (lx) and forward (lz) in car frame
+      const lx = dx * cs - dz * sn;
+      const lz = dx * sn + dz * cs;
+      if (Math.abs(lx) < hw && Math.abs(lz) < hl) {
+        const penX = hw - Math.abs(lx);
+        const penZ = hl - Math.abs(lz);
+        if (penX < penZ) {
+          const dir = lx >= 0 ? 1 : -1;
+          ox += cs * dir * penX;
+          oz -= sn * dir * penX;
+        } else {
+          const dir = lz >= 0 ? 1 : -1;
+          ox += sn * dir * penZ;
+          oz += cs * dir * penZ;
+        }
+      }
+    }
+    return { x: ox, z: oz };
+  }
+
   return {
     group,
     tick,
+    pushOut,
     carCount: () => cars.length,
     dispose() {
       renderer.dispose();

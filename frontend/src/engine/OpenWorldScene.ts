@@ -2089,6 +2089,40 @@ export class OpenWorldController {
     return this.playerRig.ready;
   }
 
+  /** Solid circle-circle separation against NPCs, Paris walkers/traffic, and online peers (never clips through people or pushes through walls). */
+  private resolveActorCollisions(
+    prevX: number,
+    prevZ: number,
+    x: number,
+    z: number,
+    y: number,
+    r: number
+  ): { x: number; z: number } {
+    let cur = this.npcCrowd.pushOutOfNpcs(x, z, y, r);
+    if (this.builtBiome.pushOutOfPeople) {
+      cur = this.builtBiome.pushOutOfPeople(cur.x, cur.z, y, r);
+    }
+    for (const [key, entry] of this.peerRigs.entries()) {
+      if (key === this.passengerOfPeerKey || !entry.rig.root.visible) continue;
+      if (Math.abs(entry.rig.root.position.y - y) > 1.8) continue;
+      const peerR = entry.vehicle === 'car' ? 1.15 : entry.vehicle === 'heli' ? 1.45 : 0.38;
+      const minD = r + peerR;
+      const dx = cur.x - entry.rig.root.position.x;
+      const dz = cur.z - entry.rig.root.position.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minD * minD && d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        const push = minD - d;
+        cur.x += (dx / d) * push;
+        cur.z += (dz / d) * push;
+      }
+    }
+    if (Math.abs(cur.x - x) > 1e-4 || Math.abs(cur.z - z) > 1e-4) {
+      return this.builtBiome.resolveMovement(prevX, prevZ, cur.x, cur.z, r, y);
+    }
+    return cur;
+  }
+
   public update(
     dt: number,
     elapsed: number,
@@ -2544,13 +2578,21 @@ export class OpenWorldController {
           isParis ? -520 : isShanghai ? SHANGHAI_BOUNDS.minZ : -46,
           isParis ? 1500 : isShanghai ? SHANGHAI_BOUNDS.maxZ : 48
         );
-        const resolved = this.builtBiome.resolveMovement(
+        const resolvedRaw = this.builtBiome.resolveMovement(
           this.playerPos.x,
           this.playerPos.z,
           candidateX,
           candidateZ,
-          0.95,
+          1.02,
           supportY
+        );
+        const resolved = this.resolveActorCollisions(
+          this.playerPos.x,
+          this.playerPos.z,
+          resolvedRaw.x,
+          resolvedRaw.z,
+          supportY,
+          1.02
         );
         const nextGroundY = this.builtBiome.getGroundHeight(resolved.x, resolved.z, supportY);
         const isWaterHazard = !isParis && nextGroundY < this.destination.waterLevel - 0.15;
@@ -2619,13 +2661,21 @@ export class OpenWorldController {
           isParis ? -520 : isShanghai ? SHANGHAI_BOUNDS.minZ : -46,
           isParis ? 1500 : isShanghai ? SHANGHAI_BOUNDS.maxZ : 48
         );
-        const resolved = this.builtBiome.resolveMovement(
+        const resolvedRaw = this.builtBiome.resolveMovement(
           this.playerPos.x,
           this.playerPos.z,
           candidateX,
           candidateZ,
           0.46,
           supportY
+        );
+        const resolved = this.resolveActorCollisions(
+          this.playerPos.x,
+          this.playerPos.z,
+          resolvedRaw.x,
+          resolvedRaw.z,
+          supportY,
+          0.46
         );
         const nextGroundY = this.builtBiome.getGroundHeight(
           resolved.x,
@@ -2652,6 +2702,17 @@ export class OpenWorldController {
         }
       } else {
         this.stepDistAccum = 0;
+        // Even while standing still, prevent passing pedestrians/cars/peers from clipping through the player
+        const separated = this.resolveActorCollisions(
+          this.playerPos.x,
+          this.playerPos.z,
+          this.playerPos.x,
+          this.playerPos.z,
+          supportY,
+          0.46
+        );
+        this.playerPos.x = separated.x;
+        this.playerPos.z = separated.z;
       }
 
       // Riders travel with the moving tread even at rest, without triggering footsteps.

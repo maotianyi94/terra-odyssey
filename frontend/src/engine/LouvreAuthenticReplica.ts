@@ -245,7 +245,7 @@ export function buildParis(): BuiltWorldBiome {
         garden.blocked(x, z, r) ||
         outdoorBlocked(x, z, r) ||
         water(x, z) ||
-        (districtAt(x)?.blocked(x, z) ?? false)
+        (districtAt(x)?.blocked(x, z, r) ?? false)
       );
     }
     if (y === -5 && z >= 52 && z < 54 && Math.abs(x) >= 3.4 - r && Math.abs(x) < 6.25 + r) {
@@ -347,6 +347,10 @@ export function buildParis(): BuiltWorldBiome {
       reflections.wet.value = rain;
     },
     resolveMovement,
+    pushOutOfPeople: (x, z, y, r = 0.46) => {
+      if (Math.abs(y) > 2.2) return { x, z };
+      return districtAt(x)?.pushOutOfPeople?.(x, z, r) ?? { x, z };
+    },
     getGroundHeight: ground,
     findNearestSeat: (x, y, z, maxDist = 2.6) => {
       if (y < -1.5 || y > 2.5) return null;

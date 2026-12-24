@@ -11,7 +11,14 @@ export type HairCut =
   | 'pixie'
   | 'sleek'
   | 'crop'
-  | 'bun';
+  | 'bun'
+  | 'hush'
+  | 'ponytail'
+  | 'chignon'
+  | 'ivy'
+  | 'curtain'
+  | 'wolf'
+  | 'broflow';
 export type TopStyle = 'plain' | 'trench' | 'turtleneck' | 'stripe' | 'varsity' | 'vest';
 export type BottomStyle = 'tailored' | 'jeans' | 'cargo' | 'palazzo';
 export type ShoeStyle = 'classic' | 'sneakers' | 'boots';

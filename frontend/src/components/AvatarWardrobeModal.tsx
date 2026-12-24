@@ -486,7 +486,7 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
                         onClick={() =>
                           patch({
                             bodyModel: bm,
-                            hairCut: 'original',
+                            hairCut: bm === 'female' ? 'lob' : 'original',
                           })
                         }
                       >
@@ -501,21 +501,28 @@ export function AvatarWardrobeModal({ avatar, onSave, onClose }: Props) {
                   activeCuts,
                   female
                     ? [
-                        '浪漫大波浪',
-                        '法式短波波',
-                        '高扎丸子头',
-                        '公主半扎长发',
-                        '甜酷碎刘海',
-                        '知性锁骨发',
-                        '清冷直发',
+                        '精灵超短发',
+                        '法式耳下波波',
+                        '知性微翘锁骨发',
+                        '轻盈羽毛狼尾剪',
+                        '清冷一刀切长直',
+                        '浪漫法式大波浪',
+                        '温柔公主半扎发',
+                        '元气高扎丸子头',
+                        '活力高扎马尾',
+                        '法式慵懒低盘发',
                       ]
                     : [
-                        '蓬松微卷',
+                        '利落美式圆寸',
+                        '常春藤前刺短发',
+                        '蓬松微分碎盖',
+                        '韩系中分括号刘海',
+                        '法式慵懒羊毛卷',
                         '清爽露额背头',
-                        '雅痞三七侧分',
-                        '利落美式短寸',
-                        '文艺中长碎发',
-                        '艺术家丸子头',
+                        '雅痞三七绅士侧分',
+                        '日系层次短狼尾',
+                        '文艺后撩及肩中长',
+                        '艺术家高扎丸子头',
                       ]
                 )}
                 {swatches('发色', 'hairColor', hair)}

@@ -545,8 +545,8 @@ export class NpcCrowdManager {
           ag.waitTimer = target.pauseSec;
           ag.pose = target.pose || 'idle';
           ag.wpIndex = (ag.wpIndex + 1) % ag.waypoints.length;
-        } else if (distToPlayer < (this.museum ? 0.56 : 1.05)) {
-          ag.speed = THREE.MathUtils.lerp(ag.speed, 0, Math.min(1, dt * 9));
+        } else if (distToPlayer < (this.museum ? 0.88 : 1.08)) {
+          ag.speed = THREE.MathUtils.lerp(ag.speed, 0, Math.min(1, dt * 10));
           ag.pose = 'idle';
         } else {
           let dirX = dx / dist;
@@ -660,6 +660,31 @@ export class NpcCrowdManager {
         ag.animationTime = 0;
       }
     }
+  }
+
+  public pushOutOfNpcs(x: number, z: number, y: number, r = 0.46): { x: number; z: number } {
+    let ox = x;
+    let oz = z;
+    const minD = r + 0.36;
+    const minD2 = minD * minD;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const ag of this.agents) {
+        if (!ag.rig.ready) continue;
+        if (Math.abs(ag.y - y) > 1.65) continue;
+        const dx = ox - ag.x;
+        const dz = oz - ag.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD2 && d2 > 1e-6) {
+          const d = Math.sqrt(d2);
+          const push = minD - d;
+          ox += (dx / d) * push;
+          oz += (dz / d) * push;
+        } else if (d2 <= 1e-6) {
+          ox += minD;
+        }
+      }
+    }
+    return { x: ox, z: oz };
   }
 
   public clear(): void {

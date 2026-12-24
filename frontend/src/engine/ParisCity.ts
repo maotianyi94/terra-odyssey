@@ -46,6 +46,7 @@ interface Meta {
 export interface ParisCity {
   group: T.Group;
   blocked(x: number, z: number, r?: number): boolean;
+  pushOutOfPeople?(x: number, z: number, r?: number): { x: number; z: number };
   groundAt(x: number, z: number): number;
   findNearestSeat(x: number, z: number, maxDist?: number): WorldSeat | null;
   update(x: number, z: number, economy: boolean): void;
@@ -473,11 +474,27 @@ class PolyGrid {
         else this.cells.set(key, [test]);
       }
   }
-  hit(x: number, z: number) {
+  hitPoint(x: number, z: number) {
     const list = this.cells.get(Math.floor(x / GRID) + ',' + Math.floor(z / GRID));
     if (!list) return false;
     for (const test of list) if (test(x, z)) return true;
     return false;
+  }
+  hit(x: number, z: number, r = 0) {
+    if (this.hitPoint(x, z)) return true;
+    if (r <= 0.02) return false;
+    // 8-point circular perimeter probe prevents avatar & car meshes from clipping into building facades
+    const d = r * 0.7071;
+    return (
+      this.hitPoint(x + r, z) ||
+      this.hitPoint(x - r, z) ||
+      this.hitPoint(x, z + r) ||
+      this.hitPoint(x, z - r) ||
+      this.hitPoint(x + d, z + d) ||
+      this.hitPoint(x - d, z + d) ||
+      this.hitPoint(x + d, z - d) ||
+      this.hitPoint(x - d, z - d)
+    );
   }
 }
 
@@ -1125,11 +1142,53 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
     return best;
   }
 
+  // Spatial grid of solid Parisian street furniture (lamps, Morris columns, Métro balustrades, benches)
+  const PROP_CELL = 24;
+  const propGrid = new Map<string, Array<{ x: number; z: number; r: number }>>();
+  const addPropObs = (x: number, z: number, r: number) => {
+    const k = Math.floor(x / PROP_CELL) + ',' + Math.floor(z / PROP_CELL);
+    const list = propGrid.get(k);
+    if (list) list.push({ x, z, r });
+    else propGrid.set(k, [{ x, z, r }]);
+  };
+  for (const spec of meta.chunks) {
+    for (const [x, z] of spec.lamps) addPropObs(x, z, 0.28);
+    for (const [x, z] of spec.morris ?? []) addPropObs(x, z, 0.76);
+    for (const [x, z, yaw] of spec.metros ?? []) {
+      const sy = Math.sin(yaw), cy = Math.cos(yaw);
+      addPropObs(x, z, 1.05);
+      addPropObs(x - sy * 1.15, z - cy * 1.15, 1.02);
+      addPropObs(x + sy * 1.15, z + cy * 1.15, 1.02);
+    }
+    for (const [x, z] of spec.benches) addPropObs(x, z, 0.42);
+  }
+  const hitPropObstacle = (x: number, z: number, r: number) => {
+    const cx = Math.floor(x / PROP_CELL);
+    const cz = Math.floor(z / PROP_CELL);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = propGrid.get(cx + dx + ',' + (cz + dz));
+        if (!list) continue;
+        for (const o of list) {
+          const lim = o.r + r;
+          const ox = x - o.x;
+          const oz = z - o.z;
+          if (ox * ox + oz * oz < lim * lim) return true;
+        }
+      }
+    }
+    return false;
+  };
+
   let viewerX = Infinity, viewerZ = Infinity;
   let lastX = Infinity, lastZ = Infinity, lastEconomy: boolean | null = null;
   return {
     group,
-    blocked: (x, z) => blocks.hit(x, z),
+    blocked: (x, z, r = 0.46) => blocks.hit(x, z, r) || hitPropObstacle(x, z, r * 0.85),
+    pushOutOfPeople: (x, z, r = 0.46) => {
+      const p1 = walkersOnPavement.pushOut(x, z, r);
+      return traffic.pushOut(p1.x, p1.z, r);
+    },
     groundAt: surfaceGroundAt,
     findNearestSeat(x, z, maxDist = 2.6) {
       let best: WorldSeat | null = null;

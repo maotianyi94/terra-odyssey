@@ -103,17 +103,17 @@ export function measureFacialLandmarks(root: THREE.Object3D, female: boolean): F
   if (headBox.isEmpty() || eyeLBox.isEmpty() || eyeRBox.isEmpty()) {
     return female
       ? {
-          midX: 0.0017,
-          eyeSpan: 0.0281,
-          eyeY: 1.63,
-          eyeCenterZ: 0.044,
-          eyeFrontZ: 0.0568,
-          mouthY: 1.5705,
-          mouthFrontZ: 0.066,
-          noseTipZ: 0.0825,
-          headMaxY: 1.7347,
-          chinMinY: 1.524,
-          headBackZ: -0.1105,
+          midX: 0.001,
+          eyeSpan: 0.0297,
+          eyeY: 1.5952,
+          eyeCenterZ: 0.082,
+          eyeFrontZ: 0.0936,
+          mouthY: 1.5165,
+          mouthFrontZ: 0.0921,
+          noseTipZ: 0.1202,
+          headMaxY: 1.695,
+          chinMinY: 1.4639,
+          headBackZ: -0.0892,
         }
       : {
           midX: 0,
@@ -190,7 +190,11 @@ export function collectFaceSculptTargets(root: THREE.Object3D): FaceSculptTarget
       (m?.name || '').toLowerCase()
     );
     const mn = mats.join(' ');
-    const isSkinHead = mn.includes('skin_head') || mesh.name === 'Wolf3D_Head';
+    const isSkinHead =
+      mn.includes('skin_head') ||
+      mn.includes('protagonist') ||
+      mesh.name === 'Wolf3D_Head' ||
+      mesh.name.toLowerCase().includes('protagonist');
     const isEyeball =
       mn.includes('std_eye_l') ||
       mn.includes('std_eye_r') ||
@@ -455,10 +459,12 @@ export function applyAnalyticalHairVariant(
   hairCut: HairCut,
   tuckUnderHat = false
 ): void {
+  const isModularPack = Boolean(mesh.userData.__modularPack);
   const needsAnalytical =
     tuckUnderHat ||
-    (female && (hairCut === 'lob' || hairCut === 'sleek')) ||
-    (!female && (hairCut === 'crop' || hairCut === 'swept' || hairCut === 'wavy'));
+    (!isModularPack &&
+      ((female && (hairCut === 'lob' || hairCut === 'sleek')) ||
+        (!female && (hairCut === 'original' || hairCut === 'crop' || hairCut === 'swept' || hairCut === 'wavy'))));
   if (!needsAnalytical) return;
 
   mesh.geometry = mesh.geometry.clone();
@@ -468,7 +474,7 @@ export function applyAnalyticalHairVariant(
 
   const cranCenterY = lm.eyeY + 0.045;
   const cranCenterZ = (lm.headBackZ + lm.eyeFrontZ) * 0.5 - 0.008;
-  const collarY = lm.eyeY - 0.175; // ~1.455m collarbone height on female
+  const collarY = lm.eyeY - 0.175;
 
   for (let i = 0; i < posAttr.count; i++) {
     let x = posAttr.getX(i);
@@ -476,54 +482,70 @@ export function applyAnalyticalHairVariant(
     let z = posAttr.getZ(i);
     const dx = x - lm.midX;
 
-    if (female && hairCut === 'lob') {
-      // Keep cheek-level side wisps >= 4mm clear of zygomatic cheek skin so oblique views never graze the face
-      if (z > lm.eyeCenterZ - 0.01 && y > lm.mouthY - 0.035 && y < lm.eyeY + 0.018 && Math.abs(dx) > 0.038 && Math.abs(dx) < 0.078) {
-        const wCheekClear = bandWindow(y, lm.mouthY - 0.035, lm.mouthY - 0.01, lm.eyeY - 0.004, lm.eyeY + 0.018);
-        x += (dx >= 0 ? 1 : -1) * 0.0045 * wCheekClear;
+    if (!isModularPack) {
+      if (female && hairCut === 'lob') {
+        if (z > lm.eyeCenterZ - 0.01 && y > lm.mouthY - 0.035 && y < lm.eyeY + 0.018 && Math.abs(dx) > 0.038 && Math.abs(dx) < 0.078) {
+          const wCheekClear = bandWindow(y, lm.mouthY - 0.035, lm.mouthY - 0.01, lm.eyeY - 0.004, lm.eyeY + 0.018);
+          x += (dx >= 0 ? 1 : -1) * 0.0045 * wCheekClear;
+        }
+        const jawY = lm.eyeY - 0.085;
+        if (y < jawY) {
+          const drop = jawY - y;
+          const compressed = Math.tanh(drop / 0.105) * 0.092;
+          y = Math.max(collarY, jawY - compressed);
+          const tipFactor = smooth01(0.03, 0.12, drop);
+          x = lm.midX + dx * (1 - 0.24 * tipFactor);
+          z = cranCenterZ + (z - cranCenterZ) * (1 - 0.16 * tipFactor);
+        }
+      } else if (female && hairCut === 'sleek') {
+        const belowTemple = smooth01(lm.eyeY + 0.03, lm.eyeY - 0.12, y);
+        x = lm.midX + dx * (1 - 0.19 * belowTemple);
+        if (z > cranCenterZ) {
+          z -= 0.011 * belowTemple * smooth01(0.045, 0.095, Math.abs(dx));
+        }
+      } else if (!female && hairCut === 'original') {
+        // Neat East-Asian parted micro-fringe (`蓬松微分碎盖`): brow-grazing airy fringe + subtle 4:6 micro-part + neat tapered sides!
+        const sideTaper = smooth01(lm.eyeY - 0.03, lm.eyeY + 0.075, y);
+        x = lm.midX + dx * (1 - 0.09 * sideTaper);
+        if (y > cranCenterY + 0.052) {
+          y = cranCenterY + 0.052 + (y - (cranCenterY + 0.052)) * 0.72;
+        }
+        const frontFringe =
+          smooth01(lm.eyeFrontZ - 0.025, lm.eyeFrontZ + 0.012, z) *
+          smooth01(lm.eyeY + 0.018, lm.eyeY + 0.082, y) *
+          (1 - smooth01(0.048, 0.072, Math.abs(dx)));
+        if (frontFringe > 0.01) {
+          const microPart = Math.exp(-Math.pow((dx - 0.009) / 0.011, 2));
+          y -= (0.017 - 0.008 * microPart) * frontFringe;
+          z += 0.011 * frontFringe;
+          x += (dx >= 0.009 ? 0.004 : -0.004) * microPart * frontFringe;
+        }
+      } else if (!female && hairCut === 'crop') {
+        const aboveTemple = smooth01(lm.eyeY + 0.015, lm.eyeY + 0.085, y);
+        x = lm.midX + dx * (1 - 0.075 * aboveTemple);
+        if (y > cranCenterY + 0.03) {
+          y = cranCenterY + 0.03 + (y - (cranCenterY + 0.03)) * 0.62;
+        }
+        if (z > lm.eyeFrontZ) {
+          z = lm.eyeFrontZ + (z - lm.eyeFrontZ) * 0.52;
+        }
+      } else if (!female && hairCut === 'swept') {
+        const crownW = smooth01(lm.eyeY + 0.015, lm.eyeY + 0.11, y);
+        x += 0.015 * crownW;
+        y += 0.007 * crownW * smooth01(-0.04, 0.05, dx);
+        x = lm.midX + (x - lm.midX) * (1 - 0.08 * (1 - crownW));
+      } else if (!female && hairCut === 'wavy') {
+        // Full French tousled medium curls (`法式慵懒羊毛卷`): expanded curly halo, temple ringlets & soft forehead curls!
+        const crownW = smooth01(lm.eyeY - 0.025, lm.eyeY + 0.095, y);
+        const wave1 = Math.sin(y * 108.0 + z * 74.0) * 0.0072;
+        const wave2 = Math.cos(x * 96.0 + y * 84.0) * 0.0048;
+        const frontCurl =
+          smooth01(lm.eyeFrontZ - 0.02, lm.eyeFrontZ + 0.015, z) *
+          smooth01(lm.eyeY + 0.025, lm.eyeY + 0.09, y);
+        x = lm.midX + dx * (1 + 0.175 * crownW) + (dx >= 0 ? 1 : -1) * (wave1 + wave2) * crownW;
+        y += 0.014 * crownW - 0.011 * frontCurl + wave2 * 0.7 * crownW;
+        z += wave1 * 0.95 * crownW + 0.008 * frontCurl;
       }
-      // Smoothly lift shoulder-length hair ends below jaw (eyeY - 0.085) into a chic inward-curled collarbone Lob
-      const jawY = lm.eyeY - 0.085;
-      if (y < jawY) {
-        const drop = jawY - y;
-        const compressed = Math.tanh(drop / 0.105) * 0.092;
-        y = Math.max(collarY, jawY - compressed);
-        const tipFactor = smooth01(0.03, 0.12, drop);
-        // Gentle inward C-curl toward neck centerline
-        x = lm.midX + dx * (1 - 0.24 * tipFactor);
-        z = cranCenterZ + (z - cranCenterZ) * (1 - 0.16 * tipFactor);
-      }
-    } else if (female && hairCut === 'sleek') {
-      // Sleek gallery-straight silhouette: tuck outer wave flare gently inward while preserving full back coverage
-      const belowTemple = smooth01(lm.eyeY + 0.03, lm.eyeY - 0.12, y);
-      x = lm.midX + dx * (1 - 0.19 * belowTemple);
-      if (z > cranCenterZ) {
-        // Tuck front cheek strands slightly back behind ear plane
-        z -= 0.011 * belowTemple * smooth01(0.045, 0.095, Math.abs(dx));
-      }
-    } else if (!female && hairCut === 'crop') {
-      // Clean 360° textured French short crop staying strictly outside the cranial surface (zero scalp poke-through!)
-      const aboveTemple = smooth01(lm.eyeY + 0.015, lm.eyeY + 0.085, y);
-      x = lm.midX + dx * (1 - 0.075 * aboveTemple);
-      if (y > cranCenterY + 0.03) {
-        y = cranCenterY + 0.03 + (y - (cranCenterY + 0.03)) * 0.62;
-      }
-      if (z > lm.eyeFrontZ) {
-        z = lm.eyeFrontZ + (z - lm.eyeFrontZ) * 0.52;
-      }
-    } else if (!female && hairCut === 'swept') {
-      // Asymmetric 3:7 gentleman side-part sweep across the upper crown & fringe
-      const crownW = smooth01(lm.eyeY + 0.015, lm.eyeY + 0.11, y);
-      x += 0.015 * crownW;
-      y += 0.007 * crownW * smooth01(-0.04, 0.05, dx);
-      x = lm.midX + (x - lm.midX) * (1 - 0.08 * (1 - crownW));
-    } else if (!female && hairCut === 'wavy') {
-      // Airy masculine tousled wavy crown & side texture (never a female bob wig!)
-      const crownW = smooth01(lm.eyeY + 0.005, lm.eyeY + 0.105, y);
-      const wave = Math.sin(y * 85.0 + z * 55.0) * 0.0036;
-      x = lm.midX + dx * (1 + 0.085 * crownW) + (dx >= 0 ? 1 : -1) * wave * crownW;
-      y += 0.009 * crownW;
-      z += wave * 0.65 * crownW;
     }
 
     if (tuckUnderHat) {

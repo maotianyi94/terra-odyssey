@@ -14,9 +14,31 @@ export const faceShapes = Object.keys(shapes) as FaceShape[];
 // Keep 0..3 indices intact for MonaCrowd.ts instanced gallery shader
 export const cuts: HairCut[] = ['original', 'short', 'swept', 'wavy'];
 export const tops: TopStyle[] = ['plain', 'stripe', 'varsity', 'vest'];
-// Expanded 3D Wardrobe options
-export const femaleCuts: HairCut[] = ['original', 'short', 'swept', 'wavy', 'pixie', 'lob', 'sleek'];
-export const maleCuts: HairCut[] = ['original', 'short', 'swept', 'crop', 'wavy', 'bun'];
+// Expanded 3D Wardrobe options (10 Female + 10 Male photorealistic 3D hairstyles)
+export const femaleCuts: HairCut[] = [
+  'pixie',
+  'short',
+  'lob',
+  'hush',
+  'sleek',
+  'original',
+  'wavy',
+  'swept',
+  'ponytail',
+  'chignon',
+];
+export const maleCuts: HairCut[] = [
+  'crop',
+  'ivy',
+  'original',
+  'curtain',
+  'wavy',
+  'short',
+  'swept',
+  'wolf',
+  'broflow',
+  'bun',
+];
 export const wardrobeTops: TopStyle[] = ['plain', 'trench', 'turtleneck', 'stripe', 'varsity', 'vest'];
 
 export function styleValues(face?: FaceShape, cut?: HairCut, top?: TopStyle) {
