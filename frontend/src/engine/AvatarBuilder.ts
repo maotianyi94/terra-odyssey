@@ -57,8 +57,12 @@ export interface TravelerRig {
   seatedHead?: number;
   photoBlend?: number;
   bikeBlend?: number;
+  driveBlend?: number;
+  coffeeBlend?: number;
+  coffeeApplied?: number;
+  coffeeCup?: THREE.Group;
   pedalPhase?: number;
-  appliedPose?: 'none' | 'bike' | 'sit' | 'photo';
+  appliedPose?: 'none' | 'bike' | 'sit' | 'photo' | 'drive';
   appliedBlend?: number;
   appliedExtra?: number;
   jumpBlend: number;
@@ -1676,6 +1680,53 @@ function holdCamera(rig: TravelerRig, blend: number) {
   }
 }
 
+function drivingPose(rig: TravelerRig, blend: number, steer: number): void {
+  const armSign = rig.isCC4 ? 1 : -1;
+  rig.bones.LeftUpLeg?.rotateX(1.38 * blend);
+  rig.bones.RightUpLeg?.rotateX(1.38 * blend);
+  rig.bones.LeftLeg?.rotateX(-1.12 * blend);
+  rig.bones.RightLeg?.rotateX(-1.12 * blend);
+  rig.bones.LeftArm?.rotateX(armSign * (0.78 - steer * 0.14) * blend);
+  rig.bones.RightArm?.rotateX(armSign * (0.78 + steer * 0.14) * blend);
+  rig.bones.LeftForeArm?.rotateX(armSign * 0.44 * blend);
+  rig.bones.RightForeArm?.rotateX(armSign * 0.44 * blend);
+}
+
+function holdCoffeePose(rig: TravelerRig, blend: number): void {
+  const armSign = rig.isCC4 ? 1 : -1;
+  rig.bones.RightArm?.rotateX(armSign * 0.56 * blend);
+  rig.bones.RightForeArm?.rotateX(armSign * 0.72 * blend);
+}
+
+function ensureCoffeeCup(rig: TravelerRig): THREE.Group | null {
+  if (rig.coffeeCup) return rig.coffeeCup;
+  const hand = rig.bones.RightHand;
+  if (!hand) return null;
+  const cup = new THREE.Group();
+  cup.name = 'handheld-paris-coffee';
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.044, 0.032, 0.13, 10),
+    new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.65 })
+  );
+  const sleeve = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.041, 0.036, 0.052, 10),
+    new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.75 })
+  );
+  const lid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.048, 0.046, 0.022, 10),
+    new THREE.MeshStandardMaterial({ color: '#272320', roughness: 0.42 })
+  );
+  lid.position.y = 0.072;
+  cup.add(body, sleeve, lid);
+  // Orient upright in right hand palm (counter-rotating RightHand bone forward tilt)
+  cup.position.set(0.015, 0.075, 0.03);
+  cup.rotation.set(-1.28, 0.08, 0.16);
+  cup.visible = false;
+  hand.add(cup);
+  rig.coffeeCup = cup;
+  return cup;
+}
+
 export function animateTravelerRig(
   rig: TravelerRig,
   pose: TravelerPose,
@@ -1684,7 +1735,10 @@ export function animateTravelerRig(
   elapsed: number,
   heightAboveGround = 0,
   ridingBicycle = false,
-  seatHeight?: number
+  seatHeight?: number,
+  drivingVehicle = false,
+  holdingCoffee = false,
+  steerInput = 0
 ): void {
   rig.contactShadow.position.y = 0.003 - heightAboveGround / rig.root.scale.y;
   const shadowMat = rig.contactShadow.material as THREE.MeshBasicMaterial;
@@ -1694,10 +1748,10 @@ export function animateTravelerRig(
 
   if (!rig.ready || !rig.mixer || !rig.modelRoot) return;
 
-  const isAirborne = !ridingBicycle && heightAboveGround > 0.025;
+  const isAirborne = !ridingBicycle && !drivingVehicle && heightAboveGround > 0.025;
 
   let desiredClip = 'idle';
-  if (!ridingBicycle) {
+  if (!ridingBicycle && !drivingVehicle) {
     if (isAirborne && rig.actions.jump) {
       desiredClip = 'jump';
     } else if (pose === 'wave' && rig.actions.agree) {
@@ -1724,8 +1778,14 @@ export function animateTravelerRig(
   }
 
   // Undo the EXACT procedural pose branch applied on the previous frame (prevents drift/contortion)
+  if (rig.coffeeApplied) {
+    holdCoffeePose(rig, -rig.coffeeApplied);
+    rig.coffeeApplied = 0;
+  }
   if (rig.appliedPose === 'bike' && rig.appliedBlend) {
     cyclingPose(rig, -rig.appliedBlend, rig.appliedExtra ?? 0);
+  } else if (rig.appliedPose === 'drive' && rig.appliedBlend) {
+    drivingPose(rig, -rig.appliedBlend, rig.appliedExtra ?? 0);
   } else if (rig.appliedPose === 'sit' && rig.appliedBlend) {
     seatedPose(rig, -rig.appliedBlend, -(rig.appliedExtra ?? 0));
   } else if (rig.appliedPose === 'photo' && rig.appliedBlend) {
@@ -1739,7 +1799,7 @@ export function animateTravelerRig(
   rig.mixer.update(dt);
 
   rig.jumpBlend =
-    !ridingBicycle && !rig.actions.jump
+    !ridingBicycle && !drivingVehicle && !rig.actions.jump
       ? THREE.MathUtils.smoothstep(heightAboveGround, 0, 0.75)
       : 0;
   if (rig.jumpBlend) applyStandingAirPosture(rig, rig.jumpBlend);
@@ -1764,10 +1824,14 @@ export function animateTravelerRig(
     }
   }
 
-  const targetSit = !ridingBicycle && pose === 'sit' ? 1 : 0;
+  const targetDrive = drivingVehicle ? 1 : 0;
+  rig.driveBlend = THREE.MathUtils.lerp(rig.driveBlend ?? 0, targetDrive, Math.min(1, dt * 10));
+  if (rig.driveBlend < 0.001) rig.driveBlend = 0;
+
+  const targetSit = !ridingBicycle && !drivingVehicle && pose === 'sit' ? 1 : 0;
   rig.sitBlend = THREE.MathUtils.lerp(rig.sitBlend, targetSit, Math.min(1, dt * 8));
 
-  const targetBike = ridingBicycle ? 1 : 0;
+  const targetBike = ridingBicycle && !drivingVehicle ? 1 : 0;
   rig.bikeBlend = THREE.MathUtils.lerp(rig.bikeBlend ?? 0, targetBike, Math.min(1, dt * 10));
   if (rig.bikeBlend < 0.001) rig.bikeBlend = 0;
 
@@ -1776,7 +1840,16 @@ export function animateTravelerRig(
   rig.currentBaseY = THREE.MathUtils.damp(rig.currentBaseY, targetClipBaseY, liftRate, dt);
 
   rig.contactShadow.position.z = 0.4 * rig.sitBlend;
-  if (rig.bikeBlend > 0.001) {
+  if (rig.driveBlend > 0.001) {
+    const b = rig.driveBlend;
+    drivingPose(rig, b, steerInput);
+    rig.appliedPose = 'drive';
+    rig.appliedBlend = b;
+    rig.appliedExtra = steerInput;
+    rig.modelRoot.position.y = rig.baseY - 0.14 * b;
+    rig.modelRoot.position.z = -0.05 * b;
+    rig.photoBlend = 0;
+  } else if (rig.bikeBlend > 0.001) {
     rig.pedalPhase = (rig.pedalPhase ?? 0) + dt * Math.max(0, moveSpeed) * 0.72;
     cyclingPose(rig, rig.bikeBlend, rig.pedalPhase);
     rig.appliedPose = 'bike';
@@ -1808,4 +1881,17 @@ export function animateTravelerRig(
     }
   }
   if (rig.sitBlend > 0.01) rig.photoBlend = 0;
+
+  // Handheld Parisian takeaway latte cup (attached to RightHand bone; hidden while driving/biking/photo)
+  const wantCoffee = holdingCoffee && !drivingVehicle && !ridingBicycle && pose !== 'photo' && pose !== 'wave';
+  rig.coffeeBlend = THREE.MathUtils.lerp(rig.coffeeBlend ?? 0, wantCoffee ? 1 : 0, Math.min(1, dt * 8));
+  if (rig.coffeeBlend < 0.001) rig.coffeeBlend = 0;
+  if (rig.coffeeBlend > 0.01) {
+    const cup = ensureCoffeeCup(rig);
+    if (cup) cup.visible = true;
+    holdCoffeePose(rig, rig.coffeeBlend);
+    rig.coffeeApplied = rig.coffeeBlend;
+  } else if (rig.coffeeCup) {
+    rig.coffeeCup.visible = false;
+  }
 }

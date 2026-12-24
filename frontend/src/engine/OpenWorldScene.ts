@@ -49,13 +49,28 @@ import {
 import { eastBridgeCeiling, eiffelDeckWorldSpawn, type EiffelDeckId } from '../data/parisBounds';
 import { paris, parisEast } from '../data/paris';
 import type { BuiltWorldBiome, WorldSeat } from './WorldArchitectures';
+import {
+  buildConvertibleCar,
+  buildSightseeingHelicopter,
+  getVehiclePassengerOffset,
+  type ConvertibleCarRig,
+  type HelicopterRig,
+  type PlayerVehicleMode,
+} from './PlayerVehicles';
+import {
+  RING_COURSES,
+  RingChallengeManager,
+  type RingChallengeCourse,
+  type RingChallengeStatus,
+} from './RingChallenge';
+import { SpectacleShowManager } from './SpectacleShow';
 
 import {
   createAuroraDomeMaterial,
   createSkyDomeMaterial,
 } from './shaders';
 
-// Pre-allocated scratch colors to eliminate per-frame GC churn in update()
+// Pre-allocated scratch colors & vectors to eliminate per-frame GC churn in update()
 const _colNightFog = new THREE.Color('#060c1d');
 const _colDuskFog = new THREE.Color('#df7a5e');
 const _colDayFog = new THREE.Color('#a4d2f6');
@@ -65,6 +80,17 @@ const _colSunTwilight = new THREE.Color('#ff8c4a');
 const _colSunNight = new THREE.Color('#7c9ec0');
 const _colWaterTwilight = new THREE.Color('#ff7b39');
 const _colWaterNight = new THREE.Color('#38bdf8');
+const _upAxis = new THREE.Vector3(0, 1, 0);
+const _sunDir = new THREE.Vector3();
+const _camForward = new THREE.Vector3();
+const _camRight = new THREE.Vector3();
+const _focusPoint = new THREE.Vector3();
+const _shoulderTmp = new THREE.Vector3();
+const _rayDir = new THREE.Vector3();
+const _probeCam = new THREE.Vector3();
+const _skyAim = new THREE.Vector3();
+const _lookTarget = new THREE.Vector3();
+const _eyeTmp = new THREE.Vector3();
 
 // Paris has no dependency on the satellite, DEM or vector tile builders.
 let externalBuilder: typeof import('./WorldArchitectures')['buildWorldBiome'] | undefined;
@@ -93,21 +119,37 @@ export interface OpenWorldFrameState {
   stepTriggered: boolean;
   isIndoors: boolean;
   ridingBike: boolean;
+  vehicleMode: PlayerVehicleMode;
   aboardSeineBoat: boolean;
   boatZone: string;
   nearbySeatLabel: string | null;
   seatedLabel: string | null;
+  holdingCoffee: boolean;
+  cinematicCamera: boolean;
   firstPerson: boolean;
+  nearbyRidePeer: { key: string; name: string; vehicle: 'car' | 'heli' } | null;
+  passengerOfPeer: { key: string; name: string; vehicle: 'car' | 'heli' } | null;
+  ringStatus: RingChallengeStatus | null;
+  ringPassed?: { index: number; total: number; label: string };
+  ringFinished?: { course: RingChallengeCourse; timeSec: number; bestSec: number; isNewBest: boolean };
+  spectacleActive: boolean;
+  spectacleLabel: string;
+  fireworkBurst: boolean;
+  spectacleAutoStarted: string | null;
 }
 
 interface LivePeerEntry {
   rig: TravelerRig;
+  name: string;
   avatarHash: string;
   targetPos: THREE.Vector3;
   targetRotY: number;
   groundY: number;
   reportedSpeed: number;
   pose: TravelerPose;
+  vehicle: PlayerVehicleMode;
+  peerCar?: ConvertibleCarRig;
+  peerHeli?: HelicopterRig;
   chatText: string;
   chatExpiresAt: number;
   lastSeenAt: number;
@@ -307,8 +349,25 @@ export class OpenWorldController {
   private showPlayer=true;
   private portraitInspect = false;
   public ridingBike = false;
+  public vehicleMode: PlayerVehicleMode = 'none';
   public aboardSeineBoat = false;
+  public holdingCoffee = false;
+  public cinematicCamera = false;
+  private cinematicStartedAt = 0;
   private bikeMesh?: ReturnType<typeof buildVintageParisBicycle>;
+  private carMesh?: ConvertibleCarRig;
+  private carColorKey = '';
+  private heliMesh?: HelicopterRig;
+  private heliColorKey = '';
+  private vehicleVelocity = 0;
+  private heliVelY = 0;
+  private heliManualVert: -1 | 0 | 1 = 0;
+  private steerVisual = 0;
+  private passengerOfPeerKey: string | null = null;
+  private nearbyRidePeer: { key: string; name: string; vehicle: 'car' | 'heli' } | null = null;
+  private ringChallenge = new RingChallengeManager();
+  private spectacleShow = new SpectacleShowManager();
+  private waterFrameParity = 0;
   private boatWalk: BoatWalkState = initialBoatState('upper');
   private activeBoatSeat: BoatSeat | null = null;
   private activeWorldSeat: WorldSeat | null = null;
@@ -380,21 +439,51 @@ export class OpenWorldController {
     return this.firstPerson;
   }
 
-  public setBicycleRiding(next: boolean): boolean {
-    const canBikeCity = this.destination.id === 'louvre' || this.destination.id === 'shanghai';
-    if (next && (!canBikeCity || this.aboardSeineBoat || this.isOnPearlSkywalk() || this.getEiffelDeck() !== null)) {
-      return false;
+  public setVehicleMode(next: PlayerVehicleMode): PlayerVehicleMode {
+    if (next === 'none') {
+      const wasHeli = this.vehicleMode === 'heli';
+      this.vehicleMode = 'none';
+      this.ridingBike = false;
+      this.vehicleVelocity = 0;
+      this.heliVelY = 0;
+      this.steerVisual = 0;
+      if (this.bikeMesh) this.bikeMesh.group.visible = false;
+      if (this.carMesh) this.carMesh.group.visible = false;
+      if (this.heliMesh) this.heliMesh.group.visible = false;
+      this.playerRig.root.rotation.x = 0;
+      this.playerRig.root.rotation.z = 0;
+      if (wasHeli) {
+        const gy = this.builtBiome.getGroundHeight(this.playerPos.x, this.playerPos.z, 0);
+        this.playerPos.y = gy;
+        this.resetJump();
+      }
+      if (this.camDistance > 6.5) this.camDistance = 4.6;
+      return 'none';
     }
-    if (next) {
-      const ceil = this.builtBiome.getIndoorCeiling(
-        this.playerPos.x,
-        this.playerPos.z,
-        this.playerPos.y - this.airHeight
-      );
-      if (ceil !== null) return false;
-      this.builtBiome.ensureExteriorLandmarks?.();
-      this.standUpFromSeat(false);
-      if (this.pose === 'sit') this.pose = 'idle';
+
+    const canVehicleCity = this.destination.id === 'louvre' || this.destination.id === 'shanghai';
+    if (!canVehicleCity || this.aboardSeineBoat || this.isOnPearlSkywalk() || this.getEiffelDeck() !== null) {
+      return this.vehicleMode;
+    }
+    const ceil = this.builtBiome.getIndoorCeiling(
+      this.playerPos.x,
+      this.playerPos.z,
+      this.playerPos.y - this.airHeight
+    );
+    if (ceil !== null) return this.vehicleMode;
+
+    // Exit current seat / passenger ride / previous vehicle cleanly
+    this.exitPeerVehicle();
+    this.standUpFromSeat(false);
+    if (this.pose === 'sit') this.pose = 'idle';
+    if (this.bikeMesh) this.bikeMesh.group.visible = false;
+    if (this.carMesh) this.carMesh.group.visible = false;
+    if (this.heliMesh) this.heliMesh.group.visible = false;
+    this.playerRig.root.rotation.x = 0;
+    this.playerRig.root.rotation.z = 0;
+    this.builtBiome.ensureExteriorLandmarks?.();
+
+    if (next === 'bike') {
       if (!this.bikeMesh) {
         this.bikeMesh = buildVintageParisBicycle(this.avatarConfig.accentColor || '#2b5d52');
       }
@@ -403,15 +492,167 @@ export class OpenWorldController {
       }
       this.bikeMesh.group.visible = true;
       this.ridingBike = true;
-      return true;
+      this.vehicleMode = 'bike';
+      this.camDistance = Math.min(Math.max(this.camDistance, 4.4), 7.5);
+      return 'bike';
     }
+
+    if (next === 'car') {
+      const targetHex = this.destination.id === 'shanghai' ? '#0f5e4b' : '#9e2630';
+      if (!this.carMesh || this.carColorKey !== targetHex) {
+        if (this.carMesh) {
+          this.carMesh.group.removeFromParent();
+          disposeObjectTree(this.carMesh.group);
+        }
+        this.carMesh = buildConvertibleCar(targetHex);
+        this.carColorKey = targetHex;
+      }
+      if (this.carMesh.group.parent !== this.playerRig.root) {
+        this.playerRig.root.add(this.carMesh.group);
+      }
+      this.carMesh.group.visible = true;
+      this.ridingBike = false;
+      this.vehicleMode = 'car';
+      this.vehicleVelocity = 0;
+      const gy = this.builtBiome.getGroundHeight(this.playerPos.x, this.playerPos.z, this.playerPos.y);
+      this.playerPos.y = gy;
+      this.resetJump();
+      this.camDistance = Math.max(this.camDistance, 6.8);
+      this.camPitch = this.firstPerson ? 0.02 : 0.19;
+      return 'car';
+    }
+
+    // Helicopter takeoff
+    const heliHex = this.destination.id === 'shanghai' ? '#e11d48' : '#1d4ed8';
+    if (!this.heliMesh || this.heliColorKey !== heliHex) {
+      if (this.heliMesh) {
+        this.heliMesh.group.removeFromParent();
+        disposeObjectTree(this.heliMesh.group);
+      }
+      this.heliMesh = buildSightseeingHelicopter(heliHex);
+      this.heliColorKey = heliHex;
+    }
+    if (this.heliMesh.group.parent !== this.playerRig.root) {
+      this.playerRig.root.add(this.heliMesh.group);
+    }
+    this.heliMesh.group.visible = true;
     this.ridingBike = false;
-    if (this.bikeMesh) this.bikeMesh.group.visible = false;
-    return false;
+    this.vehicleMode = 'heli';
+    this.vehicleVelocity = 0;
+    this.heliVelY = 0;
+    const gy = this.builtBiome.getGroundHeight(this.playerPos.x, this.playerPos.z, this.playerPos.y);
+    this.playerPos.y = Math.max(this.playerPos.y, gy + 2.4);
+    this.resetJump();
+    this.camDistance = Math.max(this.camDistance, 11.2);
+    this.camPitch = this.firstPerson ? 0.04 : 0.24;
+    return 'heli';
+  }
+
+  public setHeliVerticalInput(dir: -1 | 0 | 1): void {
+    this.heliManualVert = dir;
+  }
+
+  public honkVehicleHorn(): boolean {
+    if (this.vehicleMode !== 'car' && this.vehicleMode !== 'bike') return false;
+    this.builtBiome.notifyPedestrians?.(this.playerPos.x, this.playerPos.z, 18);
+    this.npcCrowd.onPlayerWave(this.playerPos);
+    return true;
+  }
+
+  public toggleCoffee(): boolean {
+    this.holdingCoffee = !this.holdingCoffee;
+    return this.holdingCoffee;
+  }
+
+  public setCinematicCamera(next: boolean): boolean {
+    this.cinematicCamera = next;
+    if (next) {
+      this.cinematicStartedAt = this.lastElapsed;
+      if (this.firstPerson) this.togglePerspective();
+    }
+    return this.cinematicCamera;
+  }
+
+  public toggleCinematicCamera(): boolean {
+    return this.setCinematicCamera(!this.cinematicCamera);
+  }
+
+  public startRingChallenge(courseId: string): RingChallengeCourse | null {
+    const course = RING_COURSES.find((c) => c.id === courseId);
+    if (!course || course.destinationId !== this.destination.id) return null;
+    this.clearTransientMovementState();
+    this.builtBiome.ensureExteriorLandmarks?.();
+    const first = course.checkpoints[0];
+    // Spawn cleanly ~34m behind first checkpoint facing directly into it
+    const spawnDist = course.recommendedVehicle === 'heli' ? 48 : 34;
+    const sx = first.x - Math.sin(course.startHeading) * spawnDist;
+    const sz = first.z - Math.cos(course.startHeading) * spawnDist;
+    const sy =
+      course.recommendedVehicle === 'heli'
+        ? Math.max(22, first.y - 4)
+        : this.builtBiome.getGroundHeight(sx, sz, 0);
+    if (course.recommendedVehicle === 'heli') {
+      this.playerPos.set(sx, sy, sz);
+      this.playerHeading = course.startHeading;
+      this.camYaw = course.startHeading + Math.PI;
+      this.setVehicleMode('heli');
+      this.playerPos.y = sy;
+    } else {
+      this.teleportToCoords(sx, sy, sz, course.startHeading);
+      this.setVehicleMode(course.recommendedVehicle);
+    }
+    this.ringChallenge.start(course);
+    return course;
+  }
+
+  public stopRingChallenge(): void {
+    this.ringChallenge.stop();
+  }
+
+  public triggerSpectacleShow(durationSec = 42): string {
+    return this.spectacleShow.trigger(this.destination.id, durationSec);
+  }
+
+  public boardPeerVehicle(peerKey: string): { boarded: boolean; name?: string; vehicle?: 'car' | 'heli' } {
+    const entry = this.peerRigs.get(peerKey);
+    if (!entry || (entry.vehicle !== 'car' && entry.vehicle !== 'heli')) {
+      return { boarded: false };
+    }
+    this.setVehicleMode('none');
+    this.aboardSeineBoat = false;
+    this.standUpFromSeat(false);
+    this.passengerOfPeerKey = peerKey;
+    this.pose = 'sit';
+    this.currentSpeed = 0;
+    this.camDistance = Math.max(this.camDistance, entry.vehicle === 'heli' ? 10.5 : 6.4);
+    return { boarded: true, name: entry.name, vehicle: entry.vehicle };
+  }
+
+  public exitPeerVehicle(): void {
+    if (!this.passengerOfPeerKey) return;
+    const peer = this.peerRigs.get(this.passengerOfPeerKey);
+    this.passengerOfPeerKey = null;
+    this.pose = 'idle';
+    if (peer) {
+      const yaw = peer.rig.root.rotation.y;
+      const sx = peer.rig.root.position.x + Math.cos(yaw) * 2.2;
+      const sz = peer.rig.root.position.z - Math.sin(yaw) * 2.2;
+      const gy = this.builtBiome.getGroundHeight(sx, sz, 0);
+      this.playerPos.set(sx, gy, sz);
+      this.resetJump();
+    }
+  }
+
+  public setBicycleRiding(next: boolean): boolean {
+    if (!next) {
+      if (this.vehicleMode === 'bike') this.setVehicleMode('none');
+      return false;
+    }
+    return this.setVehicleMode('bike') === 'bike';
   }
 
   public toggleBicycle(): boolean {
-    return this.setBicycleRiding(!this.ridingBike);
+    return this.setBicycleRiding(this.vehicleMode !== 'bike');
   }
 
   public setBoatViewSpot(spot: BoatViewSpot): boolean {
@@ -535,7 +776,8 @@ export class OpenWorldController {
     this.camPitch=this.daruPitch() ?? (this.firstPerson?0:.16);
   }
   private clearTransientMovementState(): void {
-    this.setBicycleRiding(false);
+    this.exitPeerVehicle();
+    this.setVehicleMode('none');
     this.aboardSeineBoat = false;
     this.activeWorldSeat = null;
     this.activeBoatSeat = null;
@@ -557,6 +799,18 @@ export class OpenWorldController {
       disposeObjectTree(this.bikeMesh.group);
       this.bikeMesh = undefined;
     }
+    if (this.carMesh) {
+      this.carMesh.group.removeFromParent();
+      disposeObjectTree(this.carMesh.group);
+      this.carMesh = undefined;
+    }
+    if (this.heliMesh) {
+      this.heliMesh.group.removeFromParent();
+      disposeObjectTree(this.heliMesh.group);
+      this.heliMesh = undefined;
+    }
+    this.ringChallenge.dispose();
+    this.spectacleShow.dispose();
     disposeObjectTree(this.hotspotBeacons);
     this.hotspotBeacons.clear();
     if (this.citywalkGroup) {
@@ -567,7 +821,19 @@ export class OpenWorldController {
       this.citywalkRing = null;
     }
     disposeTravelerRig(this.playerRig);
-    for (const entry of this.peerRigs.values()) disposeTravelerRig(entry.rig);
+    for (const entry of this.peerRigs.values()) {
+      if (entry.peerCar) {
+        entry.peerCar.group.removeFromParent();
+        disposeObjectTree(entry.peerCar.group);
+        entry.peerCar = undefined;
+      }
+      if (entry.peerHeli) {
+        entry.peerHeli.group.removeFromParent();
+        disposeObjectTree(entry.peerHeli.group);
+        entry.peerHeli = undefined;
+      }
+      disposeTravelerRig(entry.rig);
+    }
     this.peerRigs.clear();
     this.builtBiome.dispose(); this.npcCrowd.clear();
     disposeObjectTree(this.skyGroup);
@@ -744,11 +1010,11 @@ export class OpenWorldController {
 
     this.sunLight = new THREE.DirectionalLight('#fff4dc', 2.3);
     this.sunLight.castShadow = true;
-    const shadowSize=window.innerWidth<820?1024:2048;
-    this.sunLight.shadow.mapSize.set(shadowSize,shadowSize);
+    const shadowSize = 1024;
+    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 1;
     this.sunLight.shadow.camera.far = 140;
-    const d = 14;
+    const d = 15;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -758,11 +1024,11 @@ export class OpenWorldController {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // 3. Real Planar-Mirror Physical Water (Three.js Water + real photographic waternormals.jpg!)
+    // 3. Real Planar-Mirror Physical Water (256x256 FBO + frame-throttled reflection pass for 2x GPU speedup!)
     const waterGeo = new THREE.PlaneGeometry(24000, 24000);
     this.waterMirror = new Water(waterGeo, {
-      textureWidth: 512,
-      textureHeight: 512,
+      textureWidth: 256,
+      textureHeight: 256,
 
       sunDirection: new THREE.Vector3(0.4, 0.25, 0.8),
       sunColor: 0xfff1d0,
@@ -770,6 +1036,14 @@ export class OpenWorldController {
       distortionScale: 2.8,
       fog: true,
     });
+    const origWaterBeforeRender = this.waterMirror.onBeforeRender;
+    this.waterMirror.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
+      this.waterFrameParity = (this.waterFrameParity + 1) & 3;
+      // Update planar reflection every 2nd frame (every 4th in economy tier) — slashes GPU scene re-render overhead
+      const stride = this.economy ? 4 : 2;
+      if (this.waterFrameParity % stride !== 0) return;
+      origWaterBeforeRender.call(this.waterMirror, renderer, scene, camera, geometry, material, group);
+    };
     this.waterMirror.rotation.x = -Math.PI / 2;
     this.waterMirror.position.set(
       0,
@@ -778,6 +1052,10 @@ export class OpenWorldController {
     );
     this.scene.add(this.waterMirror);
     this.selectWater(initialDest);
+
+    // Timed Checkpoint Ring Challenges & Synchronized Spectacle Shows
+    this.scene.add(this.ringChallenge.group);
+    this.scene.add(this.spectacleShow.group);
 
     // 4. Soft Organic Seasonal Atmospheric Particles (no square pixels!)
     const pCount = 360;
@@ -991,6 +1269,8 @@ export class OpenWorldController {
 
   public loadDestination(dest: DestinationConfig): void {
     this.clearTransientMovementState();
+    this.ringChallenge.stop();
+    this.ringChallenge.stop();
     this.setCitywalkTarget(null);
     this.setFootprints([]);
     this.audience?.dispose();
@@ -1039,12 +1319,13 @@ export class OpenWorldController {
   }
 
   public teleportToCoords(x: number, yHint: number, z: number, heading?: number): void {
+    this.exitPeerVehicle();
     this.aboardSeineBoat = false;
     this.activeBoatSeat = null;
     this.activeWorldSeat = null;
     this.bridgeCamCeilY = null;
     if (Math.abs(yHint) > 1.5 || (Math.abs(x) < 160 && Math.abs(z) < 145 && yHint < -1)) {
-      this.setBicycleRiding(false);
+      this.setVehicleMode('none');
     }
     const safe = this.builtBiome.resolveMovement(x, z, x, z, 0.46, yHint);
     const sy = this.builtBiome.getGroundHeight(safe.x, safe.z, yHint);
@@ -1116,22 +1397,32 @@ export class OpenWorldController {
   }
 
   public updateAvatar(config: AvatarConfig): void {
-    const wasRiding = this.ridingBike;
+    const prevVehicle = this.vehicleMode;
     this.ridingBike = false;
     this.avatarConfig = config;
-    // Detach bike BEFORE disposing playerRig so bike materials aren't disposed prematurely
+    // Detach mounted vehicles BEFORE disposing playerRig so vehicle meshes aren't disposed prematurely
     if (this.bikeMesh) {
       this.bikeMesh.group.removeFromParent();
       disposeObjectTree(this.bikeMesh.group);
       this.bikeMesh = undefined;
     }
+    if (this.carMesh) this.carMesh.group.removeFromParent();
+    if (this.heliMesh) this.heliMesh.group.removeFromParent();
     disposeTravelerRig(this.playerRig);
     this.playerRig = buildTravelerRig(config, false);
     this.playerRig.root.visible = this.showPlayer&&!this.firstPerson;
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.root.rotation.y = this.playerHeading;
     this.scene.add(this.playerRig.root);
-    if (wasRiding) this.setBicycleRiding(true);
+    if (prevVehicle === 'bike') {
+      this.setVehicleMode('bike');
+    } else if (prevVehicle === 'car' && this.carMesh) {
+      this.playerRig.root.add(this.carMesh.group);
+      this.carMesh.group.visible = true;
+    } else if (prevVehicle === 'heli' && this.heliMesh) {
+      this.playerRig.root.add(this.heliMesh.group);
+      this.heliMesh.group.visible = true;
+    }
   }
 
   public setPlayerVisible(visible: boolean): void {
@@ -1313,6 +1604,26 @@ export class OpenWorldController {
   }
 
   public sitOnNearestSeat(): { seated: boolean; label: string | null } {
+    // 1. If currently co-riding a friend's vehicle, hop out cleanly
+    if (this.passengerOfPeerKey) {
+      this.exitPeerVehicle();
+      return { seated: false, label: null };
+    }
+    // 2. If driving own car or helicopter, pressing F exits vehicle
+    if (this.vehicleMode === 'car' || this.vehicleMode === 'heli') {
+      this.setVehicleMode('none');
+      return { seated: false, label: null };
+    }
+    // 3. If standing near a friend driving a car or helicopter, board their passenger seat!
+    if (this.nearbyRidePeer && this.pose !== 'sit') {
+      const r = this.boardPeerVehicle(this.nearbyRidePeer.key);
+      if (r.boarded) {
+        return {
+          seated: true,
+          label: `${r.name} 的${r.vehicle === 'heli' ? '观光直升机副驾' : '敞篷车副驾'}`,
+        };
+      }
+    }
     if (this.pose === 'sit' || this.activeBoatSeat || this.activeWorldSeat) {
       this.standUpFromSeat(true);
       this.emoteTimer = 0;
@@ -1378,6 +1689,15 @@ export class OpenWorldController {
   }
 
   public requestJump(): void {
+    if (this.vehicleMode === 'heli') return; // Space climbs in helicopter mode
+    if (this.vehicleMode === 'car') {
+      this.honkVehicleHorn();
+      return;
+    }
+    if (this.passengerOfPeerKey) {
+      this.exitPeerVehicle();
+      return;
+    }
     if (this.pose === 'sit' || this.activeBoatSeat || this.activeWorldSeat) {
       this.standUpFromSeat(true);
       return;
@@ -1396,6 +1716,7 @@ export class OpenWorldController {
       this.emoteTimer = 3.0;
       if (nextPose === 'wave') {
         this.npcCrowd.onPlayerWave(this.playerPos);
+        this.builtBiome.notifyPedestrians?.(this.playerPos.x, this.playerPos.z, 15);
       }
       return {};
     }
@@ -1572,12 +1893,14 @@ export class OpenWorldController {
       this.peerGroup.add(rig.root);
       entry = {
         rig,
+        name: p.name,
         avatarHash: hash,
         targetPos: new THREE.Vector3(p.x, nextY, p.z),
         targetRotY: p.rotY,
         groundY: gy,
         reportedSpeed: p.speed ?? 0,
         pose: p.pose,
+        vehicle: p.vehicle ?? 'none',
         chatText: p.chatText || '',
         chatExpiresAt: p.chatText ? performance.now() + 6500 : 0,
         lastSeenAt: performance.now(),
@@ -1587,11 +1910,13 @@ export class OpenWorldController {
       return;
     }
 
+    entry.name = p.name;
     entry.targetPos.set(p.x, nextY, p.z);
     entry.targetRotY = p.rotY;
     entry.groundY = gy;
     entry.reportedSpeed = p.speed ?? 0;
     entry.pose = p.pose;
+    entry.vehicle = p.vehicle ?? 'none';
     entry.lastSeenAt = performance.now();
     if (p.chatText && p.chatText !== entry.chatText) {
       entry.chatText = p.chatText;
@@ -1641,9 +1966,33 @@ export class OpenWorldController {
       const dx = curPos.x - this.playerPos.x;
       const dz = curPos.z - this.playerPos.z;
       const radius = entry.rig.root.visible ? 0.6 : 0.75;
+      const isDriverOfLocal = this.passengerOfPeerKey === k;
       entry.rig.root.visible =
+        isDriverOfLocal ||
         Math.abs(entry.groundY - (this.playerPos.y - this.airHeight)) > 1.5 ||
         dx * dx + dz * dz > radius * radius;
+
+      // Sync peer vehicle meshes (convertible car & sightseeing helicopter) for multiplayer co-riding!
+      if (entry.vehicle === 'car') {
+        if (!entry.peerCar) {
+          entry.peerCar = buildConvertibleCar('#b91c1c');
+          entry.rig.root.add(entry.peerCar.group);
+        }
+        entry.peerCar.group.visible = true;
+        if (entry.peerHeli) entry.peerHeli.group.visible = false;
+      } else if (entry.vehicle === 'heli') {
+        if (!entry.peerHeli) {
+          entry.peerHeli = buildSightseeingHelicopter('#2563eb');
+          entry.rig.root.add(entry.peerHeli.group);
+        }
+        entry.peerHeli.group.visible = true;
+        entry.peerHeli.mainRotor.rotation.y += dt * 22;
+        entry.peerHeli.tailRotor.rotation.x += dt * 32;
+        if (entry.peerCar) entry.peerCar.group.visible = false;
+      } else {
+        if (entry.peerCar) entry.peerCar.group.visible = false;
+        if (entry.peerHeli) entry.peerHeli.group.visible = false;
+      }
 
       let yawDiff = entry.targetRotY - entry.rig.root.rotation.y;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
@@ -1667,7 +2016,18 @@ export class OpenWorldController {
           : 'idle';
 
       if (entry.rig.root.visible) {
-        animateTravelerRig(entry.rig, effectivePose, animSpeed, dt, elapsed, Math.max(0, curPos.y - entry.groundY));
+        const peerDriving = entry.vehicle === 'car' || entry.vehicle === 'heli';
+        animateTravelerRig(
+          entry.rig,
+          effectivePose,
+          animSpeed,
+          dt,
+          elapsed,
+          peerDriving ? 0 : Math.max(0, curPos.y - entry.groundY),
+          entry.vehicle === 'bike',
+          undefined,
+          peerDriving
+        );
       }
 
       if (entry.chatText && entry.chatExpiresAt > 0 && nowMs > entry.chatExpiresAt) {
@@ -1679,6 +2039,9 @@ export class OpenWorldController {
   }
 
   public orbitCamera(deltaX: number, deltaY: number): void {
+    if (this.cinematicCamera && Math.hypot(deltaX, deltaY) > 6) {
+      this.cinematicCamera = false;
+    }
     const sensitivity = Math.min(1,this.camera.fov/52);
     deltaX*=sensitivity; deltaY*=sensitivity;
     this.camYaw -= deltaX * 0.0052;
@@ -1744,8 +2107,8 @@ export class OpenWorldController {
     const sunY = Math.sin(solarPhase) * maxElev;
     const sunX = Math.cos(solarPhase) * 0.78;
     const sunZ = Math.abs(Math.cos(solarPhase)) * 0.52 + 0.34;
-    const sunDir = new THREE.Vector3(sunX, sunY, sunZ).normalize();
-    if(this.destination.id==='louvre')sunDir.applyAxisAngle(new THREE.Vector3(0,1,0),axis);
+    const sunDir = _sunDir.set(sunX, sunY, sunZ).normalize();
+    if(this.destination.id==='louvre')sunDir.applyAxisAngle(_upAxis,axis);
 
     this.skyMat.uniforms.uSunDir.value.copy(sunDir);
     this.skyMat.uniforms.uTime.value = elapsed;
@@ -1872,8 +2235,8 @@ export class OpenWorldController {
       this.hemiLight.intensity = isIndoors ? .95+dayFactor*.35 : hemi;
       this.scene.environmentIntensity = isIndoors ? .65 : env;
     }
-    if (isIndoors && this.ridingBike) {
-      this.setBicycleRiding(false);
+    if (isIndoors && this.vehicleMode !== 'none') {
+      this.setVehicleMode('none');
     }
     this.rain(dt, hasCurtainPrecip && !isIndoors);
     const starOpacity = nightFactor * (1 - wet) * (1 - this.cloudiness * 0.85);
@@ -1922,7 +2285,7 @@ export class OpenWorldController {
     if (this.particlePoints.visible) {
       this.updateSeasonalParticles(dt, elapsed, nightFactor);
     }
-    this.builtBiome.updateDynamic(dt, elapsed, nightFactor, twilightFactor);
+    this.builtBiome.updateDynamic(dt, elapsed, nightFactor, twilightFactor, this.weather === 'rain');
     if (this.citywalkGroup) {
       this.citywalkGroup.visible = Boolean(
         this.citywalkTarget && !isIndoors && this.destination.id === 'louvre'
@@ -1985,8 +2348,74 @@ export class OpenWorldController {
     const pressure = inLouvre ? immersion(this.playerPos) : 0;
     let targetSpeed = 0;
     let stepTriggered = false;
+    const isDrivingCar = this.vehicleMode === 'car';
+    const isFlyingHeli = this.vehicleMode === 'heli';
+    const isCoRiding = this.passengerOfPeerKey !== null;
 
-    if (inputMag > 0.08) {
+    if (isCoRiding) {
+      // Pressing WASD while co-riding hops smoothly out of the friend's vehicle!
+      if (inputMag > 0.15) {
+        this.exitPeerVehicle();
+      }
+    } else if (isDrivingCar) {
+      // GTA-style arcade convertible driving physics (W/S throttle & brake/reverse, A/D steer)
+      if (this.portraitInspect) this.portraitInspect = false;
+      const boost = sprinting ? 1.35 : 1.0;
+      const maxFwd = 28 * boost * this.speedMultiplier;
+      const maxRev = -10 * this.speedMultiplier;
+      if (forwardInput > 0.08) {
+        this.vehicleVelocity = THREE.MathUtils.lerp(this.vehicleVelocity, forwardInput * maxFwd, Math.min(1, dt * 3.8));
+      } else if (forwardInput < -0.08) {
+        const brakeRate = this.vehicleVelocity > 0.5 ? 7.5 : 3.2;
+        this.vehicleVelocity = THREE.MathUtils.lerp(this.vehicleVelocity, forwardInput * Math.abs(maxRev), Math.min(1, dt * brakeRate));
+      } else {
+        this.vehicleVelocity = THREE.MathUtils.lerp(this.vehicleVelocity, 0, Math.min(1, dt * 2.8));
+        if (Math.abs(this.vehicleVelocity) < 0.08) this.vehicleVelocity = 0;
+      }
+      this.steerVisual = THREE.MathUtils.lerp(this.steerVisual, strafeInput, Math.min(1, dt * 10));
+      const turnDir = this.vehicleVelocity >= -0.2 ? 1 : -1;
+      const speedFactor = THREE.MathUtils.clamp(Math.abs(this.vehicleVelocity) / 6.0, 0, 1);
+      if (Math.abs(strafeInput) > 0.05 && speedFactor > 0.02) {
+        this.playerHeading -= strafeInput * dt * 2.15 * speedFactor * turnDir;
+      }
+      // Smooth behind-the-car chase camera follow when driving
+      if (!this.firstPerson && !this.cinematicCamera && Math.abs(this.vehicleVelocity) > 1.5 && performance.now() - this.lastManualOrbitAt > 1200) {
+        const idealCamYaw = this.playerHeading + Math.PI;
+        let cd = idealCamYaw - this.camYaw;
+        while (cd > Math.PI) cd -= Math.PI * 2;
+        while (cd < -Math.PI) cd += Math.PI * 2;
+        this.camYaw += cd * Math.min(1, dt * 3.4);
+      }
+      this.currentSpeed = Math.abs(this.vehicleVelocity);
+      this.moveDirection.set(Math.sin(this.playerHeading), 0, Math.cos(this.playerHeading));
+      this.pose = 'sit';
+    } else if (isFlyingHeli) {
+      // Smooth 3D Sightseeing Helicopter flight (W/S forward-back, A/D yaw, Space climb, Z/Ctrl descend)
+      if (this.portraitInspect) this.portraitInspect = false;
+      const boost = sprinting ? 1.38 : 1.0;
+      const maxCruise = 38 * boost * this.speedMultiplier;
+      const wantFwd = forwardInput * maxCruise;
+      this.vehicleVelocity = THREE.MathUtils.lerp(this.vehicleVelocity, wantFwd, Math.min(1, dt * 3.0));
+      if (Math.abs(this.vehicleVelocity) < 0.08 && Math.abs(forwardInput) < 0.05) this.vehicleVelocity = 0;
+      this.steerVisual = THREE.MathUtils.lerp(this.steerVisual, strafeInput, Math.min(1, dt * 8));
+      if (Math.abs(strafeInput) > 0.05) {
+        this.playerHeading -= strafeInput * dt * 1.65;
+      }
+      const vertCmd =
+        (keys.has('Space') || this.heliManualVert > 0 ? 1 : 0) -
+        (keys.has('KeyZ') || keys.has('ControlLeft') || keys.has('ControlRight') || this.heliManualVert < 0 ? 1 : 0);
+      this.heliVelY = THREE.MathUtils.lerp(this.heliVelY, vertCmd * 16.5, Math.min(1, dt * 4.2));
+      if (!this.firstPerson && !this.cinematicCamera && Math.abs(this.vehicleVelocity) > 2 && performance.now() - this.lastManualOrbitAt > 1400) {
+        const idealCamYaw = this.playerHeading + Math.PI;
+        let cd = idealCamYaw - this.camYaw;
+        while (cd > Math.PI) cd -= Math.PI * 2;
+        while (cd < -Math.PI) cd += Math.PI * 2;
+        this.camYaw += cd * Math.min(1, dt * 2.5);
+      }
+      this.currentSpeed = Math.hypot(this.vehicleVelocity, this.heliVelY);
+      this.moveDirection.set(Math.sin(this.playerHeading), 0, Math.cos(this.playerHeading));
+      this.pose = 'sit';
+    } else if (inputMag > 0.08) {
       if (this.portraitInspect) {
         this.portraitInspect = false;
       }
@@ -1994,12 +2423,12 @@ export class OpenWorldController {
         this.standUpFromSeat(true);
       }
       this.emoteTimer = 0;
-      const camForward = new THREE.Vector3(
+      const camForward = _camForward.set(
         -Math.sin(this.camYaw),
         0,
         -Math.cos(this.camYaw)
       ).normalize();
-      const camRight = new THREE.Vector3(camForward.z, 0, -camForward.x).normalize();
+      const camRight = _camRight.set(camForward.z, 0, -camForward.x).normalize();
 
       this.moveDirection
         .set(0, 0, 0)
@@ -2031,7 +2460,7 @@ export class OpenWorldController {
 
       // Gentle behind-the-back camera follow when turning with A/D without touching mouse
       if (
-        !joyActive && !this.firstPerson && this.tripod===null &&
+        !joyActive && !this.firstPerson && this.tripod===null && !this.cinematicCamera &&
         Math.abs(strafeInput) > 0.1 &&
         forwardInput >= 0 &&
         performance.now() - this.lastManualOrbitAt > 1100
@@ -2049,17 +2478,97 @@ export class OpenWorldController {
       }
     }
 
-    // Crisp human body momentum acceleration & braking (instant response!)
-    this.currentSpeed = THREE.MathUtils.lerp(
-      this.currentSpeed,
-      targetSpeed,
-      Math.min(1, dt * (targetSpeed > this.currentSpeed ? 14.5 : 16))
-    );
-    if (this.currentSpeed < 0.04) this.currentSpeed = 0;
+    if (!isDrivingCar && !isFlyingHeli && !isCoRiding) {
+      // Crisp human body momentum acceleration & braking (instant response!)
+      this.currentSpeed = THREE.MathUtils.lerp(
+        this.currentSpeed,
+        targetSpeed,
+        Math.min(1, dt * (targetSpeed > this.currentSpeed ? 14.5 : 16))
+      );
+      if (this.currentSpeed < 0.04) this.currentSpeed = 0;
+    }
 
     // Collision and floor selection use the feet on the ground, even at the apex.
     let groundY = 0;
-    if (
+    if (this.passengerOfPeerKey) {
+      const driver = this.peerRigs.get(this.passengerOfPeerKey);
+      const off = driver ? getVehiclePassengerOffset(driver.vehicle) : null;
+      if (!driver || !off) {
+        this.exitPeerVehicle();
+      } else {
+        const dyaw = driver.rig.root.rotation.y;
+        const c = Math.cos(dyaw);
+        const s = Math.sin(dyaw);
+        // Passenger sits on right side of driver (+x local -> (+cos, -sin) world)
+        this.playerPos.set(
+          driver.rig.root.position.x + off.x * c + off.z * s,
+          driver.rig.root.position.y + off.y,
+          driver.rig.root.position.z - off.x * s + off.z * c
+        );
+        this.playerHeading = dyaw;
+        groundY = this.playerPos.y;
+        this.pose = 'sit';
+        this.resetJump();
+      }
+    } else if (isFlyingHeli) {
+      const isParis = this.destination.biomeType === 'parisian_plaza';
+      const isShanghai = this.destination.biomeType === 'shanghai_metropolis';
+      const nx = THREE.MathUtils.clamp(
+        this.playerPos.x + Math.sin(this.playerHeading) * this.vehicleVelocity * dt,
+        isParis ? parisWest : isShanghai ? SHANGHAI_BOUNDS.minX : -120,
+        isParis ? parisEast : isShanghai ? SHANGHAI_BOUNDS.maxX : 120
+      );
+      const nz = THREE.MathUtils.clamp(
+        this.playerPos.z + Math.cos(this.playerHeading) * this.vehicleVelocity * dt,
+        isParis ? -520 : isShanghai ? SHANGHAI_BOUNDS.minZ : -120,
+        isParis ? 1500 : isShanghai ? SHANGHAI_BOUNDS.maxZ : 120
+      );
+      groundY = this.builtBiome.getGroundHeight(nx, nz, 0);
+      const minFlyY = Math.max(groundY + 0.5, this.destination.waterLevel + 2.5);
+      const ny = THREE.MathUtils.clamp(this.playerPos.y + this.heliVelY * dt, minFlyY, 360);
+      this.playerPos.set(nx, ny, nz);
+      this.resetJump();
+    } else if (isDrivingCar) {
+      const supportY = this.playerPos.y;
+      const isParis = this.destination.biomeType === 'parisian_plaza';
+      const isShanghai = this.destination.biomeType === 'shanghai_metropolis';
+      if (Math.abs(this.vehicleVelocity) > 0.05) {
+        const stepDist = this.vehicleVelocity * dt;
+        const candidateX = THREE.MathUtils.clamp(
+          this.playerPos.x + Math.sin(this.playerHeading) * stepDist,
+          isParis ? parisWest : isShanghai ? SHANGHAI_BOUNDS.minX : -53,
+          isParis ? parisEast : isShanghai ? SHANGHAI_BOUNDS.maxX : 52
+        );
+        const candidateZ = THREE.MathUtils.clamp(
+          this.playerPos.z + Math.cos(this.playerHeading) * stepDist,
+          isParis ? -520 : isShanghai ? SHANGHAI_BOUNDS.minZ : -46,
+          isParis ? 1500 : isShanghai ? SHANGHAI_BOUNDS.maxZ : 48
+        );
+        const resolved = this.builtBiome.resolveMovement(
+          this.playerPos.x,
+          this.playerPos.z,
+          candidateX,
+          candidateZ,
+          0.95,
+          supportY
+        );
+        const nextGroundY = this.builtBiome.getGroundHeight(resolved.x, resolved.z, supportY);
+        const isWaterHazard = !isParis && nextGroundY < this.destination.waterLevel - 0.15;
+        if (!isWaterHazard) {
+          const moved = Math.hypot(resolved.x - this.playerPos.x, resolved.z - this.playerPos.z);
+          if (moved < Math.abs(stepDist) * 0.25) {
+            this.vehicleVelocity *= 0.35; // soft bump deceleration on curb/wall
+          }
+          this.playerPos.x = resolved.x;
+          this.playerPos.z = resolved.z;
+        } else {
+          this.vehicleVelocity = 0;
+        }
+      }
+      groundY = this.builtBiome.getGroundHeight(this.playerPos.x, this.playerPos.z, supportY);
+      this.playerPos.y = groundY;
+      this.resetJump();
+    } else if (
       this.aboardSeineBoat &&
       (this.destination.id === 'louvre' || this.destination.id === 'shanghai')
     ) {
@@ -2204,6 +2713,23 @@ export class OpenWorldController {
       this.bikeMesh.frontWheel.rotation.x += wheelSpin;
       this.bikeMesh.rearWheel.rotation.x += wheelSpin;
     }
+    if (this.vehicleMode === 'car' && this.carMesh) {
+      const spin = (this.vehicleVelocity / 0.34) * dt;
+      this.carMesh.frontWheelL.rotation.x += spin;
+      this.carMesh.frontWheelR.rotation.x += spin;
+      this.carMesh.rearWheelL.rotation.x += spin;
+      this.carMesh.rearWheelR.rotation.x += spin;
+      const steerAngle = -this.steerVisual * 0.42;
+      this.carMesh.steerPivotL.rotation.y = steerAngle;
+      this.carMesh.steerPivotR.rotation.y = steerAngle;
+      this.carMesh.headlightMat.emissiveIntensity = 0.6 + nightFactor * 2.2;
+      this.carMesh.taillightMat.emissiveIntensity = forwardInput < -0.1 ? 2.4 : 0.65 + nightFactor * 1.2;
+    }
+    if (this.vehicleMode === 'heli' && this.heliMesh) {
+      this.heliMesh.mainRotor.rotation.y += dt * 26;
+      this.heliMesh.tailRotor.rotation.x += dt * 36;
+      this.heliMesh.strobeMat.emissiveIntensity = Math.sin(elapsed * 9) > 0.6 ? 3.2 : 0.25;
+    }
 
     if (this.localChatTimer > 0) {
       this.localChatTimer -= dt;
@@ -2214,6 +2740,19 @@ export class OpenWorldController {
 
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.root.rotation.y = this.playerHeading;
+    if (this.vehicleMode === 'heli') {
+      const targetPitch = THREE.MathUtils.clamp((this.vehicleVelocity / 36) * 0.22, -0.18, 0.24);
+      const targetRoll = THREE.MathUtils.clamp(-this.steerVisual * 0.28, -0.32, 0.32);
+      this.playerRig.root.rotation.x = THREE.MathUtils.lerp(this.playerRig.root.rotation.x, targetPitch, Math.min(1, dt * 6));
+      this.playerRig.root.rotation.z = THREE.MathUtils.lerp(this.playerRig.root.rotation.z, targetRoll, Math.min(1, dt * 6));
+    } else if (this.vehicleMode === 'car') {
+      const turnRoll = THREE.MathUtils.clamp(this.steerVisual * (this.vehicleVelocity / 26) * 0.055, -0.06, 0.06);
+      this.playerRig.root.rotation.x = 0;
+      this.playerRig.root.rotation.z = THREE.MathUtils.lerp(this.playerRig.root.rotation.z, turnRoll, Math.min(1, dt * 8));
+    } else {
+      this.playerRig.root.rotation.x = 0;
+      this.playerRig.root.rotation.z = 0;
+    }
     const nightUrban = isIndoors ? 0 : (1 - dayFactor) * (0.35 + 0.65 * urbanGlow);
     setHumanNightFill(nightUrban);
     const activeSeatHeight = this.activeBoatSeat?.seatHeight ?? this.activeWorldSeat?.seatHeight;
@@ -2223,14 +2762,54 @@ export class OpenWorldController {
       this.currentSpeed,
       dt,
       elapsed,
-      this.airHeight,
+      this.vehicleMode === 'heli' || this.passengerOfPeerKey ? 0 : this.airHeight,
       this.ridingBike,
-      activeSeatHeight
+      activeSeatHeight,
+      this.vehicleMode === 'car' || this.vehicleMode === 'heli',
+      this.holdingCoffee,
+      this.steerVisual
     );
 
     this.updatePeersFrame(dt, elapsed);
 
+    // Update GTA Timed Checkpoint Rings & Synchronized Fireworks/Sparkle Show
+    const ringTick = this.ringChallenge.update(dt, elapsed, this.playerPos.x, this.playerPos.y, this.playerPos.z);
+    const spectacleTick = this.spectacleShow.update(dt, this.destination.id, this.playerPos.x, this.playerPos.z);
+
     this.builtBiome.visit?.(this.playerPos.x, groundY, this.playerPos.z, this.economy);
+
+    // GTA Cinematic Camera Mode: smooth auto-sweeping dramatic angles (orbital hero, low upward, side dolly, aerial)
+    if (this.cinematicCamera && !this.firstPerson && this.tripod === null) {
+      const cineT = elapsed - this.cinematicStartedAt;
+      const shot = Math.floor(cineT / 7.5) % 4;
+      const distBase = this.vehicleMode === 'heli' ? 14.5 : this.vehicleMode === 'car' ? 8.2 : this.aboardSeineBoat ? 7.8 : 5.4;
+      let targetYaw = this.playerHeading + Math.PI + Math.sin(cineT * 0.28) * 1.3;
+      let targetPitch = 0.16;
+      let targetDist = distBase;
+      if (shot === 1) {
+        // Low dramatic upward angle framing architecture & skyline
+        targetYaw = this.playerHeading + Math.PI * 0.72 + cineT * 0.08;
+        targetPitch = -0.14;
+        targetDist = distBase * 0.88;
+      } else if (shot === 2) {
+        // Parallel side tracking dolly
+        targetYaw = this.playerHeading + Math.PI * 0.5;
+        targetPitch = 0.08;
+        targetDist = distBase * 1.05;
+      } else if (shot === 3) {
+        // Sweeping elevated aerial shot
+        targetYaw = this.playerHeading + Math.PI - 0.55 + Math.cos(cineT * 0.22) * 0.5;
+        targetPitch = 0.34;
+        targetDist = distBase * 1.28;
+      }
+      let dy = targetYaw - this.camYaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      this.camYaw += dy * Math.min(1, dt * 1.9);
+      this.camPitch = THREE.MathUtils.lerp(this.camPitch, targetPitch, Math.min(1, dt * 1.8));
+      this.camDistance = THREE.MathUtils.lerp(this.camDistance, targetDist, Math.min(1, dt * 1.6));
+    }
+
     const isPortrait = this.camera.aspect < 0.85;
     const closeZoomT = THREE.MathUtils.clamp((3.8 - this.liveCamDist) / 1.8, 0, 1);
     const standingFocusY =
@@ -2240,7 +2819,7 @@ export class OpenWorldController {
         ? 0.92
         : THREE.MathUtils.lerp(isPortrait ? 1.08 : 1.22, 1.44, closeZoomT);
     const lookHeight = this.pose === 'sit' ? 0.98 : this.firstPerson ? 1.48 : standingFocusY;
-    const focusPoint = new THREE.Vector3(
+    const focusPoint = _focusPoint.set(
       this.playerPos.x,
       this.playerPos.y + lookHeight - (this.firstPerson ? 0 : 0.65 * Math.min(0.84, this.airHeight)),
       this.playerPos.z
@@ -2257,19 +2836,19 @@ export class OpenWorldController {
           }
         }
         if (offset > 0) {
-          const shoulder = focusPoint.clone();
-          shoulder.x += Math.cos(this.camYaw) * offset;
-          shoulder.z -= Math.sin(this.camYaw) * offset;
-          focusPoint.copy(this.builtBiome.clipCameraRay(focusPoint, shoulder));
+          _shoulderTmp.copy(focusPoint);
+          _shoulderTmp.x += Math.cos(this.camYaw) * offset;
+          _shoulderTmp.z -= Math.sin(this.camYaw) * offset;
+          focusPoint.copy(this.builtBiome.clipCameraRay(focusPoint, _shoulderTmp));
         }
-      } else {
+      } else if (this.vehicleMode === 'none') {
         // Subtle outdoor cinematic over-the-shoulder travel framing (0.18m right-shoulder bias)
         const outdoorShoulder = 0.18 * THREE.MathUtils.smoothstep(this.liveCamDist, 1.65, 3.1);
         if (outdoorShoulder > 0.005) {
-          const shoulder = focusPoint.clone();
-          shoulder.x += Math.cos(this.camYaw) * outdoorShoulder;
-          shoulder.z -= Math.sin(this.camYaw) * outdoorShoulder;
-          focusPoint.copy(this.builtBiome.clipCameraRay(focusPoint, shoulder));
+          _shoulderTmp.copy(focusPoint);
+          _shoulderTmp.x += Math.cos(this.camYaw) * outdoorShoulder;
+          _shoulderTmp.z -= Math.sin(this.camYaw) * outdoorShoulder;
+          focusPoint.copy(this.builtBiome.clipCameraRay(focusPoint, _shoulderTmp));
         }
       }
     }
@@ -2305,14 +2884,14 @@ export class OpenWorldController {
       pitch-=slope*THREE.MathUtils.smoothstep(-Math.sin(this.camYaw),.6,1)*(this.firstPerson?.37:.21)
         *(1-THREE.MathUtils.smoothstep(Math.abs(pitch),.05,.18));
     }
-    const rayDir = new THREE.Vector3(
+    const rayDir = _rayDir.set(
       Math.sin(this.camYaw) * Math.cos(pitch),
       Math.sin(pitch),
       Math.cos(this.camYaw) * Math.cos(pitch)
     ).normalize();
 
-    const probeCam = focusPoint.clone().addScaledVector(rayDir, maxTargetDist);
-    const safeProbe = this.firstPerson?probeCam:this.builtBiome.clipCameraRay(focusPoint, probeCam);
+    const probeCam = _probeCam.copy(focusPoint).addScaledVector(rayDir, maxTargetDist);
+    const safeProbe = this.firstPerson || this.vehicleMode === 'heli' ? probeCam : this.builtBiome.clipCameraRay(focusPoint, probeCam);
     const maxSafeDist = Math.max(0.75, focusPoint.distanceTo(safeProbe));
 
     // Instant pull-in when wall/doorway obstructs; smooth ease-out when clear (NEVER lerps across solid walls!)
@@ -2322,10 +2901,10 @@ export class OpenWorldController {
       this.liveCamDist = THREE.MathUtils.lerp(this.liveCamDist, maxSafeDist, Math.min(1, dt * 7));
     }
 
-    const finalDesired = this.firstPerson?probeCam:this.builtBiome.clipCameraRay(
-      focusPoint,
-      focusPoint.clone().addScaledVector(rayDir, this.liveCamDist)
-    );
+    const desiredRaw = _shoulderTmp.copy(focusPoint).addScaledVector(rayDir, this.liveCamDist);
+    const finalDesired = this.firstPerson || this.vehicleMode === 'heli'
+      ? desiredRaw
+      : this.builtBiome.clipCameraRay(focusPoint, desiredRaw);
     const camGround = this.builtBiome.getGroundHeight(
       finalDesired.x,
       finalDesired.z,
@@ -2390,24 +2969,26 @@ export class OpenWorldController {
     this.camera.up.set(0, 1, 0);
     if (skyLookT > 0.01) {
       // Smoothly aim straight up into the sky / monument crown when looking steeply upward in 3rd-person
-      const skyAim = finalDesired.clone().addScaledVector(rayDir, -14);
-      const lookTarget = focusPoint.clone().lerp(skyAim, skyLookT);
-      this.camera.lookAt(lookTarget);
+      _skyAim.copy(finalDesired).addScaledVector(rayDir, -14);
+      _lookTarget.copy(focusPoint).lerp(_skyAim, skyLookT);
+      this.camera.lookAt(_lookTarget);
     } else {
       this.camera.lookAt(focusPoint);
     }
     if(this.firstPerson){
       this.camera.position.copy(focusPoint);this.camera.position.y+=.18;
-      this.camera.lookAt(this.camera.position.clone().sub(rayDir));
+      _lookTarget.copy(this.camera.position).sub(rayDir);
+      this.camera.lookAt(_lookTarget);
     }
 
     const closeView = inLouvre ? immersion(this.playerPos) : 0;
     if (!this.firstPerson && closeView > 0) {
       // Leave the orbit settings intact. Looking through heads breaks the illusion of a crowd.
-      const eye = this.playerPos.clone();
-      eye.y += lookHeight + 0.18;
-      this.camera.position.lerp(eye, closeView);
-      this.camera.lookAt(this.camera.position.clone().sub(rayDir));
+      _eyeTmp.copy(this.playerPos);
+      _eyeTmp.y += lookHeight + 0.18;
+      this.camera.position.lerp(_eyeTmp, closeView);
+      _lookTarget.copy(this.camera.position).sub(rayDir);
+      this.camera.lookAt(_lookTarget);
     }
     if (this.tripod !== null) {
       // Lock the lens to accessible floor space. A high camera must not
@@ -2415,7 +2996,8 @@ export class OpenWorldController {
       const height = Math.min(this.tripod, closeView>0 ? 1.62 : 2.45,
         (indoorCeiling??Infinity)-groundY-.24);
       this.camera.position.set(this.playerPos.x,groundY+Math.max(.52,height),this.playerPos.z);
-      this.camera.lookAt(this.camera.position.clone().sub(rayDir));
+      _lookTarget.copy(this.camera.position).sub(rayDir);
+      this.camera.lookAt(_lookTarget);
     }
     this.playerRig.root.visible =
       this.tripod === null &&
@@ -2500,8 +3082,32 @@ export class OpenWorldController {
       groundY
     );
 
+    // Detect nearby peer vehicle for multiplayer co-riding
+    this.nearbyRidePeer = null;
+    if (!this.passengerOfPeerKey && this.vehicleMode === 'none' && !this.aboardSeineBoat) {
+      let bestRideD = 7.5;
+      for (const [k, entry] of this.peerRigs.entries()) {
+        if (entry.vehicle !== 'car' && entry.vehicle !== 'heli') continue;
+        const d = Math.hypot(
+          entry.rig.root.position.x - this.playerPos.x,
+          entry.rig.root.position.y - this.playerPos.y,
+          entry.rig.root.position.z - this.playerPos.z
+        );
+        if (d < bestRideD) {
+          bestRideD = d;
+          this.nearbyRidePeer = { key: k, name: entry.name, vehicle: entry.vehicle };
+        }
+      }
+    }
+
     // Detect nearby interactive chair/bench for proximity sit prompt
-    if (this.activeBoatSeat || this.activeWorldSeat || this.pose === 'sit' || this.ridingBike) {
+    if (
+      this.activeBoatSeat ||
+      this.activeWorldSeat ||
+      this.pose === 'sit' ||
+      this.vehicleMode !== 'none' ||
+      this.passengerOfPeerKey
+    ) {
       this.nearbySeatLabel = null;
     } else if (this.aboardSeineBoat) {
       this.nearbySeatLabel = findNearestBoatSeat(this.boatWalk, 3.2)?.label ?? null;
@@ -2510,6 +3116,12 @@ export class OpenWorldController {
         this.builtBiome.findNearestSeat?.(this.playerPos.x, this.playerPos.y, this.playerPos.z, 2.6)
           ?.label ?? null;
     }
+
+    const driverPeer = this.passengerOfPeerKey ? this.peerRigs.get(this.passengerOfPeerKey) : null;
+    const passengerOfPeer =
+      driverPeer && (driverPeer.vehicle === 'car' || driverPeer.vehicle === 'heli')
+        ? { key: this.passengerOfPeerKey!, name: driverPeer.name, vehicle: driverPeer.vehicle }
+        : null;
 
     return {
       playerPos: [this.playerPos.x, this.playerPos.y, this.playerPos.z],
@@ -2523,11 +3135,23 @@ export class OpenWorldController {
       stepTriggered,
       isIndoors,
       ridingBike: this.ridingBike,
+      vehicleMode: this.vehicleMode,
       aboardSeineBoat: this.aboardSeineBoat,
       boatZone: this.aboardSeineBoat ? this.boatWalk.zone : '',
       nearbySeatLabel: this.nearbySeatLabel,
       seatedLabel: this.activeBoatSeat?.label ?? this.activeWorldSeat?.label ?? null,
+      holdingCoffee: this.holdingCoffee,
+      cinematicCamera: this.cinematicCamera,
       firstPerson: this.firstPerson,
+      nearbyRidePeer: this.nearbyRidePeer,
+      passengerOfPeer,
+      ringStatus: ringTick.status,
+      ringPassed: ringTick.passedCheckpoint,
+      ringFinished: ringTick.finished,
+      spectacleActive: this.spectacleShow.isActive(),
+      spectacleLabel: this.spectacleShow.getLabel(),
+      fireworkBurst: spectacleTick.burstTriggered,
+      spectacleAutoStarted: spectacleTick.autoStartedLabel,
     };
   }
 

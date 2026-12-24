@@ -136,6 +136,8 @@ function serializePeer(p) {
     rotY: p.rotY,
     speed: p.speed || 0,
     pose: p.pose,
+    vehicle: p.vehicle || 'none',
+    passengerOf: p.passengerOf || null,
     lat: p.lat,
     lng: p.lng,
     chatText: p.chatExpiresAt && p.chatExpiresAt > now ? p.chatText : '',
@@ -164,6 +166,8 @@ function upsertPeerRecord(sso, body) {
     rotY: Number(body.rotY || 0),
     speed: Number(body.speed || 0),
     pose: String(body.pose || 'idle').slice(0, 16),
+    vehicle: ['none', 'bike', 'car', 'heli'].includes(body.vehicle) ? body.vehicle : 'none',
+    passengerOf: typeof body.passengerOf === 'string' && body.passengerOf ? body.passengerOf.slice(0, 64) : null,
     lat: Number(body.lat || 0),
     lng: Number(body.lng || 0),
     chatText: prev && prev.chatExpiresAt > now ? prev.chatText : '',
@@ -522,6 +526,15 @@ wss.on('connection', (ws) => {
         if (chatItem) {
           broadcastToRoom(chatItem.roomCode, null, { type: 'chat', chat: chatItem });
         }
+      } else if (msg.type === 'spectacle') {
+        const landmarkId = String(msg.landmarkId || 'louvre').slice(0, 48);
+        broadcastToRoom(ws.roomCode, ws, {
+          type: 'spectacle',
+          landmarkId,
+          senderKey: `${ws.ssoUser.userId}:${ws.tabId}`,
+          senderName: String(msg.nickname || ws.ssoUser.name || '旅人').slice(0, 24),
+          ts: Date.now(),
+        });
       }
     } catch {
       // ignore malformed frame

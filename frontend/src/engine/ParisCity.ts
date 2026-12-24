@@ -49,7 +49,8 @@ export interface ParisCity {
   groundAt(x: number, z: number): number;
   findNearestSeat(x: number, z: number, maxDist?: number): WorldSeat | null;
   update(x: number, z: number, economy: boolean): void;
-  tick(dt: number, elapsed: number, share: number, local: boolean): void;
+  tick(dt: number, elapsed: number, share: number, local: boolean, raining?: boolean): void;
+  notifyPedestrians?(x: number, z: number, radius?: number): void;
   setNight(night: number): void;
   setSeason(season: SeasonId): void;
   dispose(): void;
@@ -1151,9 +1152,9 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
       viewerX = x; viewerZ = z;
       if (Math.abs(x - lastX) + Math.abs(z - lastZ) < 6 && economy === lastEconomy) return;
       lastX = x; lastZ = z; lastEconomy = economy;
-      const detailRange = economy ? 170 : small ? 230 : 360;
-      const farCut = economy ? 2100 : small ? 2400 : Infinity;
-      const shadowRange = economy || small ? 0 : 260;
+      const detailRange = economy ? 130 : small ? 185 : 270;
+      const farCut = economy ? 1500 : small ? 1850 : 2500;
+      const shadowRange = economy || small ? 0 : 115;
       for (const c of chunks) {
         const d = Math.hypot(c.cx - x, c.cz - z) - c.r;
         c.base.visible = d < farCut;
@@ -1189,12 +1190,15 @@ export function parseCity(raw: ArrayBuffer, mineral: T.Texture): ParisCity {
       lawnAccentMat.color.set(c.accent);
       fleckStrength.value = c.str;
     },
-    tick(dt, elapsed, share, local) {
+    tick(dt, elapsed, share, local, raining = false) {
       windClock.value = elapsed;
       const on = group.visible && Number.isFinite(lastX);
       const railSlots = tram?.tick(dt, viewerX, viewerZ, on, small || !!lastEconomy, local) ?? 0;
       traffic.tick(dt, viewerX, viewerZ, night.value, on, !!lastEconomy, share, local, railSlots);
-      walkersOnPavement.tick(dt, elapsed, lastX, lastZ, on && local);
+      walkersOnPavement.tick(dt, elapsed, lastX, lastZ, on && local, raining);
+    },
+    notifyPedestrians(x: number, z: number, radius = 15) {
+      walkersOnPavement.notifyGreet(x, z, radius);
     },
     dispose() {
       tram?.dispose();

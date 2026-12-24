@@ -300,7 +300,7 @@ export function buildParis(): BuiltWorldBiome {
       });
     }
     if (city.visible && (x < -100 || Math.abs(z) > 105)) garden.update(x, z);
-    if (city.visible) skylineBundle?.update(x, z, economy || limited);
+    if (city.visible) skylineBundle?.update(x, z, economy || limited, y);
     if (gallery.visible) {
       updateHalls ??= buildGalleries(gallery, mineral);
       nearbyPainting = updateHalls(x, y, z, economy || limited, clock);
@@ -403,17 +403,20 @@ export function buildParis(): BuiltWorldBiome {
         if (water(x, z + d) || water(x, z - d) || water(x + d, z) || water(x - d, z)) return d;
       return 40;
     },
+    notifyPedestrians: (x, z, radius = 15) => {
+      for (const { map } of districts) map?.notifyPedestrians?.(x, z, radius);
+    },
     applySeason: (season) => {
       lastSeason = season;
       garden.applySeason(season);
       skylineBundle?.applySeason(season);
       for (const { map } of districts) map?.setSeason(season);
     },
-    updateDynamic: (dt, elapsed, night, twilight) => {
+    updateDynamic: (dt, elapsed, night, twilight, raining = false) => {
       if (city.visible) {
         const central = districts[0].map, west = districts[1].map;
-        if (central?.group.visible) central.tick(dt, elapsed, 1 - westShare, westShare <= .5);
-        if (west?.group.visible) west.tick(dt, elapsed, westShare, westShare > .5);
+        if (central?.group.visible) central.tick(dt, elapsed, 1 - westShare, westShare <= .5, raining);
+        if (west?.group.visible) west.tick(dt, elapsed, westShare, westShare > .5, raining);
       }
       clock = reflections.clock.value = elapsed;
       if (Math.abs(night - lastNight) > 0.01) {

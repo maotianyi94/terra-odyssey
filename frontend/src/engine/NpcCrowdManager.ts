@@ -619,11 +619,19 @@ export class NpcCrowdManager {
         }
       }
 
+      const d2 = (ag.x - playerPos.x) ** 2 + (ag.z - playerPos.z) ** 2;
+      const rig = ag.rig;
+      if (!this.museum && d2 > 9025) {
+        // Beyond 95 m outdoors: keep hidden and skip skeleton/ground updates to save CPU & GPU
+        if (rig.root.visible) rig.root.visible = false;
+        continue;
+      }
+      if (!this.museum && !rig.root.visible && rig.ready) {
+        rig.root.visible = true;
+      }
       ag.y = biome.getGroundHeight(ag.x, ag.z, ag.y);
       ag.rig.root.position.set(ag.x, ag.y, ag.z);
       ag.rig.root.rotation.y = ag.heading;
-      const d2 = (ag.x - playerPos.x) ** 2 + (ag.z - playerPos.z) ** 2;
-      const rig = ag.rig;
       if (this.museum && camera) {
         const dx = ag.x - camera.position.x,
           dz = ag.z - camera.position.z;
@@ -646,7 +654,8 @@ export class NpcCrowdManager {
         if (!visible) continue;
       }
       ag.animationTime += dt;
-      if (!this.museum || d2 < 100 || ag.animationTime >= (d2 > 400 ? 0.1 : 0.05)) {
+      const animStep = d2 < 900 ? 0 : d2 < 3600 ? 0.055 : 0.11;
+      if (ag.animationTime >= animStep) {
         animateTravelerRig(rig, ag.pose, ag.speed, ag.animationTime, elapsed, 0);
         ag.animationTime = 0;
       }

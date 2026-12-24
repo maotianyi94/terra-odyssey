@@ -1,12 +1,15 @@
 import { paris, stops, type StopId } from './paris';
+import { DISNEY_POS, ORIENTAL_PEARL_POS } from './shanghai';
 
 export interface PhotoChallenge {
   id: string;
+  destinationId?: 'louvre' | 'shanghai';
   title: string;
   badge: string;
   desc: string;
   hint: string;
-  stopId: StopId;
+  stopId?: StopId;
+  coords?: [number, number, number];
   recommendedTime: number;
   check: (ctx: PhotoChallengeContext) => boolean;
 }
@@ -19,6 +22,8 @@ export interface PhotoChallengeContext {
   timeOfDay: number;
   aboardBoat: boolean;
   seated: boolean;
+  vehicleMode?: 'none' | 'bike' | 'car' | 'heli';
+  spectacleActive?: boolean;
 }
 
 const STORAGE_KEY = 'terra_photo_challenges_v1';
@@ -121,6 +126,7 @@ export const PHOTO_CHALLENGES: PhotoChallenge[] = [
   },
   {
     id: 'paris-moonlight',
+    destinationId: 'louvre',
     title: '光之城月夜天际线',
     badge: '夜色巴黎',
     desc: '20:30–04:30 在巴黎户外拍摄月色、城市光晕与璀璨夜景',
@@ -128,6 +134,67 @@ export const PHOTO_CHALLENGES: PhotoChallenge[] = [
     stopId: 'grandpalais',
     recommendedTime: 22.2,
     check: (c) => c.destinationId === 'louvre' && isHourBetween(c.timeOfDay, 20.5, 4.5),
+  },
+  {
+    id: 'paris-heli-aerial',
+    destinationId: 'louvre',
+    title: '巴黎低空直升机航拍',
+    badge: '低空飞行',
+    desc: '驾驶巴黎观光直升机升空至 35m 以上，航拍历史轴线或塞纳河',
+    hint: '点击「观光直升机」起飞升空并打开相机拍照',
+    stopId: 'concorde',
+    recommendedTime: 17.8,
+    check: (c) => c.destinationId === 'louvre' && c.vehicleMode === 'heli' && c.y > 30,
+  },
+  {
+    id: 'shanghai-bund-sunset',
+    destinationId: 'shanghai',
+    title: '外滩金色黄昏倒影',
+    badge: '魔都黄金时',
+    desc: '17:00–20:30 在上海外滩江景长椅或万国建筑群前拍下浦东日落',
+    hint: '在上海外滩沿江步道或江景长椅入座，将时刻调至 18:15 拍照',
+    coords: [-202, 1.85, 10],
+    recommendedTime: 18.2,
+    check: (c) =>
+      c.destinationId === 'shanghai' &&
+      isHourBetween(c.timeOfDay, 17, 20.5) &&
+      c.x <= -180 &&
+      c.x >= -300,
+  },
+  {
+    id: 'shanghai-pearl-skywalk',
+    destinationId: 'shanghai',
+    title: '东方明珠 259m 云端悬廊',
+    badge: '魔都之巅',
+    desc: '登上东方明珠 259m 悬空玻璃观光廊或驾驶直升机飞抵 160m 以上航拍陆家嘴',
+    hint: '点击「登259m悬空廊」或驾驶观光直升机升空至东方明珠高空拍照',
+    coords: [ORIENTAL_PEARL_POS.x - 19, ORIENTAL_PEARL_POS.skywalkY, ORIENTAL_PEARL_POS.z],
+    recommendedTime: 19.8,
+    check: (c) => c.destinationId === 'shanghai' && c.y > 150,
+  },
+  {
+    id: 'shanghai-huangpu-cruise',
+    destinationId: 'shanghai',
+    title: '黄浦江游轮两岸霓虹',
+    badge: '浦江夜游',
+    desc: '登上黄浦江双层观光游轮，在甲板或玻璃舱拍下浦西外滩与浦东摩天楼',
+    hint: '在上海点击「登黄浦江游轮」并拍照留念',
+    coords: [0, 0, 0],
+    recommendedTime: 20.5,
+    check: (c) => c.destinationId === 'shanghai' && c.aboardBoat,
+  },
+  {
+    id: 'shanghai-disney-castle',
+    destinationId: 'shanghai',
+    title: '奇幻童话城堡烟花夜',
+    badge: '星梦奇缘',
+    desc: '前往上海迪士尼奇幻童话城堡广场（触发烟花秀或夜景拍摄更佳）',
+    hint: '前往上海迪士尼城堡前广场，可点击「烟花秀」后按下快门',
+    coords: [DISNEY_POS.castleX, 1.5, DISNEY_POS.castleZ + 32],
+    recommendedTime: 21.0,
+    check: (c) =>
+      c.destinationId === 'shanghai' &&
+      Math.hypot(c.x - DISNEY_POS.castleX, c.z - DISNEY_POS.castleZ) < 220,
   },
 ];
 

@@ -191,6 +191,8 @@ export interface PeerTraveler {
   rotY: number;
   speed?: number;
   pose: TravelerPose;
+  vehicle?: 'none' | 'bike' | 'car' | 'heli';
+  passengerOf?: string | null;
   lat: number;
   lng: number;
   chatText?: string;

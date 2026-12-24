@@ -17,7 +17,7 @@ import { buildParisStreetLife } from './ParisStreetLife';
 
 export interface BuiltParisSkylineBundle {
   seats: WorldSeat[];
-  update(x: number, z: number, economy?: boolean): void;
+  update(x: number, z: number, economy?: boolean, y?: number): void;
   tick(elapsed: number): void;
   setNight(night: number): void;
   applySeason(season: SeasonId): void;
@@ -55,9 +55,16 @@ export function buildParisSkylineBundle(
 
   return {
     seats: [...squares.seats, ...streetLife.seats],
-    update(x: number, z: number, economy = false) {
+    update(x: number, z: number, economy = false, y = 0) {
       arc.update(x, z);
       streetLife.update(x, z, economy);
+      const aerial = y > 16;
+      // Distance-cull heavy district landmark clusters (saves >500 draw calls & >500K tris at street level!)
+      const insideCentralCore = !aerial && x > -2050 && x < 260 && z > -320 && z < 640;
+      panorama.setOuterRingVisible(!insideCentralCore);
+      eastParis.group.visible = aerial || x > -260;
+      landmarks.group.visible = aerial || Math.hypot(x + 1750, z - 450) < (economy ? 1300 : 1850);
+      squares.group.visible = aerial || Math.hypot(x + 900, z) < (economy ? 1150 : 1600);
     },
     tick(elapsed: number) {
       arc.tick(elapsed);

@@ -17,24 +17,32 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   Armchair,
+  ArrowDown,
+  ArrowUp,
   ArrowUpFromLine,
   Bike,
   Camera,
+  Car,
   ChevronDown,
   Cloud,
+  Coffee,
   Compass,
   Eye,
   EyeOff,
+  Film,
+  Flag,
   Flower2,
   Globe,
   Hand,
   Leaf,
   MapPin,
+  Megaphone,
   MessageCircle,
   Moon,
   MousePointer,
   Navigation,
   Plane,
+  Radio,
   Ship,
   SlidersHorizontal,
   Snowflake,
@@ -70,6 +78,9 @@ import { LouvreFloorTag } from './engine/LouvreAuthenticReplica';
 import { OpenWorldController, prepareOtherWorlds, type ParisWeather } from './engine/OpenWorldScene';
 import { CinematicPostPipeline } from './engine/CinematicPostPipeline';
 import { AmbientAudioEngine } from './engine/ambientAudio';
+import { CityRadioEngine, RADIO_STATIONS, type RadioStationId } from './engine/CityRadio';
+import type { PlayerVehicleMode } from './engine/PlayerVehicles';
+import { loadRingBestTimes, RING_COURSES, type RingChallengeStatus } from './engine/RingChallenge';
 import { CulturalGuideOverlay } from './components/CulturalGuideOverlay';
 import { LouvreFloorMapWidget } from './components/LouvreFloorMapWidget';
 import { ScenicRadarMapWidget } from './components/ScenicRadarMapWidget';
@@ -412,6 +423,7 @@ function Journey() {
   const [webglLost, setWebglLost] = useState(false);
   const [bootReady, setBootReady] = useState(false);
   const audioRef = useRef<AmbientAudioEngine>(new AmbientAudioEngine());
+  const radioRef = useRef<CityRadioEngine>(new CityRadioEngine());
   const keysRef = useRef<Set<string>>(new Set());
   const joystickRef = useRef<JoystickVector>({ x: 0, y: 0, active: false });
   const tabIdRef = useRef<string>(`tab_${Math.random().toString(36).slice(2, 9)}`);
@@ -422,6 +434,8 @@ function Journey() {
     rotY: origin.spawnHeading,
     speed: 0,
     pose: 'idle' as TravelerPose,
+    vehicle: 'none' as PlayerVehicleMode,
+    passengerOf: null as string | null,
   });
   const wsRef = useRef<WebSocket | null>(null);
   const lastChatIdRef = useRef<number>(0);
@@ -464,6 +478,29 @@ function Journey() {
   const [hoveredArtTitle, setHoveredArtTitle] = useState<string | null>(null);
   const [isIndoors, setIsIndoors] = useState<boolean>(false);
   const [ridingBike, setRidingBike] = useState<boolean>(false);
+  const [vehicleMode, setVehicleMode] = useState<PlayerVehicleMode>('none');
+  const [holdingCoffee, setHoldingCoffee] = useState<boolean>(false);
+  const [cinematicCamera, setCinematicCamera] = useState<boolean>(false);
+  const [radioStation, setRadioStation] = useState<RadioStationId>('off');
+  const [radioMenuOpen, setRadioMenuOpen] = useState<boolean>(false);
+  const [ringMenuOpen, setRingMenuOpen] = useState<boolean>(false);
+  const [ringStatus, setRingStatus] = useState<RingChallengeStatus | null>(null);
+  const [nearbyRidePeer, setNearbyRidePeer] = useState<{
+    key: string;
+    name: string;
+    vehicle: 'car' | 'heli';
+  } | null>(null);
+  const nearbyRidePeerRef = useRef(nearbyRidePeer);
+  nearbyRidePeerRef.current = nearbyRidePeer;
+  const [passengerOfPeer, setPassengerOfPeer] = useState<{
+    key: string;
+    name: string;
+    vehicle: 'car' | 'heli';
+  } | null>(null);
+  const passengerOfPeerRef = useRef(passengerOfPeer);
+  passengerOfPeerRef.current = passengerOfPeer;
+  const [spectacleActive, setSpectacleActive] = useState<boolean>(false);
+  const [spectacleLabel, setSpectacleLabel] = useState<string>('');
   const [aboardBoat, setAboardBoat] = useState<boolean>(false);
   const [boatZone, setBoatZone] = useState<string>('');
   const [nearbySeatLabel, setNearbySeatLabel] = useState<string | null>(null);
@@ -930,6 +967,7 @@ function Journey() {
     if (!ctrl.ridingBike && stateRef.current.mode === 'world') {
       const next = ctrl.toggleBicycle();
       setRidingBike(next);
+      setVehicleMode(ctrl.vehicleMode);
       if (next) {
         showToast(
           destId === 'shanghai'
@@ -947,8 +985,126 @@ function Journey() {
     }
     const next = ctrl.toggleBicycle();
     setRidingBike(next);
+    setVehicleMode(ctrl.vehicleMode);
     showToast('已停靠单车，恢复步行漫游');
   }, [showToast]);
+
+  const handleSetVehicleMode = useCallback(
+    (nextMode: PlayerVehicleMode) => {
+      const ctrl = worldCtrlRef.current;
+      const destId = stateRef.current.destination.id;
+      if (!ctrl || (destId !== 'louvre' && destId !== 'shanghai')) return;
+      const actual = ctrl.setVehicleMode(nextMode);
+      setVehicleMode(actual);
+      setRidingBike(ctrl.ridingBike);
+      if (actual !== nextMode) {
+        showToast('请在户外开阔区域或街道召唤载具（室内展厅与塔顶暂不可用）');
+        return;
+      }
+      if (nextMode === 'car') {
+        showToast(
+          destId === 'shanghai'
+            ? '🚗 已坐进滨江敞篷跑车 · WASD 驾驶，空格按喇叭，V 切车内驾驶视角'
+            : '🚗 已坐进法式复古敞篷跑车 · WASD 巡游香榭丽舍，空格鸣笛吸引路人，V 切车内视角'
+        );
+      } else if (nextMode === 'heli') {
+        showToast('🚁 观光直升机已起飞 · WASD 飞行，空格爬升，Q/C 下降，360° 俯瞰全城！');
+      } else if (nextMode === 'none') {
+        showToast('已停稳载具并回到步行漫游');
+      }
+    },
+    [showToast]
+  );
+
+  const handleHonkHorn = useCallback(() => {
+    const ctrl = worldCtrlRef.current;
+    if (!ctrl || ctrl.vehicleMode !== 'car') return;
+    ctrl.honkVehicleHorn();
+    radioRef.current.playCarHorn();
+  }, []);
+
+  const handleToggleCinematic = useCallback(() => {
+    const ctrl = worldCtrlRef.current;
+    if (!ctrl) return;
+    const next = ctrl.toggleCinematicCamera();
+    setCinematicCamera(next);
+    showToast(
+      next
+        ? '🎬 已开启 GTA 电影漫游镜头（自动环绕俯拍 · 按 K 键或拖拽随时退出）'
+        : '已切回常规自由漫游视角'
+    );
+  }, [showToast]);
+
+  const handleSelectRadio = useCallback(
+    (stationId: RadioStationId) => {
+      radioRef.current.setStation(stationId);
+      setRadioStation(stationId);
+      setRadioMenuOpen(false);
+      const meta = RADIO_STATIONS.find((s) => s.id === stationId);
+      if (stationId === 'off') {
+        showToast('📻 城市电台已关闭');
+      } else if (meta) {
+        showToast(`📻 正在收听「${meta.name}」(${meta.freq}) · 按 J 快捷切台`);
+      }
+    },
+    [showToast]
+  );
+
+  const handleToggleCoffee = useCallback(() => {
+    const ctrl = worldCtrlRef.current;
+    if (!ctrl) return;
+    const holding = ctrl.toggleCoffee();
+    setHoldingCoffee(holding);
+    showToast(
+      holding
+        ? '☕ 手持一杯热拿铁 · 可边走边喝，或找把露天椅子坐下小憩'
+        : '已收起手冲咖啡杯'
+    );
+  }, [showToast]);
+
+  const handleStartRingCourse = useCallback(
+    (courseId: string) => {
+      const ctrl = worldCtrlRef.current;
+      if (!ctrl) return;
+      const course = ctrl.startRingChallenge(courseId);
+      setRingMenuOpen(false);
+      if (!course) {
+        showToast('当前城市暂无该穿环赛道');
+        return;
+      }
+      setVehicleMode(ctrl.vehicleMode);
+      setRidingBike(ctrl.ridingBike);
+      showToast(
+        `🏁 「${course.title}」开始！穿过全部 ${course.checkpoints.length} 道金色光环刷新纪录！`
+      );
+    },
+    [showToast]
+  );
+
+  const handleTriggerSpectacle = useCallback(() => {
+    const ctrl = worldCtrlRef.current;
+    if (!ctrl) return;
+    const st = stateRef.current;
+    if (st.timeOfDay > 6.5 && st.timeOfDay < 19.2) {
+      setTimeOfDay(21.2);
+    }
+    const label = ctrl.triggerSpectacleShow(38);
+    setSpectacleActive(true);
+    setSpectacleLabel(label);
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(
+        JSON.stringify({
+          type: 'spectacle',
+          tabId: tabIdRef.current,
+          roomCode: st.roomCode,
+          landmarkId: st.destination.id,
+          nickname: st.avatar.nickname,
+        })
+      );
+    }
+    showToast(`🎆 已同步开启「${label}」！全房好友可共赏奇观（每逢整点亦会自动点亮）`);
+  }, [setTimeOfDay, showToast]);
 
   const handleToggleSeineBoat = useCallback(() => {
     const ctrl = worldCtrlRef.current;
@@ -1072,23 +1228,50 @@ function Journey() {
   );
 
   const handleGoPhotoChallenge = useCallback(
-    (ch: PhotoChallenge) => {
-      const stop = parisStops[ch.stopId];
+    async (ch: PhotoChallenge) => {
+      if (ch.destinationId === 'shanghai' && stateRef.current.destination.id !== 'shanghai') {
+        const sh = WORLD_DESTINATIONS.find((d) => d.id === 'shanghai');
+        if (sh) {
+          const ok = await landRef.current(sh, 0);
+          if (!ok) return;
+        }
+      }
       if (ch.id === 'eiffel-summit') {
         handleGoEiffelDeck('2F');
-      } else if (ch.id === 'seine-cruise') {
+      } else if (ch.id === 'seine-cruise' || ch.id === 'shanghai-huangpu-cruise') {
         if (!aboardBoat) handleToggleSeineBoat();
-      } else {
+      } else if (ch.id === 'shanghai-pearl-skywalk') {
+        if (playerCoords[1] < 160) handleTogglePearlSkywalk();
+      } else if (ch.id === 'paris-heli-aerial') {
+        const stop = ch.stopId ? parisStops[ch.stopId] : parisStops.concorde;
+        worldCtrlRef.current?.teleportToCoords(stop.x, 2, stop.z, Math.PI * 0.15);
+        handleSetVehicleMode('heli');
+        setPlayerCoords([stop.x, 42, stop.z]);
+      } else if (ch.stopId) {
+        const stop = parisStops[ch.stopId];
         worldCtrlRef.current?.teleportToCoords(stop.x, parisLevels[stop.floor], stop.z, stop.heading);
         setPlayerCoords([stop.x, parisLevels[stop.floor], stop.z]);
         setPlayerRotY(stop.heading);
         setCurrentFloor(stop.floor);
+      } else if (ch.coords) {
+        const [cx, cy, cz] = ch.coords;
+        worldCtrlRef.current?.teleportToCoords(cx, cy, cz, 0);
+        setPlayerCoords([cx, cy, cz]);
       }
       setTimeOfDay(ch.recommendedTime);
       setCameraOpen(true);
       showToast(`📸 已就位「${ch.title}」推荐机位与时刻，按下快门完成挑战！`);
     },
-    [aboardBoat, handleGoEiffelDeck, handleToggleSeineBoat, setTimeOfDay, showToast]
+    [
+      aboardBoat,
+      handleGoEiffelDeck,
+      handleSetVehicleMode,
+      handleTogglePearlSkywalk,
+      handleToggleSeineBoat,
+      playerCoords,
+      setTimeOfDay,
+      showToast,
+    ]
   );
 
   const matchingPhotoChallenges = useMemo(
@@ -1101,8 +1284,10 @@ function Journey() {
         timeOfDay,
         aboardBoat,
         seated: Boolean(seatedLabel || pose === 'sit'),
+        vehicleMode,
+        spectacleActive,
       }),
-    [destination.id, playerCoords, timeOfDay, aboardBoat, seatedLabel, pose]
+    [destination.id, playerCoords, timeOfDay, aboardBoat, seatedLabel, pose, vehicleMode, spectacleActive]
   );
 
   const handlePhotoCaptured = useCallback(() => {
@@ -1114,6 +1299,8 @@ function Journey() {
       timeOfDay,
       aboardBoat,
       seated: Boolean(seatedLabel || pose === 'sit'),
+      vehicleMode,
+      spectacleActive,
     });
     if (hits.length === 0) return;
     setCompletedChallenges((prev) => {
@@ -1276,7 +1463,9 @@ function Journey() {
     renderer.setPixelRatio(budget.ratio(width, height, window.devicePixelRatio || 1));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     mount.innerHTML = '';
@@ -1353,6 +1542,8 @@ function Journey() {
 
     const onPointerDown = (e: PointerEvent) => {
       setCelestialMenuOpen(false);
+      setRadioMenuOpen(false);
+      setRingMenuOpen(false);
       pointers.set(e.pointerId, {
         x: e.clientX,
         y: e.clientY,
@@ -1528,6 +1719,7 @@ function Journey() {
 
     const stats = performanceRef.current;
     let submitted = false;
+    let shadowFrame = 0;
     worldCtrl.economy = budget.tier === 0;
     stats.tier = budget.tier;
     const animate = (now: number) => {
@@ -1596,11 +1788,44 @@ function Journey() {
           rotY: Number(frame.playerRotY.toFixed(3)),
           speed: Number(frame.playerSpeed.toFixed(2)),
           pose: frame.pose,
+          vehicle: frame.vehicleMode,
+          passengerOf: frame.passengerOfPeer?.key ?? null,
         };
+        // Throttled shadow-map refresh cuts GPU shadow pass cost by 50–67%
+        shadowFrame += 1;
+        const shadowCadence = budget.tier >= 2 ? 2 : 3;
+        if (shadowFrame <= 10 || shadowFrame % shadowCadence === 0) {
+          renderer.shadowMap.needsUpdate = true;
+        }
         postPipeline.render(worldCtrl.scene, worldCtrl.camera, budget.tier > 0);
         submitted = true;
         if (frame.stepTriggered) {
           audioRef.current.playFootstep(frame.pose === 'run');
+        }
+        radioRef.current.setRotorLevel(
+          frame.vehicleMode === 'heli' ? 0.52 + Math.min(0.45, frame.playerSpeed / 36) : 0
+        );
+        if (frame.ringPassed) {
+          radioRef.current.playRingChime(false);
+          showToast(
+            `🏁 穿过光环 (${frame.ringPassed.index}/${frame.ringPassed.total}) · ${frame.ringPassed.label}`
+          );
+        }
+        if (frame.ringFinished) {
+          radioRef.current.playRingChime(true);
+          const tStr = frame.ringFinished.timeSec.toFixed(1);
+          const bStr = frame.ringFinished.bestSec.toFixed(1);
+          showToast(
+            frame.ringFinished.isNewBest
+              ? `🏆 穿环新纪录！「${frame.ringFinished.course.title}」用时 ${tStr}s！`
+              : `🎉 完成「${frame.ringFinished.course.title}」用时 ${tStr}s（个人最佳 ${bStr}s）`
+          );
+        }
+        if (frame.fireworkBurst) {
+          radioRef.current.playFireworkBurst();
+        }
+        if (frame.spectacleAutoStarted) {
+          showToast(`✨ 整点奇观自动点亮：${frame.spectacleAutoStarted}！`);
         }
         audioRef.current.updateSpatialMix(
           st.destination.biomeType,
@@ -1611,40 +1836,67 @@ function Journey() {
         );
 
         uiSyncAccum += dt;
-        if (uiSyncAccum > 0.14) {
+        if (uiSyncAccum > 0.20) {
           uiSyncAccum = 0;
           const timeMin = Math.floor(nextTime * 60);
           if (timeMin !== lastUiTimeMin) {
             lastUiTimeMin = timeMin;
             setTimeOfDayState(nextTime);
           }
-          setPose(frame.pose);
-          setCurrentFloor(frame.floorTag);
+          setPose((prev) => (prev === frame.pose ? prev : frame.pose));
+          setCurrentFloor((prev) => (prev === frame.floorTag ? prev : frame.floorTag));
           const [px, py, pz] = frame.playerPos;
           if (
             Number.isNaN(lastUiPosX) ||
-            Math.hypot(px - lastUiPosX, py - lastUiPosY, pz - lastUiPosZ) > 0.05
+            Math.hypot(px - lastUiPosX, py - lastUiPosY, pz - lastUiPosZ) > 0.15
           ) {
             lastUiPosX = px;
             lastUiPosY = py;
             lastUiPosZ = pz;
             setPlayerCoords(frame.playerPos);
           }
-          if (Number.isNaN(lastUiRotY) || Math.abs(frame.playerRotY - lastUiRotY) > 0.015) {
+          if (Number.isNaN(lastUiRotY) || Math.abs(frame.playerRotY - lastUiRotY) > 0.04) {
             lastUiRotY = frame.playerRotY;
             setPlayerRotY(frame.playerRotY);
           }
-          setIsIndoors(frame.isIndoors);
-          setRidingBike(frame.ridingBike);
-          setAboardBoat(frame.aboardSeineBoat);
-          setBoatZone(frame.boatZone);
+          setIsIndoors((prev) => (prev === frame.isIndoors ? prev : frame.isIndoors));
+          setRidingBike((prev) => (prev === frame.ridingBike ? prev : frame.ridingBike));
+          setVehicleMode((prev) => (prev === frame.vehicleMode ? prev : frame.vehicleMode));
+          setHoldingCoffee((prev) => (prev === frame.holdingCoffee ? prev : frame.holdingCoffee));
+          setCinematicCamera((prev) =>
+            prev === frame.cinematicCamera ? prev : frame.cinematicCamera
+          );
+          setNearbyRidePeer((prev) =>
+            prev?.key === frame.nearbyRidePeer?.key &&
+            prev?.vehicle === frame.nearbyRidePeer?.vehicle
+              ? prev
+              : frame.nearbyRidePeer
+          );
+          setPassengerOfPeer((prev) =>
+            prev?.key === frame.passengerOfPeer?.key &&
+            prev?.vehicle === frame.passengerOfPeer?.vehicle
+              ? prev
+              : frame.passengerOfPeer
+          );
+          setRingStatus((prev) => {
+            if (!frame.ringStatus && !prev) return prev;
+            return frame.ringStatus;
+          });
+          setSpectacleActive((prev) =>
+            prev === frame.spectacleActive ? prev : frame.spectacleActive
+          );
+          setSpectacleLabel((prev) =>
+            prev === frame.spectacleLabel ? prev : frame.spectacleLabel
+          );
+          setAboardBoat((prev) => (prev === frame.aboardSeineBoat ? prev : frame.aboardSeineBoat));
+          setBoatZone((prev) => (prev === frame.boatZone ? prev : frame.boatZone));
           setNearbySeatLabel((prev) =>
             prev === frame.nearbySeatLabel ? prev : frame.nearbySeatLabel
           );
           setSeatedLabel((prev) =>
             prev === frame.seatedLabel ? prev : frame.seatedLabel
           );
-          setIsFirstPerson(frame.firstPerson);
+          setIsFirstPerson((prev) => (prev === frame.firstPerson ? prev : frame.firstPerson));
           setActiveHotspot((prev) =>
             prev?.id === frame.activeHotspot?.id ? prev : frame.activeHotspot
           );
@@ -1674,6 +1926,7 @@ function Journey() {
       window.removeEventListener('pointercancel', onPointerUp);
       dom.removeEventListener('wheel', onWheel);
       audioRef.current.stop();
+      radioRef.current.dispose();
       earthCtrlRef.current?.dispose();
       earthCtrlRef.current = null;
       worldCtrl.dispose();envRT.dispose();
@@ -1788,6 +2041,8 @@ function Journey() {
           setDrawerOpen(false);
           setMpOpen(false);
           setCelestialMenuOpen(false);
+          setRadioMenuOpen(false);
+          setRingMenuOpen(false);
           setDirectInspectArt(null);
           setWardrobeOpen(false);
         }
@@ -1796,11 +2051,20 @@ function Journey() {
       if (e.code === 'Space') {
         if (document.querySelector('.modal-backdrop, .louvre-floor-panel')) return;
         e.preventDefault();
-        if (e.repeat) return;
         if (stateRef.current.mode === 'earth') {
-          landBelow();
+          if (!e.repeat) landBelow();
+          return;
+        }
+        const ctrl = worldCtrlRef.current;
+        if (ctrl?.vehicleMode === 'heli') {
+          keysRef.current.add('Space');
+          return;
+        }
+        if (e.repeat) return;
+        if (ctrl?.vehicleMode === 'car') {
+          handleHonkHorn();
         } else {
-          worldCtrlRef.current?.requestJump();
+          ctrl?.requestJump();
         }
         return;
       }
@@ -1811,6 +2075,17 @@ function Journey() {
         ctrl?.togglePerspective();
         setIsFirstPerson(Boolean(ctrl?.isFirstPerson()));
         if(ctrl?.viewpoint.first)showToast('第一人称 · 滚轮或双指缩放查看细节');
+      } else if (e.code === 'KeyK' && !e.repeat && stateRef.current.mode === 'world') {
+        handleToggleCinematic();
+      } else if (e.code === 'KeyJ' && !e.repeat && stateRef.current.mode === 'world') {
+        const nextId = radioRef.current.cycleStation();
+        setRadioStation(nextId);
+        const meta = RADIO_STATIONS.find((s) => s.id === nextId);
+        showToast(
+          nextId === 'off'
+            ? '📻 城市电台已关闭'
+            : `📻 切台至「${meta?.name ?? nextId}」(${meta?.freq ?? ''})`
+        );
       } else if (
         e.code === 'KeyB' &&
         !e.repeat &&
@@ -1820,9 +2095,18 @@ function Journey() {
       ) {
         handleToggleBicycle();
       } else if (e.code === 'KeyF' && !e.repeat && stateRef.current.mode === 'world') {
-        const res = worldCtrlRef.current?.triggerPose('sit');
-        if (res?.seated && res.label) {
-          showToast(`已落座：${res.label} · 移动或按 F 起身`);
+        const ctrl = worldCtrlRef.current;
+        if (passengerOfPeerRef.current) {
+          ctrl?.exitPeerVehicle();
+          showToast('已从好友载具副驾下车');
+        } else if (nearbyRidePeerRef.current && ctrl?.boardPeerVehicle(nearbyRidePeerRef.current.key)) {
+          const p = nearbyRidePeerRef.current;
+          showToast(`🚗 已坐上 ${p.name} 的${p.vehicle === 'heli' ? '观光直升机' : '敞篷跑车'}副驾！按 F 下车`);
+        } else {
+          const res = ctrl?.triggerPose('sit');
+          if (res?.seated && res.label) {
+            showToast(`已落座：${res.label} · 移动或按 F 起身`);
+          }
         }
       } else if (e.code === 'KeyH' && !e.repeat && stateRef.current.mode === 'world') {
         worldCtrlRef.current?.triggerPose('wave');
@@ -1858,7 +2142,15 @@ function Journey() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [climbToEarthFlight, cycleMoveSpeedMultiplier, handleToggleBicycle, landBelow, showToast]);
+  }, [
+    climbToEarthFlight,
+    cycleMoveSpeedMultiplier,
+    handleHonkHorn,
+    handleToggleBicycle,
+    handleToggleCinematic,
+    landBelow,
+    showToast,
+  ]);
 
   const syncUrlRoomParam = useCallback((nextCode: string) => {
     try {
@@ -1982,6 +2274,18 @@ function Journey() {
               if (pc.roomCode === stateRef.current.roomCode) {
                 setRoomPostcards((prev) => [pc, ...prev.filter((p) => p.id !== pc.id)].slice(0, 24));
               }
+            } else if (msg.type === 'spectacle') {
+              if (
+                (!msg.landmarkId || msg.landmarkId === stateRef.current.destination.id) &&
+                (!msg.senderKey || !String(msg.senderKey).endsWith(':' + tabIdRef.current))
+              ) {
+                const label = worldCtrlRef.current?.triggerSpectacleShow(38);
+                if (label) {
+                  setSpectacleActive(true);
+                  setSpectacleLabel(label);
+                }
+                showToast(`🎆 ${msg.senderName || '好友'} 开启了全房烟花闪灯奇观！`);
+              }
             }
           } catch {
             // ignore
@@ -2019,7 +2323,7 @@ function Journey() {
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
       const st = stateRef.current;
       const m = liveMotionRef.current;
-      const hash = `${st.roomCode}|${st.mode}|${st.destination.id}|${m.x.toFixed(2)}|${m.y.toFixed(2)}|${m.z.toFixed(2)}|${m.rotY.toFixed(2)}|${m.pose}`;
+      const hash = `${st.roomCode}|${st.mode}|${st.destination.id}|${m.x.toFixed(2)}|${m.y.toFixed(2)}|${m.z.toFixed(2)}|${m.rotY.toFixed(2)}|${m.pose}|${m.vehicle}|${m.passengerOf ?? ''}`;
       if (hash === lastSentHash && lastSentAvatar === st.avatar) return;
       lastSentAvatar = st.avatar;
       lastSentHash = hash;
@@ -2039,6 +2343,8 @@ function Journey() {
           rotY: m.rotY,
           speed: m.speed,
           pose: m.pose,
+          vehicle: m.vehicle,
+          passengerOf: m.passengerOf,
           ...liveGeoAt(st.destination, m.x, m.z),
         })
       );
@@ -2101,6 +2407,8 @@ function Journey() {
             rotY: m.rotY,
             speed: m.speed,
             pose: m.pose,
+            vehicle: m.vehicle,
+            passengerOf: m.passengerOf,
             ...liveGeoAt(st.destination, m.x, m.z),
             timeOfDay: st.timeOfDay,
             season: st.season,
@@ -2654,6 +2962,37 @@ function Journey() {
         </div>
       )}
 
+      {/* Active Ring Checkpoint Challenge Live Timer Banner */}
+      {!pureView && !cameraOpen && ringStatus && mode === 'world' && (
+        <div className="hud-glass ring-hud-pill" role="status">
+          <Flag size={14} className="accent-icon" />
+          <span>
+            <strong>{ringStatus.title}</strong> ({ringStatus.checkpointIndex + 1}/
+            {ringStatus.totalCheckpoints}) · {ringStatus.nextLabel} <strong>{ringStatus.distanceM}m</strong>
+          </span>
+          <span className="ring-hud-timer">{ringStatus.elapsedSec.toFixed(1)}s</span>
+          <button
+            type="button"
+            className="mini-pill"
+            onClick={() => {
+              worldCtrlRef.current?.stopRingChallenge();
+              setRingStatus(null);
+              showToast('已退出限时穿环挑战');
+            }}
+          >
+            退出
+          </button>
+        </div>
+      )}
+
+      {/* Subtle Widescreen Film Letterbox when GTA Cinematic Camera is Active */}
+      {mode === 'world' && cinematicCamera && !cameraOpen && (
+        <>
+          <div className="cinema-letterbox-top" aria-hidden="true" />
+          <div className="cinema-letterbox-bottom" aria-hidden="true" />
+        </>
+      )}
+
       {/* Active Paris Outdoor Citywalk 3D Route Banner */}
       {!pureView && !cameraOpen && activeCitywalk && destination.id === 'louvre' && mode === 'world' && (() => {
         const stop = activeCitywalk.route.stops[activeCitywalk.stopIndex];
@@ -2993,84 +3332,368 @@ function Journey() {
             />
           )}
 
-          {/* Paris & Shanghai Mobility Action Bar */}
-          {!pureView && !cameraOpen && !anyUiOpen && destination.id === 'louvre' && !isIndoors && (
-            <ParisHudBar
-              ridingBike={ridingBike}
-              aboardBoat={aboardBoat}
-              boatZone={boatZone}
-              playerY={playerCoords[1]}
-              stampCount={parisStamps.length}
-              onToggleBike={handleToggleBicycle}
-              onToggleBoat={handleToggleSeineBoat}
-              onSelectBoatSpot={(spot) => worldCtrlRef.current?.setBoatViewSpot(spot)}
-              onGoEiffelDeck={handleGoEiffelDeck}
-              onOpenPassport={() => setPassportOpen(true)}
-            />
-          )}
-          {!pureView && !cameraOpen && !anyUiOpen && destination.id === 'shanghai' && !isIndoors && (
-            <div className="paris-mobility-bar" role="group" aria-label="上海水陆空立体漫游">
-              {!(playerCoords[1] > 160) && (
+          {/* Top-Right Stack: City Mobility (Bike / Convertible / Helicopter / Boat / Tower) + GTA Roaming Bar */}
+          {!pureView && !cameraOpen && !anyUiOpen && (
+            <div className="world-top-right-stack">
+              {destination.id === 'louvre' && !isIndoors && (
+                <ParisHudBar
+                  vehicleMode={vehicleMode}
+                  ridingBike={ridingBike}
+                  aboardBoat={aboardBoat}
+                  boatZone={boatZone}
+                  playerY={playerCoords[1]}
+                  stampCount={parisStamps.length}
+                  onToggleBike={handleToggleBicycle}
+                  onSetVehicleMode={handleSetVehicleMode}
+                  onHonkHorn={handleHonkHorn}
+                  onHeliVert={(dir) => worldCtrlRef.current?.setHeliVerticalInput(dir)}
+                  onToggleBoat={handleToggleSeineBoat}
+                  onSelectBoatSpot={(spot) => worldCtrlRef.current?.setBoatViewSpot(spot)}
+                  onGoEiffelDeck={handleGoEiffelDeck}
+                  onOpenPassport={() => setPassportOpen(true)}
+                />
+              )}
+
+              {destination.id === 'shanghai' && !isIndoors && (
+                <div className="paris-mobility-bar" role="group" aria-label="上海水陆空立体漫游">
+                  {!(playerCoords[1] > 160 && vehicleMode !== 'heli') && !aboardBoat && (
+                    <>
+                      <button
+                        type="button"
+                        className={`hud-glass mobility-chip ${ridingBike ? 'active' : ''}`}
+                        onClick={handleToggleBicycle}
+                        title="骑乘城市单车巡游外滩、新天地、陆家嘴与迪士尼迎宾大道 (B)"
+                      >
+                        <Bike size={14} />
+                        <span>{ridingBike ? '停靠单车' : '单车'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`hud-glass mobility-chip ${vehicleMode === 'car' ? 'active' : ''}`}
+                        onClick={() => handleSetVehicleMode(vehicleMode === 'car' ? 'none' : 'car')}
+                        title="驾驶滨江敞篷跑车，空格鸣笛，V 切车内驾驶视角"
+                      >
+                        <Car size={14} />
+                        <span>{vehicleMode === 'car' ? '下车' : '敞篷车'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`hud-glass mobility-chip ${vehicleMode === 'heli' ? 'active' : ''}`}
+                        onClick={() => handleSetVehicleMode(vehicleMode === 'heli' ? 'none' : 'heli')}
+                        title="起飞观光直升机，高空掠过外滩与东方明珠（空格爬升 · Q/C 下降）"
+                      >
+                        <Plane size={14} />
+                        <span>{vehicleMode === 'heli' ? '降落收机' : '直升机'}</span>
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className={`hud-glass mobility-chip ${aboardBoat ? 'active' : ''}`}
+                    onClick={handleToggleSeineBoat}
+                    title="登上黄浦江双层观光游轮"
+                  >
+                    <Ship size={14} />
+                    <span>{aboardBoat ? '下船' : '游轮'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`hud-glass mobility-chip ${playerCoords[1] > 160 && vehicleMode !== 'heli' ? 'active' : ''}`}
+                    onClick={handleTogglePearlSkywalk}
+                    title="乘东方明珠高速观光电梯直达259米全透明悬空玻璃观光廊"
+                  >
+                    <ArrowUpFromLine size={14} />
+                    <span>{playerCoords[1] > 160 && vehicleMode !== 'heli' ? '回地面' : '259m悬空廊'}</span>
+                  </button>
+
+                  {vehicleMode === 'car' && (
+                    <div
+                      className="boat-deck-bar"
+                      role="group"
+                      aria-label="敞篷车控制"
+                      style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}
+                    >
+                      <button
+                        type="button"
+                        className="hud-glass mobility-chip active"
+                        style={{ padding: '4px 10px', fontSize: 11 }}
+                        onClick={handleHonkHorn}
+                      >
+                        <Megaphone size={12} />
+                        <span>按喇叭 (Space)</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="hud-glass mobility-chip"
+                        style={{ padding: '4px 10px', fontSize: 11 }}
+                        onClick={() => handleSetVehicleMode('none')}
+                      >
+                        <span>停靠下车</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {vehicleMode === 'heli' && (
+                    <div
+                      className="boat-deck-bar"
+                      role="group"
+                      aria-label="直升机高度控制"
+                      style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}
+                    >
+                      <button
+                        type="button"
+                        className="hud-glass mobility-chip active"
+                        style={{ padding: '4px 10px', fontSize: 11 }}
+                        onPointerDown={() => worldCtrlRef.current?.setHeliVerticalInput(1)}
+                        onPointerUp={() => worldCtrlRef.current?.setHeliVerticalInput(0)}
+                        onPointerLeave={() => worldCtrlRef.current?.setHeliVerticalInput(0)}
+                        onPointerCancel={() => worldCtrlRef.current?.setHeliVerticalInput(0)}
+                      >
+                        <ArrowUp size={12} />
+                        <span>上升 (Space)</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="hud-glass mobility-chip"
+                        style={{ padding: '4px 10px', fontSize: 11 }}
+                        onPointerDown={() => worldCtrlRef.current?.setHeliVerticalInput(-1)}
+                        onPointerUp={() => worldCtrlRef.current?.setHeliVerticalInput(0)}
+                        onPointerLeave={() => worldCtrlRef.current?.setHeliVerticalInput(0)}
+                        onPointerCancel={() => worldCtrlRef.current?.setHeliVerticalInput(0)}
+                      >
+                        <ArrowDown size={12} />
+                        <span>下降 (Q)</span>
+                      </button>
+                      <span
+                        className="hud-glass mobility-chip"
+                        style={{ padding: '4px 9px', fontSize: 11, cursor: 'default' }}
+                      >
+                        高度 {Math.max(0, Math.round(playerCoords[1]))}m
+                      </span>
+                    </div>
+                  )}
+
+                  {aboardBoat && (
+                    <div
+                      className="boat-deck-bar"
+                      role="group"
+                      aria-label="游船观景层切换"
+                      style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}
+                    >
+                      {(
+                        [
+                          ['upper', '2F露台', '2F'],
+                          ['lower', '1F玻璃舱', '1F'],
+                          ['bow', '船头甲板', '船头'],
+                          ['stern', '船尾甲板', '船尾'],
+                        ] as const
+                      ).map(([spot, label, key]) => (
+                        <button
+                          key={spot}
+                          type="button"
+                          className={`hud-glass mobility-chip ${boatZone.includes(key) ? 'active' : ''}`}
+                          style={{ padding: '4px 9px', fontSize: 11 }}
+                          onClick={() => worldCtrlRef.current?.setBoatViewSpot(spot)}
+                        >
+                          <span>{label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* GTA Roaming Strip: City Radio / Cinema Camera / Handheld Coffee / Ring Races / Fireworks */}
+              <div className="gta-roam-bar" role="group" aria-label="城市电台、电影视角、道具与奇观">
                 <button
                   type="button"
-                  className={`hud-glass mobility-chip ${ridingBike ? 'active' : ''}`}
-                  onClick={handleToggleBicycle}
-                  title="骑乘城市单车高速跨过外白渡桥，巡游外滩、新天地、陆家嘴与迪士尼迎宾大道 (快捷键 B)"
+                  className={`hud-glass gta-chip ${radioStation !== 'off' ? 'active' : ''}`}
+                  onClick={() => {
+                    setRingMenuOpen(false);
+                    setRadioMenuOpen((v) => !v);
+                  }}
+                  title="打开 GTA 城市车载/漫游电台轮盘（快捷键 J 切台）"
                 >
-                  <Bike size={14} />
-                  <span>{ridingBike ? '停靠单车' : '骑单车游上海'}</span>
+                  <Radio size={13} />
+                  <span>
+                    {radioStation === 'off'
+                      ? '电台'
+                      : RADIO_STATIONS.find((s) => s.id === radioStation)?.name.slice(0, 4) ?? '电台'}
+                  </span>
                 </button>
-              )}
-              <button
-                type="button"
-                className={`hud-glass mobility-chip ${aboardBoat ? 'active' : ''}`}
-                onClick={handleToggleSeineBoat}
-                title="登上黄浦江双层观光游轮，在1F全景玻璃舱与2F江景露台饱览外滩与东方明珠"
-              >
-                <Ship size={14} />
-                <span>{aboardBoat ? '下船回江岸' : '登黄浦江游轮'}</span>
-              </button>
-              <button
-                type="button"
-                className={`hud-glass mobility-chip ${playerCoords[1] > 160 ? 'active' : ''}`}
-                onClick={handleTogglePearlSkywalk}
-                title="乘东方明珠高速观光电梯直达259米全透明悬空玻璃观光廊，360°高空俯瞰黄浦江两岸"
-              >
-                <ArrowUpFromLine size={14} />
-                <span>{playerCoords[1] > 160 ? '乘电梯回地面' : '登259m悬空廊'}</span>
-              </button>
-              {aboardBoat && (
-                <div
-                  className="boat-deck-bar"
-                  role="group"
-                  aria-label="游船观景层切换"
-                  style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}
+
+                <button
+                  type="button"
+                  className={`hud-glass gta-chip ${cinematicCamera ? 'warm-active' : ''}`}
+                  onClick={handleToggleCinematic}
+                  title="开启 GTA 电影自动环绕航拍镜头（快捷键 K）"
                 >
-                  {(
-                    [
-                      ['upper', '2F露台', '2F'],
-                      ['lower', '1F玻璃舱', '1F'],
-                      ['bow', '船头甲板', '船头'],
-                      ['stern', '船尾甲板', '船尾'],
-                    ] as const
-                  ).map(([spot, label, key]) => (
+                  <Film size={13} />
+                  <span>{cinematicCamera ? '电影镜中' : '电影镜'}</span>
+                </button>
+
+                {vehicleMode === 'none' && (
+                  <button
+                    type="button"
+                    className={`hud-glass gta-chip ${holdingCoffee ? 'warm-active' : ''}`}
+                    onClick={handleToggleCoffee}
+                    title="手持一杯法式热拿铁边走边喝，也可带到椅子上坐着小憩"
+                  >
+                    <Coffee size={13} />
+                    <span>{holdingCoffee ? '收起咖啡' : '拿铁'}</span>
+                  </button>
+                )}
+
+                {!isIndoors && (destination.id === 'louvre' || destination.id === 'shanghai') && (
+                  <button
+                    type="button"
+                    className={`hud-glass gta-chip ${ringStatus || ringMenuOpen ? 'warm-active' : ''}`}
+                    onClick={() => {
+                      setRadioMenuOpen(false);
+                      setRingMenuOpen((v) => !v);
+                    }}
+                    title="开启限时 3D 金色穿环挑战赛（自动召唤敞篷车或观光直升机）"
+                  >
+                    <Flag size={13} />
+                    <span>
+                      {ringStatus
+                        ? `穿环 ${ringStatus.checkpointIndex + 1}/${ringStatus.totalCheckpoints}`
+                        : '穿环赛'}
+                    </span>
+                  </button>
+                )}
+
+                {!isIndoors && (
+                  <button
+                    type="button"
+                    className={`hud-glass gta-chip ${spectacleActive ? 'warm-active' : ''}`}
+                    onClick={handleTriggerSpectacle}
+                    title="一键点亮埃菲尔铁塔整点钻石闪灯 / 全城同步盛大烟花秀（联机全房同步）"
+                  >
+                    <Sparkles size={13} />
+                    <span>{spectacleActive ? spectacleLabel.slice(0, 6) || '奇观绽放中' : '烟花秀'}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* City Radio Wheel Popover */}
+              {radioMenuOpen && (
+                <div className="hud-glass gta-popover-panel" role="menu" aria-label="城市电台选择">
+                  <div className="gta-popover-head">
+                    <span>📻 城市漫游电台 · 按 J 快捷切台</span>
                     <button
-                      key={spot}
                       type="button"
-                      className={`hud-glass mobility-chip ${boatZone.includes(key) ? 'active' : ''}`}
-                      style={{ padding: '4px 9px', fontSize: 11 }}
-                      onClick={() => worldCtrlRef.current?.setBoatViewSpot(spot)}
+                      className="mini-pill"
+                      onClick={() => setRadioMenuOpen(false)}
                     >
-                      <span>{label}</span>
+                      收起
                     </button>
-                  ))}
+                  </div>
+                  <div className="gta-popover-list">
+                    {RADIO_STATIONS.map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        className={`gta-popover-item ${radioStation === st.id ? 'active' : ''}`}
+                        onClick={() => handleSelectRadio(st.id)}
+                      >
+                        <div>
+                          <strong>{st.name}</strong>
+                          <small>{st.subtitle}</small>
+                        </div>
+                        <span className="gta-popover-badge">{st.freq}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Timed Ring Challenge Course Picker Popover */}
+              {ringMenuOpen && (
+                <div className="hud-glass gta-popover-panel" role="menu" aria-label="选择限时穿环挑战赛">
+                  <div className="gta-popover-head">
+                    <span>🏁 限时 3D 穿环挑战</span>
+                    <button
+                      type="button"
+                      className="mini-pill"
+                      onClick={() => setRingMenuOpen(false)}
+                    >
+                      收起
+                    </button>
+                  </div>
+                  <div className="gta-popover-list">
+                    {(() => {
+                      const bestMap = loadRingBestTimes();
+                      return RING_COURSES.filter((c) => c.destinationId === destination.id).map((course) => {
+                        const best = bestMap[course.id];
+                        return (
+                          <button
+                            key={course.id}
+                            type="button"
+                            className={`gta-popover-item ${ringStatus?.courseId === course.id ? 'active' : ''}`}
+                            onClick={() => handleStartRingCourse(course.id)}
+                          >
+                            <div>
+                              <strong>{course.title}</strong>
+                              <small>{course.subtitle}</small>
+                            </div>
+                            <span className="gta-popover-badge">
+                              {typeof best === 'number' ? `最佳 ${best.toFixed(1)}s` : `${course.checkpoints.length} 环`}
+                            </span>
+                          </button>
+                        );
+                      });
+                    })()}
+                  </div>
                 </div>
               )}
             </div>
           )}
 
+          {/* Multiplayer Co-Riding Prompt Pill (Priority over Chair Seating) */}
+          {!pureView && !cameraOpen && !anyUiOpen && (passengerOfPeer || nearbyRidePeer) && (
+            <button
+              type="button"
+              className={`hud-glass seat-prompt-pill ${passengerOfPeer ? 'is-seated' : ''}`}
+              onClick={() => {
+                const ctrl = worldCtrlRef.current;
+                if (!ctrl) return;
+                if (passengerOfPeer) {
+                  ctrl.exitPeerVehicle();
+                  showToast('已从好友载具副驾下车');
+                } else if (nearbyRidePeer && ctrl.boardPeerVehicle(nearbyRidePeer.key)) {
+                  showToast(
+                    `🚗 已坐上 ${nearbyRidePeer.name} 的${
+                      nearbyRidePeer.vehicle === 'heli' ? '观光直升机' : '敞篷跑车'
+                    }副驾！按 F 随时下车`
+                  );
+                }
+              }}
+            >
+              {passengerOfPeer?.vehicle === 'heli' || nearbyRidePeer?.vehicle === 'heli' ? (
+                <Plane size={14} className="accent-icon" />
+              ) : (
+                <Car size={14} className="accent-icon" />
+              )}
+              <span>
+                {passengerOfPeer
+                  ? `正搭乘 ${passengerOfPeer.name} 的${
+                      passengerOfPeer.vehicle === 'heli' ? '直升机' : '敞篷车'
+                    } · 按 F 下车`
+                  : `按 F 坐上 ${nearbyRidePeer?.name} 的${
+                      nearbyRidePeer?.vehicle === 'heli' ? '直升机' : '敞篷车'
+                    }副驾`}
+              </span>
+            </button>
+          )}
+
           {/* Interactive Chair / Bench Proximity & Seated Prompt Pill */}
-          {!pureView && !cameraOpen && !anyUiOpen && (nearbySeatLabel || seatedLabel) && (
+          {!pureView &&
+            !cameraOpen &&
+            !anyUiOpen &&
+            !passengerOfPeer &&
+            !nearbyRidePeer &&
+            (nearbySeatLabel || seatedLabel) && (
             <button
               type="button"
               className={`hud-glass seat-prompt-pill ${seatedLabel ? 'is-seated' : ''}`}
@@ -3110,8 +3733,8 @@ function Journey() {
               ) : (
                 <span>
                   点击3D画面开启<strong>鼠标自由视角</strong> · <strong>WASD</strong>移动 ·{' '}
-                  <strong>空格</strong>跳跃 · <strong>Shift</strong>冲刺 · <strong>R</strong>倍速({moveSpeedMult}x) · <strong>M</strong>切换地点 ·{' '}
-                  <strong>V</strong>第一人称 · <strong>G</strong>开飞机
+                  <strong>空格</strong>跳跃/鸣笛/爬升 · <strong>K</strong>电影镜 · <strong>J</strong>切电台 ·{' '}
+                  <strong>V</strong>视角 · <strong>M</strong>换地点
                 </span>
               )}
             </div>

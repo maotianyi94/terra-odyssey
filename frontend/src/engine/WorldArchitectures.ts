@@ -60,6 +60,7 @@ export interface BuiltWorldBiome {
   visit?: (x: number, y: number, z: number, economy?: boolean) => void;
   waterDistance?: (x:number,z:number)=>number;
   findNearestSeat?: (x: number, y: number, z: number, maxDist?: number) => WorldSeat | null;
+  notifyPedestrians?: (x: number, z: number, radius?: number) => void;
   getGroundHeight: (x: number, z: number, currentY?: number) => number;
   getFloorTag: (x: number, z: number, currentY?: number) => LouvreFloorTag;
   resolveMovement: (
@@ -77,7 +78,8 @@ export interface BuiltWorldBiome {
     dt: number,
     elapsed: number,
     nightFactor: number,
-    twilightFactor: number
+    twilightFactor: number,
+    raining?: boolean
   ) => void;
   dispose: () => void;
 }

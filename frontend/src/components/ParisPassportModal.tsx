@@ -378,7 +378,12 @@ export const ParisPassportModal: React.FC<ParisPassportModalProps> = ({
             >
               {PHOTO_CHALLENGES.map((ch) => {
                 const done = donePhoto.has(ch.id);
-                const stopMeta = stops[ch.stopId];
+                const stopMeta = ch.stopId ? stops[ch.stopId] : null;
+                const spotLabel = stopMeta
+                  ? stopMeta.label
+                  : ch.destinationId === 'shanghai'
+                  ? '上海 · 外滩/陆家嘴'
+                  : '巴黎 · 塞纳河高空';
                 return (
                   <div
                     key={ch.id}
@@ -403,7 +408,7 @@ export const ParisPassportModal: React.FC<ParisPassportModalProps> = ({
                           {ch.title}
                         </div>
                         <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                          {ch.badge} · {stopMeta.label}
+                          {ch.badge} · {spotLabel}
                         </div>
                       </div>
                       {done ? (

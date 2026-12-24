@@ -26,6 +26,7 @@ const EIFFEL_YAW = 0.372;
 export interface BuiltParisPanorama {
   group: T.Group;
   setNight(night: number): void;
+  setOuterRingVisible(visible: boolean): void;
   tick(elapsed: number): void;
 }
 
@@ -285,6 +286,10 @@ export function buildParisPanorama(parent: T.Group, mineral: T.Texture): BuiltPa
     }
   }
 
+  const outerRingGroup = new T.Group();
+  outerRingGroup.name = 'paris-panorama-outer-ring';
+  group.add(outerRingGroup);
+
   if (wings.length > 0) {
     const unitBox = new T.BoxGeometry(1, 1, 1);
     // Pitched Haussmann mansard roof frustum (4-sided pyramid frustum rotated 45° so ridges align with wing edges!)
@@ -328,11 +333,12 @@ export function buildParisPanorama(parent: T.Group, mineral: T.Texture): BuiltPa
     roofInst.instanceMatrix.needsUpdate = true;
     if (roofInst.instanceColor) roofInst.instanceColor.needsUpdate = true;
     chimInst.instanceMatrix.needsUpdate = true;
-    group.add(wallInst, roofInst, chimInst);
+    outerRingGroup.add(wallInst, roofInst, chimInst);
   }
 
   if (aveTrees.length > 0) {
-    const canopyGeo = new T.DodecahedronGeometry(1, 1);
+    // Low-poly icosahedron (20 tris vs 144 tris) saves >430K triangles on distant skyline canopies!
+    const canopyGeo = new T.IcosahedronGeometry(1, 0);
     const canopyInst = new T.InstancedMesh(canopyGeo, aveTreeMat, aveTrees.length);
     const dummy = new T.Object3D();
     aveTrees.forEach((t, i) => {
@@ -345,7 +351,7 @@ export function buildParisPanorama(parent: T.Group, mineral: T.Texture): BuiltPa
     });
     canopyInst.instanceMatrix.needsUpdate = true;
     if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
-    group.add(canopyInst);
+    outerRingGroup.add(canopyInst);
   }
 
   // 2. Champ de Mars Full Emerald Promenade + École Militaire (Gabriel 1751, SE end of Eiffel Axis)
@@ -560,6 +566,9 @@ export function buildParisPanorama(parent: T.Group, mineral: T.Texture): BuiltPa
       for (const m of skylineGlowMats) {
         m.emissiveIntensity = n * 0.42;
       }
+    },
+    setOuterRingVisible(visible: boolean) {
+      outerRingGroup.visible = visible;
     },
     tick(elapsed: number) {
       const pulse = Math.sin(elapsed * 2.8) > 0.15 ? 1 : 0.2;
