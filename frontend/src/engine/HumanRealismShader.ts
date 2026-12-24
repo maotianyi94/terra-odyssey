@@ -386,3 +386,105 @@ export function createTactileGarmentMaterial(params: {
   };
   return mat;
 }
+
+/**
+ * 5. Unified 2K Studio Photo-Baked Protagonist Material (`Protagonist_PBR`)
+ * - Preserves 100% native 2K photographic clarity on face, eyes, hair, cream cashmere turtleneck,
+ *   camel wool blazer, indigo jeans, and Chelsea boots (zero alpha cards, zero dither dots).
+ * - Uses soft pre-integrated wrap sunlight + urban night bounce (`uNightFill`) so golden-hour sunset
+ *   and Shanghai Bund night stay radiant without harsh dark shadow blocks across facial features.
+ * - Supports optional blazer color tinting for NPC crowd diversity & Wardrobe Studio coat presets
+ *   while leaving default `#b89066` camel protagonist pixels 100% untouched.
+ */
+export function createUnifiedProtagonistMaterial(params: {
+  baseMat: THREE.MeshStandardMaterial;
+  topColorHex: string;
+}): THREE.MeshPhysicalMaterial {
+  const { baseMat, topColorHex } = params;
+  if (baseMat.map) {
+    baseMat.map.anisotropy = 8;
+  }
+
+  const normHex = (topColorHex || '#b89066').trim().toLowerCase();
+  const isDefaultCamel = normHex === '#b89066';
+  const targetCoat = new THREE.Color(isDefaultCamel ? '#b89066' : topColorHex);
+
+  const mat = new THREE.MeshPhysicalMaterial({
+    name: baseMat.name || 'Protagonist_PBR',
+    map: baseMat.map,
+    color: 0xffffff,
+    transparent: false,
+    depthWrite: true,
+    roughness: 0.78,
+    metalness: 0.0,
+    clearcoat: 0.04,
+    clearcoatRoughness: 0.55,
+    sheen: 0.16,
+    sheenRoughness: 0.74,
+    sheenColor: new THREE.Color('#fff5eb'),
+  });
+
+  const coatMix = isDefaultCamel ? 0.0 : 1.0;
+  mat.customProgramCacheKey = () => 'unified-protagonist-pbr-v3';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightFill = humanLightingUniforms.uNightFill;
+    shader.uniforms.uTargetCoat = { value: targetCoat };
+    shader.uniforms.uCoatMix = { value: coatMix };
+
+    shader.vertexShader =
+      `varying vec3 vProtBindPos;\n` +
+      shader.vertexShader.replace(
+        `#include <begin_vertex>`,
+        `#include <begin_vertex>\nvProtBindPos = position;`
+      );
+
+    shader.fragmentShader =
+      `uniform float uNightFill;\nuniform vec3 uTargetCoat;\nuniform float uCoatMix;\nvarying vec3 vProtBindPos;\n` +
+      shader.fragmentShader
+        .replace(
+          `#include <map_fragment>`,
+          `
+          #include <map_fragment>
+          if ( uCoatMix > 0.01 ) {
+            // Restrict optional coat recoloring strictly to camel wool blazer region (excluding face, hair, hands & cream inner turtleneck)
+            float inCoatY = smoothstep( 0.79, 0.825, vProtBindPos.y ) * ( 1.0 - smoothstep( 1.385, 1.425, vProtBindPos.y ) );
+            float notHands = 1.0 - smoothstep( 0.42, 0.46, abs( vProtBindPos.x ) );
+            float cMax = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
+            float cMin = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) );
+            float camelMask = smoothstep( 0.06, 0.16, diffuseColor.r - diffuseColor.b ) * ( 1.0 - smoothstep( 0.68, 0.82, cMin ) );
+            float mask = clamp( inCoatY * notHands * camelMask * uCoatMix, 0.0, 1.0 );
+            float lum = dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
+            vec3 tinted = clamp( uTargetCoat * ( lum / 0.40 ), 0.0, 1.0 );
+            diffuseColor.rgb = mix( diffuseColor.rgb, tinted, mask );
+          }
+          `
+        )
+        .replace(
+          `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );`,
+          `
+          float rawNL = dot( geometryNormal, directLight.direction );
+          // Soft dermal/studio wrap lighting so photo-baked facial features stay luminous & natural from every sun angle
+          vec3 wrapNL = vec3(
+            saturate( ( rawNL + 0.72 ) / 1.72 ),
+            saturate( ( rawNL + 0.64 ) / 1.64 ),
+            saturate( ( rawNL + 0.58 ) / 1.58 )
+          );
+          float rimFres = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.2 );
+          float backSun = saturate( dot( -directLight.direction, geometryViewDir ) );
+          vec3 warmRim = vec3( 0.16, 0.10, 0.06 ) * rimFres * ( 0.35 + 0.65 * backSun ) * directLight.color;
+          reflectedLight.directDiffuse += ( wrapNL * directLight.color + warmRim ) * BRDF_Lambert( material.diffuseColor );
+          `
+        )
+        .replace(
+          `#include <opaque_fragment>`,
+          `
+          float viewFill = saturate( dot( geometryNormal, geometryViewDir ) * 0.55 + 0.45 );
+          vec3 daySoftFill = material.diffuseColor * vec3( 0.095, 0.088, 0.082 ) * viewFill;
+          vec3 nightSoftFill = material.diffuseColor * vec3( 0.32, 0.27, 0.23 ) * uNightFill * ( 0.45 + 0.55 * viewFill );
+          outgoingLight += daySoftFill + nightSoftFill;
+          #include <opaque_fragment>
+          `
+        );
+  };
+  return mat;
+}

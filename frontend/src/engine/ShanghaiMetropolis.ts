@@ -20,7 +20,56 @@ import { Batch, floor, stone, tile } from './ParisGeometry';
 import { BuiltSeineBoat, buildSeineBoat } from './SeineBoat';
 import { BuiltShanghaiBundWest, buildShanghaiBundWest, getWaibaiduDeckHeight } from './ShanghaiBundWest';
 import { BuiltShanghaiEast, buildShanghaiEast } from './ShanghaiLandmarksEast';
-import type { BuiltWorldBiome, IndoorZone } from './WorldArchitectures';
+import {
+  createShanghaiBrickMaterial,
+  createShanghaiPavingMaterial,
+  createShanghaiRoofMaterial,
+} from './ShanghaiShaders';
+import type { BuiltWorldBiome, IndoorZone, WorldSeat } from './WorldArchitectures';
+
+/** Builds a pitched gable roof prism (ridge along Z, sloped eaves along ±X) for authentic Shanghai Shikumen townhouses! */
+function createGableRoofGeometry(widthX: number, ridgeH: number, lengthZ: number): T.BufferGeometry {
+  const hw = widthX * 0.5;
+  const hl = lengthZ * 0.5;
+  // 6 vertices: front/back eave-left, eave-right, ridge
+  const v = [
+    -hw, 0, -hl,   hw, 0, -hl,   0, ridgeH, -hl,
+    -hw, 0,  hl,   hw, 0,  hl,   0, ridgeH,  hl,
+  ];
+  const idx = [
+    0, 3, 5,  0, 5, 2, // West slope
+    1, 2, 5,  1, 5, 4, // East slope
+    0, 2, 1,           // North gable triangle
+    3, 4, 5,           // South gable triangle
+    0, 1, 4,  0, 4, 3, // Underside soffit
+  ];
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Builds a crisp carved triangular classical Shikumen stone lintel pediment facing along ±X! */
+function createShikumenPedimentGeometry(depthX: number, halfW: number, height: number): T.BufferGeometry {
+  const hd = depthX * 0.5;
+  const v = [
+    -hd, 0, -halfW,   -hd, 0, halfW,   -hd, height, 0,
+     hd, 0, -halfW,    hd, 0, halfW,    hd, height, 0,
+  ];
+  const idx = [
+    3, 4, 5,           // +X face
+    0, 2, 1,           // -X face
+    0, 3, 5,  0, 5, 2, // North roof slope
+    1, 2, 5,  1, 5, 4, // South roof slope
+    0, 1, 4,  0, 4, 3, // Bottom soffit
+  ];
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 
 function makeShikumenBrickTexture(): T.CanvasTexture {
   const c = document.createElement('canvas');
@@ -201,19 +250,23 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
   floor(root, horizonCityMat, 4190, -0.32, -7920, 8000, 15660);
 
   const pudongPavingMat = trackMat(
-    new T.MeshStandardMaterial({
-      map: stoneDiff,
-      normalMap: stoneNor,
-      color: '#dce3ec',
-      roughness: 0.76,
+    createShanghaiPavingMaterial({
+      color: '#cfd6df',
+      tileW: 1.8,
+      tileH: 1.2,
+      groutDark: 0.22,
+      roughness: 0.78,
+      cacheKey: 'pudong-paving',
     })
   );
   const bundGraniteMat = trackMat(
-    new T.MeshStandardMaterial({
-      map: stoneDiff,
-      normalMap: stoneNor,
-      color: '#dfd8cc',
+    createShanghaiPavingMaterial({
+      color: '#ddd5c7',
+      tileW: 1.45,
+      tileH: 0.95,
+      groutDark: 0.24,
       roughness: 0.72,
+      cacheKey: 'metro-granite',
     })
   );
   const lawnGroundMat = trackMat(stone('#346e42', 0.92, 0.0));
@@ -268,23 +321,60 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
   root.add(bundWest.group);
 
   // =========================================================================
-  // 3. 上海新天地 · 石库门弄堂与可步入「屋里厢」天井客堂间 (X = -418)
+  // 3. 上海新天地 · 石库门弄堂与可步入「屋里厢」天井客堂间 (X = -418, REBUILT FROM real_xintiandi.jpg!)
   // =========================================================================
   const xtdGroup = new T.Group();
   xtdGroup.name = 'shanghai-xintiandi-shikumen';
   root.add(xtdGroup);
 
-  const brickTex = makeShikumenBrickTexture();
-  disposables.push(brickTex);
+  const xtdNightU = { value: 0 };
+  // Authentic weathered Shanghai grey-blue Qing brick + subtle warm red-brick bands & cream mortar (world-meter scale!)
   const shikumenBrickMat = trackMat(
-    new T.MeshStandardMaterial({
-      map: brickTex,
-      roughness: 0.82,
-      metalness: 0.02,
+    createShanghaiBrickMaterial({
+      baseHex: '#5e656f',
+      mortarHex: '#d2ccc1',
+      bandHex: '#9a4f3d',
+      bandPeriod: 16,
+      brickW: 0.26,
+      brickH: 0.088,
+      cacheKey: 'xtd-qing-brick',
     })
   );
-  const roofTileMat = trackMat(stone('#2d3748', 0.74, 0.08));
-  const lacquerDoorMat = trackMat(stone('#141619', 0.28, 0.14));
+  const quoinStoneMat = trackMat(
+    createShanghaiPavingMaterial({
+      color: '#e2dacb',
+      tileW: 0.9,
+      tileH: 0.45,
+      groutDark: 0.22,
+      roughness: 0.72,
+      cacheKey: 'xtd-quoin-limestone',
+    })
+  );
+  const roofTileMat = trackMat(
+    createShanghaiRoofMaterial({
+      baseHex: '#353e4a',
+      ribHex: '#1f252e',
+      scale: 1.35,
+      roughness: 0.72,
+      metalness: 0.08,
+      mode: 'clay_tile',
+      nightU: xtdNightU,
+      cacheKey: 'xtd-clay-tile',
+    })
+  );
+  const darkWoodMat = trackMat(stone('#261d17', 0.48, 0.12));
+  const frenchWindowGlassMat = trackMat(
+    new T.MeshStandardMaterial({
+      color: '#1b2633',
+      roughness: 0.14,
+      metalness: 0.35,
+      emissive: new T.Color('#fbbf24'),
+      emissiveIntensity: 0.04,
+    })
+  );
+  const vineFoliageMat = trackMat(stone('#2d5e31', 0.88, 0.02));
+  const vineBloomMat = trackMat(stone('#c24163', 0.82, 0.02));
+  const lacquerDoorMat = trackMat(stone('#16181c', 0.28, 0.16));
   const brassKnockerMat = trackMat(
     new T.MeshStandardMaterial({
       color: '#eab308',
@@ -294,10 +384,26 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
   );
   const rosewoodMat = trackMat(stone('#4a1c17', 0.36, 0.08));
   const parasolRedMat = trackMat(stone('#881337', 0.78, 0.02));
-  const parasolCreamMat = trackMat(stone('#f5f5dc', 0.8, 0.02));
+  const parasolCreamMat = trackMat(stone('#f5f0e1', 0.8, 0.02));
+  const darkGraniteBasinMat = trackMat(
+    createShanghaiPavingMaterial({
+      color: '#464d56',
+      tileW: 1.0,
+      tileH: 0.6,
+      groutDark: 0.25,
+      roughness: 0.58,
+      cacheKey: 'xtd-fountain-granite',
+    })
+  );
+  const bronzeSculptureMat = trackMat(stone('#4d3e2b', 0.32, 0.82));
 
   const xtdBatch = new Batch();
+  const xtdSeats: WorldSeat[] = [];
+  const pedimentGeo = trackGeo(createShikumenPedimentGeometry(0.54, 1.88, 1.08));
+  const brassRingGeo = trackGeo(new T.TorusGeometry(0.12, 0.026, 8, 16));
+  const vineLeafGeo = trackGeo(new T.DodecahedronGeometry(1, 0));
 
+  /** Authentic carved limestone Shikumen gate (石库门门头) with properly oriented classical triangular pediment & brass ring knockers! */
   const addShikumenGate = (
     gx: number,
     gz: number,
@@ -305,44 +411,182 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
     isOpenWalkIn = false
   ) => {
     const dir = facingEast ? 1 : -1;
-    xtdBatch.box(bundGraniteMat, gx, 1.75, gz - 1.45, 0.48, 3.5, 0.46);
-    xtdBatch.box(bundGraniteMat, gx, 1.75, gz + 1.45, 0.48, 3.5, 0.46);
-    xtdBatch.box(bundGraniteMat, gx, 3.65, gz, 0.56, 0.52, 3.55);
-    const pediment = new T.Mesh(
-      trackGeo(new T.CylinderGeometry(1.55, 1.55, 0.46, 20, 1, false, 0, Math.PI)),
-      bundGraniteMat
-    );
-    pediment.rotation.z = Math.PI / 2;
-    pediment.rotation.y = facingEast ? Math.PI / 2 : -Math.PI / 2;
-    pediment.position.set(gx + dir * 0.06, 3.9, gz);
+    // Carved limestone jambs + moulded base plinths + frieze lintel + cornice
+    xtdBatch.box(quoinStoneMat, gx, 1.82, gz - 1.48, 0.52, 3.64, 0.48);
+    xtdBatch.box(quoinStoneMat, gx, 1.82, gz + 1.48, 0.52, 3.64, 0.48);
+    xtdBatch.box(quoinStoneMat, gx + dir * 0.05, 0.38, gz - 1.48, 0.64, 0.76, 0.6);
+    xtdBatch.box(quoinStoneMat, gx + dir * 0.05, 0.38, gz + 1.48, 0.64, 0.76, 0.6);
+    xtdBatch.box(quoinStoneMat, gx + dir * 0.06, 3.82, gz, 0.62, 0.56, 3.72);
+    xtdBatch.box(quoinStoneMat, gx + dir * 0.14, 4.18, gz, 0.78, 0.22, 3.96);
+
+    // Properly oriented classical triangular stone pediment facing outward along ±X!
+    const pediment = new T.Mesh(pedimentGeo, quoinStoneMat);
+    pediment.position.set(gx + dir * 0.08, 4.28, gz);
     xtdGroup.add(pediment);
 
     if (isOpenWalkIn) {
-      xtdBatch.box(lacquerDoorMat, gx - 0.65, 1.68, gz - 1.18, 1.2, 3.15, 0.12);
-      xtdBatch.box(lacquerDoorMat, gx - 0.65, 1.68, gz + 1.18, 1.2, 3.15, 0.12);
+      xtdBatch.box(lacquerDoorMat, gx - 0.65, 1.72, gz - 1.18, 1.2, 3.25, 0.12);
+      xtdBatch.box(lacquerDoorMat, gx - 0.65, 1.72, gz + 1.18, 1.2, 3.25, 0.12);
     } else {
-      xtdBatch.box(lacquerDoorMat, gx - dir * 0.04, 1.68, gz - 0.62, 0.14, 3.18, 1.18);
-      xtdBatch.box(lacquerDoorMat, gx - dir * 0.04, 1.68, gz + 0.62, 0.14, 3.18, 1.18);
-      xtdBatch.box(brassKnockerMat, gx + dir * 0.08, 1.62, gz - 0.28, 0.06, 0.22, 0.22);
-      xtdBatch.box(brassKnockerMat, gx + dir * 0.08, 1.62, gz + 0.28, 0.06, 0.22, 0.22);
+      xtdBatch.box(lacquerDoorMat, gx - dir * 0.04, 1.72, gz - 0.62, 0.14, 3.26, 1.18);
+      xtdBatch.box(lacquerDoorMat, gx - dir * 0.04, 1.72, gz + 0.62, 0.14, 3.26, 1.18);
+      xtdBatch.box(darkWoodMat, gx + dir * 0.03, 1.72, gz, 0.08, 3.28, 0.08);
+      // Gleaming brass lion-ring door knockers (铜环)
+      for (const kz of [-0.32, 0.32]) {
+        const knocker = new T.Mesh(brassRingGeo, brassKnockerMat);
+        knocker.rotation.y = Math.PI / 2;
+        knocker.position.set(gx + dir * 0.1, 1.65, gz + kz);
+        xtdGroup.add(knocker);
+      }
     }
   };
 
-  // East Row of Xintiandi Shikumen Townhouses (xtdX + 28 = -390)
+  /** 3D recessed multi-pane dark-frame French casement window with limestone sill, lintel & open louvered shutters (real_xintiandi.jpg!) */
+  const addShikumenWindow = (
+    wx: number,
+    wy: number,
+    wz: number,
+    facingEast: boolean,
+    w = 1.65,
+    h = 2.25,
+    withBalcony = false
+  ) => {
+    const dir = facingEast ? 1 : -1;
+    // Limestone sill & carved lintel
+    xtdBatch.box(quoinStoneMat, wx + dir * 0.14, wy - h * 0.5 - 0.11, wz, 0.38, 0.22, w + 0.42);
+    xtdBatch.box(quoinStoneMat, wx + dir * 0.12, wy + h * 0.5 + 0.14, wz, 0.34, 0.28, w + 0.36);
+    // Dark wood frame & recessed reflective glass (glass proud of backing so panes & muntins read crisply!)
+    xtdBatch.box(darkWoodMat, wx + dir * 0.02, wy, wz, 0.1, h + 0.08, w + 0.12);
+    xtdBatch.box(frenchWindowGlassMat, wx + dir * 0.08, wy, wz, 0.08, h - 0.16, w - 0.14);
+    // French casement muntin grid (center mullion + 2 transoms)
+    xtdBatch.box(darkWoodMat, wx + dir * 0.13, wy, wz, 0.05, h - 0.1, 0.07);
+    xtdBatch.box(darkWoodMat, wx + dir * 0.13, wy + h * 0.16, wz, 0.05, 0.06, w - 0.1);
+    xtdBatch.box(darkWoodMat, wx + dir * 0.13, wy - h * 0.16, wz, 0.05, 0.06, w - 0.1);
+    // Flanking dark louvered shutters
+    for (const ss of [-1, 1]) {
+      xtdBatch.box(darkWoodMat, wx + dir * 0.11, wy, wz + ss * (w * 0.5 + 0.26), 0.07, h - 0.06, 0.44);
+    }
+
+    // Cantilevered stone-balustrade balcony overflowing with organic cascading ivy tufts (real_xintiandi.jpg!)
+    if (withBalcony) {
+      const bx = wx + dir * 0.68;
+      const by = wy - h * 0.5 - 0.14;
+      const bw = w + 1.5;
+      // Stone slab + 3 carved stone corbels
+      xtdBatch.box(quoinStoneMat, bx, by, wz, 1.35, 0.24, bw);
+      for (const cz of [-bw * 0.36, 0, bw * 0.36]) {
+        xtdBatch.box(quoinStoneMat, wx + dir * 0.42, by - 0.3, wz + cz, 0.85, 0.42, 0.26);
+      }
+      // Stone balustrade coping rail & balusters
+      xtdBatch.box(quoinStoneMat, wx + dir * 1.24, by + 0.98, wz, 0.22, 0.16, bw);
+      xtdBatch.box(quoinStoneMat, bx, by + 0.98, wz - bw * 0.5 + 0.1, 1.25, 0.16, 0.2);
+      xtdBatch.box(quoinStoneMat, bx, by + 0.98, wz + bw * 0.5 - 0.1, 1.25, 0.16, 0.2);
+      for (let k = -3; k <= 3; k++) {
+        xtdBatch.column(quoinStoneMat, wx + dir * 1.24, by + 0.52, wz + k * (bw * 0.135), 0.14, 0.8);
+      }
+      // Organic clustered rounded foliage tufts & blooms spilling gently along the stone balustrade (NO blocky boxes!)
+      for (let k = -4; k <= 4; k++) {
+        const tz = wz + k * (bw * 0.095);
+        const rLeaf = 0.16 + ((Math.abs(k) * 7) % 3) * 0.045;
+        const tuft = new T.Mesh(vineLeafGeo, vineFoliageMat);
+        tuft.position.set(wx + dir * (1.28 + (k % 2) * 0.08), by + 1.04 - (Math.abs(k) % 2) * 0.14, tz);
+        tuft.scale.set(rLeaf, rLeaf * 0.95, rLeaf * 1.2);
+        xtdGroup.add(tuft);
+        if (k % 3 === 0) {
+          const drop = new T.Mesh(vineLeafGeo, vineFoliageMat);
+          drop.position.set(wx + dir * 1.36, by + 0.72, tz + 0.08);
+          drop.scale.set(0.14, 0.24, 0.16);
+          xtdGroup.add(drop);
+        }
+        if (Math.abs(k) === 2) {
+          const bloom = new T.Mesh(vineLeafGeo, vineBloomMat);
+          bloom.position.set(wx + dir * 1.34, by + 1.12, tz);
+          bloom.scale.set(0.11, 0.1, 0.12);
+          xtdGroup.add(bloom);
+        }
+      }
+    }
+  };
+
+  /** Adds alternating cream limestone corner quoins (隅石) and stepped horse-head firewall (马头墙) to a Shikumen townhouse. */
+  const decorateShikumenBlock = (
+    cx: number,
+    cz: number,
+    depthX: number,
+    lengthZ: number,
+    wallH: number,
+    faceEast: boolean
+  ) => {
+    const dir = faceEast ? 1 : -1;
+    const fx = cx + dir * (depthX * 0.5);
+    // Rusticated limestone ground plinth + horizontal stringcourse belt between 1F & 2F
+    xtdBatch.box(quoinStoneMat, cx, 0.55, cz, depthX + 0.25, 1.1, lengthZ + 0.25);
+    xtdBatch.box(quoinStoneMat, fx + dir * 0.06, 4.72, cz, 0.26, 0.32, lengthZ + 0.22);
+    // Overhanging dark timber eaves cornice
+    xtdBatch.box(darkWoodMat, cx, wallH - 0.08, cz, depthX + 1.1, 0.34, lengthZ + 0.5);
+
+    // Alternating limestone corner quoins on both facade corners (signature Xintiandi look!)
+    for (const sz of [-1, 1]) {
+      const qz = cz + sz * (lengthZ * 0.5 - 0.28);
+      for (let qy = 1.25; qy < wallH - 0.5; qy += 0.62) {
+        const longTooth = Math.round(qy * 1.6) % 2 === 0;
+        xtdBatch.box(
+          quoinStoneMat,
+          fx + dir * 0.05,
+          qy,
+          qz - sz * (longTooth ? 0.16 : 0.02),
+          0.26,
+          0.46,
+          longTooth ? 0.92 : 0.56
+        );
+      }
+      // 3-Stepped Shanghai Horse-Head Gable Firewall (马头墙) at North & South party walls!
+      const gz = cz + sz * (lengthZ * 0.5 + 0.12);
+      xtdBatch.box(shikumenBrickMat, cx, wallH + 1.15, gz, depthX + 0.3, 2.3, 0.48);
+      xtdBatch.box(shikumenBrickMat, cx, wallH + 2.85, gz, depthX * 0.66, 1.6, 0.48);
+      xtdBatch.box(shikumenBrickMat, cx, wallH + 4.15, gz, depthX * 0.34, 1.2, 0.48);
+      // Dark clay coping caps atop each horse-head step
+      xtdBatch.box(roofTileMat, cx, wallH + 2.36, gz, depthX + 0.5, 0.18, 0.68);
+      xtdBatch.box(roofTileMat, cx, wallH + 3.72, gz, depthX * 0.68, 0.18, 0.68);
+      xtdBatch.box(roofTileMat, cx, wallH + 4.82, gz, depthX * 0.38, 0.18, 0.68);
+    }
+
+    // Authentic pitched clay-tile gable roof + roof ridge beam + rooftop dormer!
+    const roof = new T.Mesh(
+      trackGeo(createGableRoofGeometry(depthX + 1.4, 4.4, lengthZ + 0.15)),
+      roofTileMat
+    );
+    roof.position.set(cx, wallH + 0.04, cz);
+    roof.castShadow = true;
+    xtdGroup.add(roof);
+    xtdBatch.box(quoinStoneMat, cx, wallH + 4.48, cz, 0.34, 0.28, lengthZ + 0.2);
+
+    // Rooftop skylight dormer facing the lane
+    xtdBatch.box(shikumenBrickMat, fx - dir * 2.4, wallH + 1.55, cz, 2.2, 1.8, 2.6);
+    xtdBatch.box(frenchWindowGlassMat, fx - dir * 1.25, wallH + 1.5, cz, 0.12, 1.25, 1.5);
+    xtdBatch.box(roofTileMat, fx - dir * 2.4, wallH + 2.62, cz, 2.6, 0.35, 3.0);
+  };
+
+  // East Row of Xintiandi Shikumen Townhouses (xtdX + 28 = -390, facing West into the lane)
   for (const bz of [48, 82, 124, 158]) {
     const rowX = xtdX + 28;
+    const faceX = rowX - 11.0;
     xtdBatch.box(shikumenBrickMat, rowX, 4.6, bz, 22, 9.2, 24);
-    const roof = new T.Mesh(trackGeo(new T.ConeGeometry(16.5, 4.4, 4)), roofTileMat);
-    roof.rotation.y = Math.PI / 4;
-    roof.position.set(rowX, 11.4, bz);
-    xtdGroup.add(roof);
-    xtdBatch.box(shikumenBrickMat, rowX, 10.4, bz - 12.1, 22.4, 2.6, 0.55);
-    xtdBatch.box(shikumenBrickMat, rowX, 10.4, bz + 12.1, 22.4, 2.6, 0.55);
+    decorateShikumenBlock(rowX, bz, 22, 24, 9.2, false);
 
-    addShikumenGate(rowX - 11.1, bz - 5.5, false, false);
-    addShikumenGate(rowX - 11.1, bz + 5.5, false, false);
-    xtdBatch.box(warmLampMat, rowX - 11.1, 6.4, bz - 5.5, 0.16, 1.8, 1.3);
-    xtdBatch.box(warmLampMat, rowX - 11.1, 6.4, bz + 5.5, 0.16, 1.8, 1.3);
+    // Two Shikumen portals + ground-floor café display windows
+    addShikumenGate(faceX - 0.1, bz - 5.5, false, false);
+    addShikumenGate(faceX - 0.1, bz + 5.5, false, false);
+    addShikumenWindow(faceX, 2.35, bz, false, 2.1, 2.5, false);
+    addShikumenWindow(faceX, 2.35, bz - 9.8, false, 1.5, 2.3, false);
+    addShikumenWindow(faceX, 2.35, bz + 9.8, false, 1.5, 2.3, false);
+
+    // 2F Multi-pane French casement windows + cantilevered vine balconies!
+    addShikumenWindow(faceX, 6.95, bz - 5.5, false, 1.8, 2.35, true);
+    addShikumenWindow(faceX, 6.95, bz, false, 1.65, 2.25, false);
+    addShikumenWindow(faceX, 6.95, bz + 5.5, false, 1.8, 2.35, true);
+    addShikumenWindow(faceX, 6.95, bz - 9.6, false, 1.45, 2.1, false);
+    addShikumenWindow(faceX, 6.95, bz + 9.6, false, 1.45, 2.1, false);
 
     walls.push({
       minX: rowX - 11.6,
@@ -354,18 +598,25 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
     });
   }
 
-  // West Row North & South Townhouses (xtdX - 31 = -449)
+  // West Row North & South Townhouses (xtdX - 31 = -449, facing East into the lane)
   for (const bz of [54, 150]) {
     const rowX = xtdX - 31;
+    const faceX = rowX + 14.0;
     xtdBatch.box(shikumenBrickMat, rowX, 4.6, bz, 28, 9.2, 26);
-    const roof = new T.Mesh(trackGeo(new T.ConeGeometry(19, 4.6, 4)), roofTileMat);
-    roof.rotation.y = Math.PI / 4;
-    roof.position.set(rowX, 11.5, bz);
-    xtdGroup.add(roof);
-    addShikumenGate(rowX + 14.1, bz - 6, true, false);
-    addShikumenGate(rowX + 14.1, bz + 6, true, false);
-    xtdBatch.box(warmLampMat, rowX + 14.1, 6.4, bz - 6, 0.16, 1.8, 1.3);
-    xtdBatch.box(warmLampMat, rowX + 14.1, 6.4, bz + 6, 0.16, 1.8, 1.3);
+    decorateShikumenBlock(rowX, bz, 28, 26, 9.2, true);
+
+    addShikumenGate(faceX + 0.1, bz - 6, true, false);
+    addShikumenGate(faceX + 0.1, bz + 6, true, false);
+    addShikumenWindow(faceX, 2.35, bz, true, 2.2, 2.5, false);
+    addShikumenWindow(faceX, 2.35, bz - 10.6, true, 1.55, 2.3, false);
+    addShikumenWindow(faceX, 2.35, bz + 10.6, true, 1.55, 2.3, false);
+
+    addShikumenWindow(faceX, 6.95, bz - 6, true, 1.85, 2.35, true);
+    addShikumenWindow(faceX, 6.95, bz, true, 1.7, 2.25, false);
+    addShikumenWindow(faceX, 6.95, bz + 6, true, 1.85, 2.35, true);
+    addShikumenWindow(faceX, 6.95, bz - 10.4, true, 1.5, 2.1, false);
+    addShikumenWindow(faceX, 6.95, bz + 10.4, true, 1.5, 2.1, false);
+
     walls.push({
       minX: rowX - 14.5,
       maxX: rowX + 14.6,
@@ -389,14 +640,26 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
   xtdBatch.box(shikumenBrickMat, xtdX - 16.4, 4.4, 93.8, 0.8, 8.8, 11.4);
   xtdBatch.box(shikumenBrickMat, xtdX - 16.4, 4.4, 110.2, 0.8, 8.8, 11.4);
   xtdBatch.box(shikumenBrickMat, xtdX - 16.4, 6.6, 102, 0.8, 4.4, 5.2);
+  // Limestone belt course, quoins & flanking 2F French windows on Wulixiang front wall!
+  xtdBatch.box(quoinStoneMat, xtdX - 16.0, 4.65, 102, 0.3, 0.32, 28.0);
+  xtdBatch.box(darkWoodMat, xtdX - 16.0, 8.85, 102, 1.0, 0.34, 28.4);
   addShikumenGate(xtdX - 16.0, 102, true, true);
+  addShikumenWindow(xtdX - 16.0, 2.35, 93.2, true, 1.8, 2.3, false);
+  addShikumenWindow(xtdX - 16.0, 2.35, 110.8, true, 1.8, 2.3, false);
+  addShikumenWindow(xtdX - 16.0, 6.75, 93.2, true, 1.8, 2.25, true);
+  addShikumenWindow(xtdX - 16.0, 6.75, 102.0, true, 1.65, 2.1, false);
+  addShikumenWindow(xtdX - 16.0, 6.75, 110.8, true, 1.8, 2.25, true);
 
+  // Authentic pitched clay-tile gable roof over Wulixiang parlor (preserves indoor ceiling!)
   xtdBatch.box(roofTileMat, xtdX - 36, 5.4, 102, 22.5, 0.45, 28);
-  const wulixiangRoof = new T.Mesh(trackGeo(new T.ConeGeometry(17.5, 4.2, 4)), roofTileMat);
-  wulixiangRoof.rotation.y = Math.PI / 4;
-  wulixiangRoof.position.set(xtdX - 36, 7.7, 102);
+  const wulixiangRoof = new T.Mesh(
+    trackGeo(createGableRoofGeometry(23.5, 4.2, 28.2)),
+    roofTileMat
+  );
+  wulixiangRoof.position.set(xtdX - 36, 5.6, 102);
   xtdGroup.add(wulixiangRoof);
 
+  // Parlor antique rosewood furniture + brass gramophone
   xtdBatch.box(rosewoodMat, xtdX - 36, 0.96, 102, 1.8, 0.12, 1.8);
   for (const dx of [-0.75, 0.75]) {
     for (const dz of [-0.75, 0.75]) {
@@ -425,22 +688,50 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
     { minX: xtdX - 37.1, maxX: xtdX - 34.9, minZ: 100.9, maxZ: 103.1, minY: 0, maxY: 2 }
   );
 
+  // Open-air Shikumen Bistro Terrace Parasols, Marble Tables & Interactive Café Chairs (WorldSeat[])!
+  let xtdSeatIdx = 0;
   for (const [dx, pz, isRed] of [
-    [8, 66, true],
-    [-8, 74, false],
-    [8, 128, false],
-    [-8, 136, true],
+    [9.2, 66, true],
+    [-9.2, 74, false],
+    [9.2, 128, false],
+    [-9.2, 136, true],
+    [9.2, 92, true],
+    [9.2, 112, false],
   ] as const) {
     const px = xtdX + dx;
-    xtdBatch.column(castIronMat, px, 1.45, pz, 0.1, 2.7);
+    xtdBatch.column(castIronMat, px, 1.48, pz, 0.09, 2.75);
     const umbrella = new T.Mesh(
-      trackGeo(new T.ConeGeometry(2.35, 0.72, 12)),
+      trackGeo(new T.ConeGeometry(2.25, 0.68, 12)),
       isRed ? parasolRedMat : parasolCreamMat
     );
-    umbrella.position.set(px, 2.85, pz);
+    umbrella.position.set(px, 2.9, pz);
     xtdGroup.add(umbrella);
-    xtdBatch.column(castIronMat, px, 0.78, pz, 1.15, 0.08);
+    xtdBatch.column(quoinStoneMat, px, 0.8, pz, 1.18, 0.08);
+    xtdBatch.column(castIronMat, px, 0.42, pz, 0.14, 0.72);
+    // Flanking café chairs facing the table
+    for (const czOff of [-0.95, 0.95]) {
+      xtdBatch.box(darkWoodMat, px, 0.48, pz + czOff, 0.48, 0.07, 0.46);
+      xtdBatch.box(darkWoodMat, px, 0.74, pz + czOff + Math.sign(czOff) * 0.21, 0.48, 0.52, 0.06);
+      xtdSeats.push({
+        id: `xtd-cafe-${xtdSeatIdx++}`,
+        x: px,
+        y: 0.06,
+        z: pz + czOff,
+        seatHeight: 0.48,
+        heading: czOff > 0 ? Math.PI : 0,
+        standX: px + (dx > 0 ? -1.1 : 1.1),
+        standZ: pz + czOff,
+        label: '新天地石库门露天咖啡座',
+      });
+    }
   }
+
+  // Grounded Dark-Granite Xintiandi Plaza Water Basin + Bronze Lotus Sculpture (replaces floating beige torus!)
+  xtdBatch.column(darkGraniteBasinMat, xtdX, 0.24, 102, 6.2, 0.48);
+  xtdBatch.column(bronzeSculptureMat, xtdX, 0.92, 102, 1.35, 1.25);
+  xtdBatch.column(bronzeSculptureMat, xtdX, 1.75, 102, 0.68, 0.75);
+
+  // Warm overhead Shikumen alley festoon string lanterns
   for (let sz = 46; sz <= 162; sz += 14) {
     for (let k = 0; k < 5; k++) {
       const lx = xtdX - 14 + k * 7;
@@ -468,17 +759,17 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
 
   const fountains = new RealisticFountainManager();
   root.add(fountains.group);
-  fountains.addCircularStoneBasin(xtdX, 0.06, 102, 2.8, bundGraniteMat);
-  fountains.addNozzle({ x: xtdX, y: 0.42, z: 102, vx: 0, vy: 5.2, vz: 0, spread: 0.45 });
+  fountains.addCircularStoneBasin(xtdX, 0.08, 102, 2.95, darkGraniteBasinMat);
+  fountains.addNozzle({ x: xtdX, y: 1.95, z: 102, vx: 0, vy: 4.6, vz: 0, spread: 0.42 });
   for (let k = 0; k < 6; k++) {
     const a = (k * Math.PI) / 3;
     fountains.addNozzle({
       x: xtdX + Math.cos(a) * 1.65,
-      y: 0.42,
+      y: 0.56,
       z: 102 + Math.sin(a) * 1.65,
-      vx: -Math.cos(a) * 0.9,
-      vy: 4.1,
-      vz: -Math.sin(a) * 0.9,
+      vx: -Math.cos(a) * 0.85,
+      vy: 3.8,
+      vz: -Math.sin(a) * 0.85,
       spread: 0.25,
     });
   }
@@ -511,7 +802,7 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
 
   // Zhongshan East 1st Road & Xintiandi Mature French Plane Trees (法桐)
   for (let z = -152; z <= 248; z += 40) {
-    plantTree(-244.5, z, 0.12, false, 0.92);
+    plantTree(-244.5, z, 0.12, false, 1.38);
   }
   [
     [xtdX + 7, 54],
@@ -642,8 +933,23 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
     return out;
   };
 
+  const allSeats: WorldSeat[] = [...bundWest.seats, ...xtdSeats];
+
   return {
     root,
+    findNearestSeat(x: number, y: number, z: number, maxDist = 3.2): WorldSeat | null {
+      let best: WorldSeat | null = null;
+      let bestD = maxDist;
+      for (const s of allSeats) {
+        if (Math.abs(s.y - y) > 1.8) continue;
+        const d = Math.hypot(s.x - x, s.z - z);
+        if (d < bestD) {
+          bestD = d;
+          best = s;
+        }
+      }
+      return best;
+    },
     waterDistance(x: number, z: number): number {
       const dHuangpu =
         x < SHANGHAI_RIVER.westBankX
@@ -671,7 +977,9 @@ export function buildShanghaiMetropolis(_dest: DestinationConfig): BuiltWorldBio
     },
     updateDynamic(dt: number, elapsed: number, nightFactor: number, twilightFactor: number) {
       const glow = Math.max(nightFactor, twilightFactor * 0.65);
-      warmLampMat.emissiveIntensity = 0.45 + glow * 1.85;
+      xtdNightU.value = glow;
+      frenchWindowGlassMat.emissiveIntensity = 0.04 + glow * 0.58;
+      warmLampMat.emissiveIntensity = 0.25 + glow * 1.85;
 
       for (const th of trees) {
         th.canopyGroup.rotation.z = Math.sin(elapsed * 1.2 + th.phaseOffset) * 0.022;

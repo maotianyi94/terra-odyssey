@@ -2,11 +2,153 @@ import * as T from 'three';
 import { DISNEY_POS, ORIENTAL_PEARL_POS } from '../data/shanghai';
 import { WallBox3D } from './LouvreAuthenticReplica';
 import { Batch, stone } from './ParisGeometry';
+import {
+  createDisneyCastleStoneMaterial,
+  createShanghaiPavingMaterial,
+  createShanghaiRockworkMaterial,
+  createShanghaiRoofMaterial,
+} from './ShanghaiShaders';
 
 export interface BuiltShanghaiEast {
   group: T.Group;
   update(dt: number, elapsed: number, nightFactor: number, twilightFactor: number): void;
   dispose(): void;
+}
+
+/**
+ * Authentic helical-twisting rounded-triangular loft for Shanghai Tower (632m).
+ * Features a 120° continuous helical twist, signature recessed diagonal atrium V-notch, and asymmetric sloped crown parapet!
+ */
+function createShanghaiTowerGeometry(totalH: number): T.BufferGeometry {
+  const segR = 42;
+  const segY = 56;
+  const verts: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let iy = 0; iy <= segY; iy++) {
+    const v = iy / segY;
+    const baseR = 34.0 * (1 - v * 0.44) * (1 + 0.04 * Math.sin(v * Math.PI));
+    const twist = v * ((122 * Math.PI) / 180);
+    for (let ir = 0; ir <= segR; ir++) {
+      const u = ir / segR;
+      const theta = u * Math.PI * 2;
+      // Rounded Reuleaux-like triangle cross-section + sharp helical atrium V-notch near theta = 0
+      const tri = 1 + 0.125 * Math.cos(3 * theta) + 0.025 * Math.cos(6 * theta);
+      const notchDist = Math.min(theta, Math.PI * 2 - theta);
+      const notch = 1 - 0.13 * Math.exp(-Math.pow(notchDist / 0.14, 2));
+      const r = baseR * tri * notch;
+      const ang = theta + twist;
+      // Asymmetric sweeping sloped crown parapet at top 8% of tower
+      let y = v * totalH;
+      if (v > 0.90) {
+        const topFactor = (v - 0.90) / 0.10;
+        y += topFactor * Math.sin(theta - 0.4) * 14.5;
+      }
+      verts.push(Math.cos(ang) * r, y, Math.sin(ang) * r);
+      uvs.push(u * 3.0, v * 5.0);
+    }
+  }
+  for (let iy = 0; iy < segY; iy++) {
+    for (let ir = 0; ir < segR; ir++) {
+      const a = iy * (segR + 1) + ir;
+      const b = a + 1;
+      const c = (iy + 1) * (segR + 1) + ir;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Smooth double-curve tapered chisel shaft for Shanghai World Financial Center (SWFC, 0..418m).
+ * Sweeps cleanly from a 52x52m square base into a 48x18m chamfered razor-wedge below the trapezoidal aperture!
+ */
+function createSwfcShaftGeometry(shaftH: number): T.BufferGeometry {
+  const segY = 24;
+  // 8-point chamfered octagon perimeter per ring for crisp diagonal chisel facets
+  const ringPts = 8;
+  const verts: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let iy = 0; iy <= segY; iy++) {
+    const v = iy / segY;
+    const w = 26.0 - v * 2.5; // Half-width along X (52m -> 47m)
+    const d = 26.0 * (1 - Math.pow(v, 1.15) * 0.65); // Half-depth along Z (52m -> 18.2m chisel taper!)
+    const ch = 1.6 + v * 4.4; // Diagonal chamfer increases upward
+    const y = v * shaftH;
+    const pts: Array<[number, number]> = [
+      [-w + ch, d],
+      [w - ch, d],
+      [w, d - ch],
+      [w, -d + ch],
+      [w - ch, -d],
+      [-w + ch, -d],
+      [-w, -d + ch],
+      [-w, d - ch],
+    ];
+    for (let k = 0; k <= ringPts; k++) {
+      const [px, pz] = pts[k % ringPts];
+      verts.push(px, y, pz);
+      uvs.push((k / ringPts) * 4, v * 4);
+    }
+  }
+  for (let iy = 0; iy < segY; iy++) {
+    for (let k = 0; k < ringPts; k++) {
+      const a = iy * (ringPts + 1) + k;
+      const b = a + 1;
+      const c = (iy + 1) * (ringPts + 1) + k;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Builds one angled trapezoidal pier for SWFC's iconic bottle-opener aperture (418m .. 492m). */
+function createSwfcAperturePierGeometry(side: -1 | 1): T.BufferGeometry {
+  // Bottom (y=0): outerX=23.5*side, innerX=18.5*side (wide 37m aperture bottom), halfZ=9.1
+  // Top (y=60):   outerX=23.0*side, innerX=11.0*side (narrower 22m aperture top -> authentic trapezoid!), halfZ=6.4
+  const h = 60;
+  const oB = 23.5 * side;
+  const iB = 18.2 * side;
+  const oT = 23.0 * side;
+  const iT = 11.5 * side;
+  const zB = 9.1;
+  const zT = 6.4;
+  const xMinB = Math.min(oB, iB);
+  const xMaxB = Math.max(oB, iB);
+  const xMinT = Math.min(oT, iT);
+  const xMaxT = Math.max(oT, iT);
+
+  const v = [
+    xMinB, 0, zB,   xMaxB, 0, zB,   xMaxB, 0, -zB,   xMinB, 0, -zB,
+    xMinT, h, zT,   xMaxT, h, zT,   xMaxT, h, -zT,   xMinT, h, -zT,
+  ];
+  const idx = [
+    0, 1, 5, 0, 5, 4, // +Z face
+    1, 2, 6, 1, 6, 5, // +X face
+    2, 3, 7, 2, 7, 6, // -Z face
+    3, 0, 4, 3, 4, 7, // -X face
+    4, 5, 6, 4, 6, 7, // top
+  ];
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 
 /**
@@ -305,7 +447,16 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   const concreteMat = trackMat(stone('#dde2ea', 0.52, 0.1));
   const darkSteelMat = trackMat(stone('#334155', 0.34, 0.74));
   const brightSteelMat = trackMat(stone('#cbd5e1', 0.22, 0.86));
-  const podiumGraniteMat = trackMat(stone('#d6d0c4', 0.72, 0.05));
+  const podiumGraniteMat = trackMat(
+    createShanghaiPavingMaterial({
+      color: '#d8d2c6',
+      tileW: 1.5,
+      tileH: 1.0,
+      groutDark: 0.2,
+      roughness: 0.72,
+      cacheKey: 'east-podium-granite',
+    })
+  );
 
   const pearlTex = makePearlSphereTexture();
   disposables.push(pearlTex);
@@ -417,6 +568,18 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
       4.4
     );
     pearlBatch.column(podiumGraniteMat, footX, 2.0, footZ, 8.2, 4.0);
+
+    // Iconic 3 small coral-pink spheres embedded halfway up each diagonal tripod leg (clearly visible in real_lujiazui.jpg!)
+    const legSphX = footX * 0.56 + topX * 0.44;
+    const legSphY = 34.5;
+    const legSphZ = footZ * 0.56 + topZ * 0.44;
+    const legSphere = new T.Mesh(trackGeo(new T.SphereGeometry(7.2, 24, 18)), pearlSphereMat);
+    legSphere.position.set(legSphX, legSphY, legSphZ);
+    const legRing = new T.Mesh(trackGeo(new T.TorusGeometry(7.35, 0.26, 8, 28)), neonMagentaMat);
+    legRing.rotation.x = Math.PI / 2;
+    legRing.position.set(legSphX, legSphY, legSphZ);
+    pearlGroup.add(legSphere, legRing);
+
     const wfx = ORIENTAL_PEARL_POS.x + footX;
     const wfz = ORIENTAL_PEARL_POS.z + footZ;
     walls.push({
@@ -435,6 +598,16 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     ring.rotation.x = Math.PI / 2;
     ring.position.y = y;
     pearlGroup.add(ring);
+    // Horizontal magenta-accent structural connector collars between the two main spheres
+    if (y >= 122 && y <= 246 && y % 38 === 24) {
+      const accentRing = new T.Mesh(
+        trackGeo(new T.TorusGeometry(colRadius + 1.05, 0.28, 8, 32)),
+        neonMagentaMat
+      );
+      accentRing.rotation.x = Math.PI / 2;
+      accentRing.position.y = y;
+      pearlGroup.add(accentRing);
+    }
   }
   pearlBatch.finish(pearlGroup, true);
 
@@ -563,13 +736,13 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   pearlGroup.add(spaceCapsule, capsuleRing, antennaBase, antennaMast, aviationBeacon);
 
   // =========================================================================
-  // 2. 陆家嘴金融半岛全景摩天建筑群 (DAY/NIGHT SEPARATED GLASS + UNOBSTRUCTED POSTCARD SIGHTLINES!)
+  // 2. 陆家嘴金融半岛全景摩天建筑群 (DAYTIME SKY-BLUE REFLECTIVE GLASS + NIGHTTIME ILLUMINATED SUITES!)
   // =========================================================================
-  const shTowerPair = makeCurtainWallPair('#5685a8', '#2d5373', '#1c354d', '#d8f3fc', 'rgba(224,242,254,0.38)', 36, 16, 1, 1);
-  const swfcPair = makeCurtainWallPair('#3a618c', '#1f3b5c', '#13263d', '#e0f2fe', 'rgba(186,230,253,0.32)', 32, 16, 1, 1);
-  const jinmaoPair = makeCurtainWallPair('#5b6b7d', '#374454', '#222b38', '#fef3c7', 'rgba(226,232,240,0.48)', 24, 14, 1, 1);
-  const silverPair = makeCurtainWallPair('#4b6b88', '#2b4359', '#1b2c3d', '#e2e8f0', 'rgba(203,213,225,0.35)', 28, 46, 1, 1);
-  const warmPair = makeCurtainWallPair('#7a6b52', '#4f4433', '#30291e', '#fde68a', 'rgba(234,209,158,0.38)', 24, 44, 1, 1);
+  const shTowerPair = makeCurtainWallPair('#92c3e0', '#5a8eb5', '#365878', '#d8f3fc', 'rgba(235,247,255,0.52)', 36, 16, 1, 1);
+  const swfcPair = makeCurtainWallPair('#7eb2d8', '#4d7ea6', '#2e4e6e', '#e0f2fe', 'rgba(219,240,255,0.46)', 32, 16, 1, 1);
+  const jinmaoPair = makeCurtainWallPair('#9cb1c7', '#6a8096', '#3e4f60', '#fef3c7', 'rgba(241,245,249,0.62)', 24, 14, 1, 1);
+  const silverPair = makeCurtainWallPair('#87b0cd', '#577e9e', '#324d66', '#e2e8f0', 'rgba(226,232,240,0.48)', 28, 46, 1, 1);
+  const warmPair = makeCurtainWallPair('#c4b192', '#928064', '#5a4e3c', '#fde68a', 'rgba(245,232,202,0.5)', 24, 44, 1, 1);
   const auroraLedTex = makeAuroraGoldScreenTexture();
   disposables.push(
     shTowerPair.dayMap,
@@ -588,8 +761,8 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   const shTowerMat = trackMat(
     new T.MeshStandardMaterial({
       map: shTowerPair.dayMap,
-      roughness: 0.14,
-      metalness: 0.72,
+      roughness: 0.24,
+      metalness: 0.24,
       emissive: new T.Color('#ffffff'),
       emissiveMap: shTowerPair.nightMap,
       emissiveIntensity: 0.0,
@@ -598,8 +771,8 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   const swfcMat = trackMat(
     new T.MeshStandardMaterial({
       map: swfcPair.dayMap,
-      roughness: 0.14,
-      metalness: 0.76,
+      roughness: 0.22,
+      metalness: 0.26,
       emissive: new T.Color('#ffffff'),
       emissiveMap: swfcPair.nightMap,
       emissiveIntensity: 0.0,
@@ -608,8 +781,8 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   const jinmaoMat = trackMat(
     new T.MeshStandardMaterial({
       map: jinmaoPair.dayMap,
-      roughness: 0.2,
-      metalness: 0.72,
+      roughness: 0.28,
+      metalness: 0.28,
       emissive: new T.Color('#ffffff'),
       emissiveMap: jinmaoPair.nightMap,
       emissiveIntensity: 0.0,
@@ -618,8 +791,8 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   const silverTowerMat = trackMat(
     new T.MeshStandardMaterial({
       map: silverPair.dayMap,
-      roughness: 0.18,
-      metalness: 0.7,
+      roughness: 0.26,
+      metalness: 0.24,
       emissive: new T.Color('#ffffff'),
       emissiveMap: silverPair.nightMap,
       emissiveIntensity: 0.0,
@@ -628,8 +801,8 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   const warmTowerMat = trackMat(
     new T.MeshStandardMaterial({
       map: warmPair.dayMap,
-      roughness: 0.24,
-      metalness: 0.58,
+      roughness: 0.32,
+      metalness: 0.2,
       emissive: new T.Color('#ffffff'),
       emissiveMap: warmPair.nightMap,
       emissiveIntensity: 0.0,
@@ -646,80 +819,64 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   );
   const globeGlassMat = trackMat(
     new T.MeshStandardMaterial({
-      color: '#0e7490',
-      roughness: 0.16,
-      metalness: 0.68,
-      emissive: new T.Color('#0891b2'),
-      emissiveIntensity: 0.2,
+      color: '#2b95b0',
+      roughness: 0.2,
+      metalness: 0.26,
+      emissive: new T.Color('#0e7490'),
+      emissiveIntensity: 0.22,
     })
   );
 
   const lujiazuiBatch = new Batch();
 
-  // 2a. 上海中心大厦 (Shanghai Tower — Full 632m Tallest Peak @ (542, +88), Unobstructed South-Center Peak!)
+  // 2a. 上海中心大厦 (Shanghai Tower — Full 632m Smooth Helical Rounded-Triangle Curtain Wall + Sloped Crown @ (542, +88))
   const shTowerGroup = new T.Group();
   shTowerGroup.position.set(542, 0, 88);
   group.add(shTowerGroup);
-  const shSegs = 24;
   const shTotalH = 632;
-  const segH = shTotalH / shSegs;
-  for (let i = 0; i < shSegs; i++) {
-    const t0 = i / shSegs;
-    const t1 = (i + 1) / shSegs;
-    const r0 = 33 * (1 - t0 * 0.44);
-    const r1 = 33 * (1 - t1 * 0.44);
-    const isSkyLobby = i > 0 && i % 3 === 0;
-    const seg = new T.Mesh(
-      trackGeo(new T.CylinderGeometry(r1, r0, segH - (isSkyLobby ? 1.8 : 0.1), 9)),
-      shTowerMat
+  const shOuterMesh = new T.Mesh(trackGeo(createShanghaiTowerGeometry(shTotalH)), shTowerMat);
+  shTowerGroup.add(shOuterMesh);
+  // 8 recessed horizontal sky-lobby mechanical bands & gleaming spiral glass ridge
+  for (let zIdx = 1; zIdx <= 8; zIdx++) {
+    const v = zIdx / 9;
+    const rBand = 34.0 * (1 - v * 0.44) * 0.98;
+    const lobbyRing = new T.Mesh(
+      trackGeo(new T.CylinderGeometry(rBand, rBand * 1.01, 2.4, 24)),
+      darkSteelMat
     );
-    seg.position.y = i * segH + segH * 0.5;
-    seg.rotation.y = t0 * ((120 * Math.PI) / 180);
-    seg.scale.set(1.08, 1, 0.92);
-    shTowerGroup.add(seg);
-
-    if (isSkyLobby) {
-      const darkRecess = new T.Mesh(
-        trackGeo(new T.CylinderGeometry(r0 * 0.92, r0 * 0.92, 2.2, 18)),
-        darkSteelMat
-      );
-      darkRecess.position.y = i * segH;
-      shTowerGroup.add(darkRecess);
-    }
+    lobbyRing.position.y = v * shTotalH;
+    shTowerGroup.add(lobbyRing);
   }
-  const shCrownHalo = new T.Mesh(trackGeo(new T.TorusGeometry(18.2, 0.55, 8, 28)), neonCyanMat);
+  // Sweeping luminous crown rim tracing the asymmetric top parapet
+  const shCrownHalo = new T.Mesh(trackGeo(new T.TorusGeometry(19.2, 0.55, 8, 36)), neonCyanMat);
   shCrownHalo.rotation.x = Math.PI / 2;
-  shCrownHalo.rotation.z = 0.14;
-  shCrownHalo.position.y = shTotalH - 4;
+  shCrownHalo.rotation.y = 0.24;
+  shCrownHalo.position.y = shTotalH - 2;
   shTowerGroup.add(shCrownHalo);
   walls.push({ minX: 508, maxX: 576, minZ: 54, maxZ: 122, minY: -1, maxY: 60 });
 
-  // 2b. 上海环球金融中心 (SWFC — 492m Sculpted Diagonal Glass Blade + 474m Trapezoidal Skybridge Aperture @ (596, +38))
+  // 2b. 上海环球金融中心 (SWFC — 492m Smooth Tapered Chisel Monolith + Authentic Trapezoidal Sky-Portal Aperture @ (596, +38))
   const swfcGroup = new T.Group();
   swfcGroup.position.set(596, 0, 38);
   swfcGroup.rotation.y = 0.34;
   group.add(swfcGroup);
-  for (let s = 0; s < 10; s++) {
-    const t = s / 10;
-    const h = 41.8;
-    const w = 52 - t * 6;
-    const d = 52 - t * 24;
-    const blk = new T.Mesh(trackGeo(new T.BoxGeometry(w, h + 0.3, d)), swfcMat);
-    blk.position.y = s * h + h * 0.5;
-    swfcGroup.add(blk);
-  }
-  const swfcLeft = new T.Mesh(trackGeo(new T.BoxGeometry(11.5, 74, 26)), swfcMat);
-  swfcLeft.position.set(-17.2, 455, 0);
-  const swfcRight = new T.Mesh(trackGeo(new T.BoxGeometry(11.5, 74, 26)), swfcMat);
-  swfcRight.position.set(17.2, 455, 0);
-  const swfcTopCap = new T.Mesh(trackGeo(new T.BoxGeometry(46, 15, 26)), swfcMat);
-  swfcTopCap.position.set(0, 484.5, 0);
-  const swfcSkybridge = new T.Mesh(trackGeo(new T.BoxGeometry(24, 2.2, 26.5)), neonCyanMat);
+  const swfcShaft = new T.Mesh(trackGeo(createSwfcShaftGeometry(418)), swfcMat);
+  swfcGroup.add(swfcShaft);
+  const swfcLeftPier = new T.Mesh(trackGeo(createSwfcAperturePierGeometry(-1)), swfcMat);
+  swfcLeftPier.position.y = 418;
+  const swfcRightPier = new T.Mesh(trackGeo(createSwfcAperturePierGeometry(1)), swfcMat);
+  swfcRightPier.position.y = 418;
+  const swfcTopBeam = new T.Mesh(trackGeo(new T.BoxGeometry(46.2, 14, 12.8)), swfcMat);
+  swfcTopBeam.position.set(0, 485, 0);
+  const swfcSkybridge = new T.Mesh(trackGeo(new T.BoxGeometry(24.5, 2.6, 13.6)), neonCyanMat);
   swfcSkybridge.position.set(0, 474, 0);
-  swfcGroup.add(swfcLeft, swfcRight, swfcTopCap, swfcSkybridge);
+  // Subtle silver diagonal edge blades highlighting SWFC's iconic tapered profile
+  const swfcRim = new T.Mesh(trackGeo(new T.BoxGeometry(46.6, 1.4, 13.4)), brightSteelMat);
+  swfcRim.position.set(0, 492.4, 0);
+  swfcGroup.add(swfcLeftPier, swfcRightPier, swfcTopBeam, swfcSkybridge, swfcRim);
   walls.push({ minX: 568, maxX: 624, minZ: 10, maxZ: 66, minY: -1, maxY: 60 });
 
-  // 2c. 金茂大厦 (Jin Mao Tower — 420.5m 13-Tier Silver-Stainless-Steel Neo-Art-Deco Pagoda @ (506, +8), Unobstructed Center Sightline!)
+  // 2c. 金茂大厦 (Jin Mao Tower — 420.5m 13-Tier Silver-Stainless-Steel Neo-Art-Deco Pagoda @ (506, +8))
   const jinmaoGroup = new T.Group();
   jinmaoGroup.position.set(506, 0, 8);
   group.add(jinmaoGroup);
@@ -727,66 +884,116 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   for (let tier = 0; tier < 12; tier++) {
     const h = 34.5 - tier * 1.15;
     const w = 46 * Math.pow(0.935, tier);
-    const core = new T.Mesh(trackGeo(new T.BoxGeometry(w, h, w * 0.82)), jinmaoMat);
+    const core = new T.Mesh(trackGeo(new T.BoxGeometry(w, h, w * 0.80)), jinmaoMat);
     core.position.y = jmY + h * 0.5;
-    const cross = new T.Mesh(trackGeo(new T.BoxGeometry(w * 0.82, h, w)), jinmaoMat);
+    const cross = new T.Mesh(trackGeo(new T.BoxGeometry(w * 0.80, h, w)), jinmaoMat);
     cross.position.y = jmY + h * 0.5;
     jinmaoGroup.add(core, cross);
 
-    lujiazuiBatch.box(brightSteelMat, 506, jmY + h, 8, w + 1.5, 1.15, w + 1.5);
+    // Stainless-steel stepped pagoda setback collar + twin corner silver flange ribs
+    lujiazuiBatch.box(brightSteelMat, 506, jmY + h, 8, w + 1.6, 1.15, w + 1.6);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        lujiazuiBatch.box(
+          brightSteelMat,
+          506 + sx * (w * 0.41),
+          jmY + h * 0.5,
+          8 + sz * (w * 0.41),
+          1.4,
+          h,
+          1.4
+        );
+      }
+    }
     jmY += h;
   }
-  for (let cTier = 0; cTier < 4; cTier++) {
-    const cw = 18 - cTier * 3.6;
-    const ch = 6.5;
+  for (let cTier = 0; cTier < 5; cTier++) {
+    const cw = 19 - cTier * 3.1;
+    const ch = 5.4;
     const crownBox = new T.Mesh(trackGeo(new T.BoxGeometry(cw, ch, cw)), neonWarmWhiteMat);
     crownBox.position.y = jmY + cTier * ch + ch * 0.5;
     jinmaoGroup.add(crownBox);
+    lujiazuiBatch.box(brightSteelMat, 506, jmY + (cTier + 1) * ch, 8, cw + 0.9, 0.7, cw + 0.9);
   }
-  const jmSpire = new T.Mesh(trackGeo(new T.ConeGeometry(2.2, 46, 8)), brightSteelMat);
-  jmSpire.position.y = jmY + 26 + 23;
+  const jmSpire = new T.Mesh(trackGeo(new T.ConeGeometry(2.1, 48, 8)), brightSteelMat);
+  jmSpire.position.y = jmY + 27 + 24;
   jinmaoGroup.add(jmSpire);
   walls.push({ minX: 481, maxX: 531, minZ: -17, maxZ: 33, minY: -1, maxY: 60 });
 
-  // 2d. 上海国际会议中心 (Shanghai International Convention Center — Twin Riverfront Glass Globes @ (252, -124))
-  lujiazuiBatch.box(silverTowerMat, 254, 12, -124, 30, 24, 82);
-  const globeN = new T.Mesh(trackGeo(new T.SphereGeometry(14.0, 28, 20)), globeGlassMat);
-  globeN.position.set(248, 25, -148);
-  const globeS = new T.Mesh(trackGeo(new T.SphereGeometry(11.8, 28, 20)), globeGlassMat);
-  globeS.position.set(248, 22, -98);
-  group.add(globeN, globeS);
+  // 2d. 上海国际会议中心 (Shanghai International Convention Center — Twin Geodesic Waterfront Glass Globes @ (252, -124))
+  lujiazuiBatch.box(silverTowerMat, 255, 11.5, -124, 30, 23, 84);
+  lujiazuiBatch.box(brightSteelMat, 239.5, 22.8, -124, 2.2, 1.4, 86);
+  for (const [gz, gr, gy] of [
+    [-148, 14.2, 25.5],
+    [-98, 11.8, 22.5],
+  ] as const) {
+    const globe = new T.Mesh(trackGeo(new T.SphereGeometry(gr, 28, 20)), globeGlassMat);
+    globe.position.set(247, gy, gz);
+    group.add(globe);
+    // Crisp geodesic silver latitude/longitude rings matching real_lujiazui.jpg!
+    for (let k = 0; k < 4; k++) {
+      const mer = new T.Mesh(trackGeo(new T.TorusGeometry(gr + 0.14, 0.22, 6, 32)), brightSteelMat);
+      mer.position.set(247, gy, gz);
+      mer.rotation.y = (k * Math.PI) / 4;
+      group.add(mer);
+    }
+    const eq = new T.Mesh(trackGeo(new T.TorusGeometry(gr + 0.14, 0.28, 6, 32)), brightSteelMat);
+    eq.rotation.x = Math.PI / 2;
+    eq.position.set(247, gy, gz);
+    group.add(eq);
+  }
   walls.push({ minX: 234, maxX: 272, minZ: -168, maxZ: -80, minY: -1, maxY: 42 });
 
-  // 2e. 正大广场 (Super Brand Mall — Low 26m Riverfront Podium @ (272, -26), Preserving Open Lujiazui Central Park Sightline to Trio!)
+  // 2e. 正大广场 (Super Brand Mall — Low 26m Riverfront Podium @ (272, -26))
   lujiazuiBatch.box(warmTowerMat, 272, 13, -26, 40, 26, 86);
-  lujiazuiBatch.box(neonWarmWhiteMat, 251.6, 22, -26, 0.8, 1.4, 78);
+  lujiazuiBatch.box(brightSteelMat, 251.5, 25.5, -26, 1.4, 1.4, 87);
+  lujiazuiBatch.box(neonWarmWhiteMat, 251.6, 21.8, -26, 0.7, 1.1, 78);
   walls.push({ minX: 251, maxX: 294, minZ: -70, maxZ: 18, minY: -1, maxY: 28 });
 
-  // 2f. 震旦国际大厦 (Aurora Plaza — 180m Champagne-Gold Waterfront Icon + Giant Amber LED Screen @ (256, +126))
-  lujiazuiBatch.box(warmTowerMat, 256, 88, 126, 34, 176, 42);
-  lujiazuiBatch.box(neonWarmWhiteMat, 256, 178, 126, 28, 4, 36);
-  const auroraScreen = new T.Mesh(trackGeo(new T.PlaneGeometry(32, 56)), auroraScreenMat);
-  auroraScreen.position.set(238.7, 94, 126);
+  // 2f. 震旦国际大厦 (Aurora Plaza — 180m Sculpted Champagne-Gold Waterfront Tower with Curved Crown @ (256, +126))
+  // Removed flat orange sticker plane; sculpted stepped golden curtain wall + integrated night LED ribs!
+  lujiazuiBatch.box(warmTowerMat, 256, 72, 126, 34, 144, 42);
+  lujiazuiBatch.box(warmTowerMat, 258, 158, 126, 28, 28, 36); // Upper riverfront setback
+  lujiazuiBatch.box(warmTowerMat, 260, 177, 126, 22, 10, 28); // Sculpted rooftop penthouse crown
+  // Architectural golden corner fins & subtle riverfront night LED strips
+  for (const dz of [-19, -7, 7, 19]) {
+    lujiazuiBatch.box(brightSteelMat, 238.8, 72, 126 + dz, 0.9, 144, 1.2);
+  }
+  for (const ly of [144, 172, 182]) {
+    lujiazuiBatch.box(neonWarmWhiteMat, 239.2 + (ly > 150 ? 4 : 0), ly, 126, 1.0, 1.3, ly > 175 ? 28 : 38);
+  }
+  // Subtle Aurora riverfront LED facade screen (only ignites warmly at dusk/night, never tacky daytime orange!)
+  const auroraScreen = new T.Mesh(trackGeo(new T.PlaneGeometry(30, 52)), auroraScreenMat);
+  auroraScreen.position.set(238.75, 86, 126);
   auroraScreen.rotation.y = -Math.PI / 2;
+  auroraScreen.visible = false; // Activated only at night via update()!
   group.add(auroraScreen);
   walls.push({ minX: 238, maxX: 274, minZ: 104, maxZ: 148, minY: -1, maxY: 50 });
 
-  // 2g. 花旗集团大厦 (Citigroup Tower — 180m Silver Curtain-Wall Tower @ (262, +188))
-  lujiazuiBatch.box(silverTowerMat, 262, 90, 188, 36, 180, 42);
-  lujiazuiBatch.box(neonCyanMat, 243.7, 172, 188, 0.9, 14, 38);
+  // 2g. 花旗集团大厦 (Citigroup Tower — 180m Silver Curtain-Wall Tower + Stepped Crown @ (262, +188))
+  lujiazuiBatch.box(silverTowerMat, 262, 86, 188, 36, 172, 42);
+  lujiazuiBatch.box(silverTowerMat, 264, 178, 188, 28, 12, 34);
+  lujiazuiBatch.box(brightSteelMat, 243.8, 171, 188, 1.2, 2.2, 42);
+  lujiazuiBatch.box(neonCyanMat, 243.7, 162, 188, 0.7, 3.2, 38);
   walls.push({ minX: 243, maxX: 281, minZ: 166, maxZ: 210, minY: -1, maxY: 50 });
 
-  // 2h. 上海国金中心双子塔 (Shanghai IFC North 260m & South 250m Diamond-Crown Towers @ (468, -148) & (482, -92))
+  // 2h. 上海国金中心双子塔 (Shanghai IFC North 260m & South 250m Diamond-Faceted Crystal Crown Towers!)
   for (const [ix, iz, ih] of [
     [468, -148, 260],
     [482, -92, 248],
   ] as const) {
-    lujiazuiBatch.box(silverTowerMat, ix, ih * 0.5, iz, 40, ih, 40, Math.PI / 4);
-    lujiazuiBatch.box(neonCyanMat, ix, ih + 1.5, iz, 32, 3, 32, Math.PI / 4);
+    lujiazuiBatch.box(silverTowerMat, ix, ih * 0.46, iz, 38, ih * 0.92, 38, Math.PI / 4);
+    lujiazuiBatch.box(silverTowerMat, ix, ih * 0.96, iz, 31, ih * 0.08, 31, Math.PI / 4);
+    // Iconic crystalline diamond-sloped glass prism crown matching real_lujiazui.jpg!
+    const crystal = new T.Mesh(trackGeo(new T.ConeGeometry(21.5, 24, 4)), silverTowerMat);
+    crystal.position.set(ix, ih + 11.5, iz);
+    crystal.scale.set(1.0, 1.0, 0.85);
+    group.add(crystal);
+    lujiazuiBatch.box(neonCyanMat, ix, ih + 0.8, iz, 30, 2.0, 30, Math.PI / 4);
     walls.push({ minX: ix - 25, maxX: ix + 25, minZ: iz - 25, maxZ: iz + 25, minY: -1, maxY: 50 });
   }
 
-  // 2i. 南北两翼陆家嘴完整金融摩天群
+  // 2i. 南北两翼及纵深陆家嘴完整金融摩天群 (Rich Stepped / Sloped / Chamfered Silhouette matching real_lujiazui.jpg!)
   const secondaryLujiazui: Array<{
     x: number;
     z: number;
@@ -794,39 +1001,64 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     d: number;
     h: number;
     warm?: boolean;
-    crown: 'flat_led' | 'spire' | 'classical_dome' | 'slanted';
+    rot?: number;
+    crown: 'flat_led' | 'spire' | 'classical_dome' | 'slanted' | 'stepped_twin';
   }> = [
-    // North Wing (Z = -295 .. -195)
-    { x: 262, z: -202, w: 36, d: 30, h: 148, warm: true, crown: 'flat_led' }, // 浦东香格里拉紫金楼
-    { x: 278, z: -246, w: 36, d: 34, h: 176, crown: 'slanted' }, // 香格里拉浦江楼
-    { x: 356, z: -222, w: 38, d: 36, h: 228, crown: 'spire' }, // 交通银行金融大厦
-    { x: 405, z: -188, w: 38, d: 38, h: 172, warm: true, crown: 'classical_dome' }, // 平安金融大厦罗马穹顶
-    { x: 535, z: -202, w: 42, d: 40, h: 226, crown: 'flat_led' }, // 中银大厦
-    // South Wing (Z = +240 .. +330)
-    { x: 274, z: 246, w: 38, d: 36, h: 208, crown: 'slanted' }, // 招商银行上海大厦
-    { x: 288, z: 298, w: 36, d: 36, h: 186, warm: true, crown: 'flat_led' }, // 时代金融中心江景塔
-    { x: 392, z: 212, w: 40, d: 38, h: 218, crown: 'flat_led' }, // 太平金融大厦
-    { x: 442, z: 268, w: 42, d: 38, h: 262, crown: 'spire' }, // 裕景国际主塔
-    { x: 515, z: 238, w: 38, d: 38, h: 196, warm: true, crown: 'flat_led' }, // 未来资产群楼
+    // North Wing (Z = -295 .. -185)
+    { x: 262, z: -202, w: 34, d: 28, h: 148, warm: true, crown: 'stepped_twin' }, // 浦东香格里拉紫金楼
+    { x: 278, z: -246, w: 34, d: 32, h: 178, crown: 'slanted' }, // 香格里拉浦江楼
+    { x: 356, z: -222, w: 36, d: 34, h: 232, crown: 'spire' }, // 交通银行金融大厦
+    { x: 405, z: -188, w: 36, d: 36, h: 174, warm: true, crown: 'classical_dome' }, // 平安金融大厦罗马穹顶
+    { x: 535, z: -202, w: 40, d: 38, h: 228, crown: 'slanted' }, // 中银大厦
+    // South Wing (Z = +210 .. +330)
+    { x: 274, z: 246, w: 36, d: 34, h: 210, crown: 'slanted' }, // 招商银行上海大厦
+    { x: 288, z: 298, w: 34, d: 34, h: 188, warm: true, crown: 'stepped_twin' }, // 时代金融中心江景塔
+    { x: 392, z: 212, w: 38, d: 36, h: 220, crown: 'flat_led' }, // 太平金融大厦
+    { x: 442, z: 268, w: 40, d: 36, h: 264, crown: 'spire' }, // 裕景国际主塔
+    { x: 515, z: 238, w: 36, d: 36, h: 198, warm: true, crown: 'stepped_twin' }, // 未来资产群楼
+    // Mid-depth & Background Lujiazui Skyline Fill (rich multi-layer city density!)
+    { x: 342, z: -156, w: 28, d: 28, h: 132, crown: 'stepped_twin' },
+    { x: 348, z: 148, w: 30, d: 28, h: 146, warm: true, crown: 'slanted' },
+    { x: 424, z: 148, w: 32, d: 30, h: 174, crown: 'flat_led' },
+    { x: 582, z: -138, w: 36, d: 34, h: 212, rot: Math.PI / 6, crown: 'spire' },
+    { x: 632, z: -48, w: 38, d: 36, h: 188, warm: true, crown: 'stepped_twin' },
+    { x: 652, z: 142, w: 38, d: 34, h: 204, crown: 'slanted' },
+    { x: 618, z: 224, w: 34, d: 34, h: 168, warm: true, crown: 'flat_led' },
+    { x: 468, z: -268, w: 34, d: 34, h: 192, crown: 'slanted' },
   ];
 
   for (const t of secondaryLujiazui) {
     const mat = t.warm ? warmTowerMat : silverTowerMat;
-    lujiazuiBatch.box(mat, t.x, t.h * 0.5, t.z, t.d, t.h, t.w);
+    const ry = t.rot ?? 0;
+    // Lower podium + main shaft + upper architectural setback
+    lujiazuiBatch.box(mat, t.x, 12, t.z, t.d + 5, 24, t.w + 5, ry);
+    lujiazuiBatch.box(mat, t.x, t.h * 0.44, t.z, t.d, t.h * 0.88, t.w, ry);
+    lujiazuiBatch.box(mat, t.x, t.h * 0.94, t.z, t.d * 0.82, t.h * 0.12, t.w * 0.82, ry);
     if (t.crown === 'flat_led') {
-      lujiazuiBatch.box(t.warm ? neonWarmWhiteMat : neonCyanMat, t.x, t.h + 1.2, t.z, t.d + 0.6, 2.2, t.w + 0.6);
+      lujiazuiBatch.box(brightSteelMat, t.x, t.h + 0.8, t.z, t.d * 0.86, 1.4, t.w * 0.86, ry);
+      lujiazuiBatch.box(t.warm ? neonWarmWhiteMat : neonCyanMat, t.x, t.h + 2.0, t.z, t.d * 0.78, 1.6, t.w * 0.78, ry);
     } else if (t.crown === 'spire') {
-      lujiazuiBatch.box(neonCyanMat, t.x, t.h + 4, t.z, t.d * 0.55, 8, t.w * 0.55);
-      lujiazuiBatch.column(brightSteelMat, t.x, t.h + 22, t.z, 1.2, 28);
+      lujiazuiBatch.box(mat, t.x, t.h + 6, t.z, t.d * 0.52, 12, t.w * 0.52, ry);
+      lujiazuiBatch.box(neonCyanMat, t.x, t.h + 12.5, t.z, t.d * 0.48, 1.6, t.w * 0.48, ry);
+      lujiazuiBatch.column(brightSteelMat, t.x, t.h + 28, t.z, 1.1, 32);
     } else if (t.crown === 'classical_dome') {
+      lujiazuiBatch.box(podiumGraniteMat, t.x, t.h + 3, t.z, t.d * 0.76, 6, t.w * 0.76, ry);
       const dm = new T.Mesh(
         trackGeo(new T.SphereGeometry(t.w * 0.34, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2)),
         podiumGraniteMat
       );
-      dm.position.set(t.x, t.h, t.z);
+      dm.position.set(t.x, t.h + 6, t.z);
       group.add(dm);
+    } else if (t.crown === 'stepped_twin') {
+      lujiazuiBatch.box(mat, t.x, t.h + 7, t.z - t.w * 0.16, t.d * 0.62, 14, t.w * 0.36, ry);
+      lujiazuiBatch.box(mat, t.x, t.h + 11, t.z + t.w * 0.16, t.d * 0.54, 22, t.w * 0.32, ry);
+      lujiazuiBatch.box(t.warm ? neonWarmWhiteMat : neonCyanMat, t.x, t.h + 22.5, t.z + t.w * 0.16, t.d * 0.56, 1.2, t.w * 0.34, ry);
     } else {
-      lujiazuiBatch.box(neonCyanMat, t.x - t.d * 0.25, t.h + 5, t.z, t.d * 0.45, 10, t.w);
+      // Slanted glass prism wedge crown
+      const wedge = new T.Mesh(trackGeo(new T.CylinderGeometry(0.1, t.d * 0.54, 18, 4)), mat);
+      wedge.rotation.y = Math.PI / 4 + ry;
+      wedge.position.set(t.x, t.h + 9, t.z);
+      group.add(wedge);
     }
     walls.push({
       minX: t.x - t.d * 0.5,
@@ -841,39 +1073,80 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   lujiazuiBatch.finish(group, true);
 
   // =========================================================================
-  // 3. 上海迪士尼度假区 (SHANGHAI DISNEYLAND: MICKEY PLAZA · CAROUSEL · CASTLE · TRON)
+  // 3. 上海迪士尼度假区 (SHANGHAI DISNEYLAND: MICKEY PLAZA · CAROUSEL · ENCHANTED STORYBOOK CASTLE · FANTASIA GARDENS · TRON)
   // =========================================================================
   const disneyGroup = new T.Group();
   group.add(disneyGroup);
 
-  const castleStoneTex = makeCastleStoneTexture();
-  disposables.push(castleStoneTex);
-  const castleWallMat = trackMat(
-    new T.MeshStandardMaterial({
-      map: castleStoneTex,
-      color: '#f9ebe0',
-      roughness: 0.68,
-      metalness: 0.04,
-      emissive: new T.Color('#f472b6'),
-      emissiveIntensity: 0.0,
+  const disneyNightU = { value: 0 };
+  // Authentic warm terracotta-rose & honey-sandstone castle masonry (matches real_disney.jpg!)
+  const castleWallMat = trackMat(createDisneyCastleStoneMaterial(disneyNightU));
+  const castleTrimMat = trackMat(
+    createShanghaiPavingMaterial({
+      color: '#ede3d4',
+      tileW: 1.0,
+      tileH: 0.5,
+      groutDark: 0.18,
+      roughness: 0.66,
+      cacheKey: 'disney-cream-trim',
     })
   );
+  // Weathered slate-cobalt blue castle shingle roofs (NOT overly saturated neon blue!)
   const royalBlueRoofMat = trackMat(
-    new T.MeshStandardMaterial({
-      color: '#1d4ed8',
+    createShanghaiRoofMaterial({
+      baseHex: '#4b6b94',
+      ribHex: '#2f4768',
+      scale: 1.15,
+      roughness: 0.44,
+      metalness: 0.18,
+      mode: 'slate_shingle',
+      nightU: disneyNightU,
+      cacheKey: 'disney-slate-cobalt',
+    })
+  );
+  // Signature verdigris teal-copper central spire & cupolas (prominent in real_disney.jpg!)
+  const castleCopperMat = trackMat(
+    createShanghaiRoofMaterial({
+      baseHex: '#4f8c7d',
+      ribHex: '#2c5a4f',
+      scale: 1.0,
       roughness: 0.36,
-      metalness: 0.22,
-      emissive: new T.Color('#1e40af'),
-      emissiveIntensity: 0.08,
+      metalness: 0.36,
+      mode: 'copper_seam',
+      nightU: disneyNightU,
+      cacheKey: 'disney-teal-copper',
+    })
+  );
+  const rockworkMat = trackMat(createShanghaiRockworkMaterial());
+  const crimsonBannerMat = trackMat(stone('#a41634', 0.72, 0.06));
+  const castleWindowMat = trackMat(
+    new T.MeshStandardMaterial({
+      color: '#1b2636',
+      roughness: 0.14,
+      metalness: 0.32,
+      emissive: new T.Color('#fbbf24'),
+      emissiveIntensity: 0.04,
+    })
+  );
+  const parkIronMat = trackMat(stone('#1f3a32', 0.42, 0.65));
+  const topiaryMat = trackMat(stone('#255c2e', 0.88, 0.02));
+  const gardenBloomPinkMat = trackMat(stone('#d9467a', 0.8, 0.02));
+  const gardenBloomGoldMat = trackMat(stone('#eab308', 0.8, 0.02));
+  const parkGlobeMat = trackMat(
+    new T.MeshStandardMaterial({
+      color: '#fffdf5',
+      emissive: new T.Color('#fef08a'),
+      emissiveIntensity: 0.25,
+      roughness: 0.16,
     })
   );
   const goldFinialMat = trackMat(
     new T.MeshStandardMaterial({
-      color: '#facc15',
-      roughness: 0.22,
-      metalness: 0.88,
+      color: '#f2c94c',
+      roughness: 0.24,
+      metalness: 0.84,
       emissive: new T.Color('#ca8a04'),
-      emissiveIntensity: 0.22,
+      emissiveIntensity: 0.2,
     })
   );
   const warmCarnivalMat = trackMat(
@@ -987,7 +1260,7 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     maxY: 8,
   });
 
-  // 3c. Enchanted Storybook Castle (60m Tall + Walk-In Royal Rotunda)
+  // 3c. Enchanted Storybook Castle (Rebuilt Directly From real_disney.jpg! 63m Tall + Walk-In Royal Rotunda + Rockwork Moat + Fantasia Gardens)
   const cx = DISNEY_POS.castleX;
   const cz = DISNEY_POS.castleZ;
   const cy = DISNEY_POS.castleFloorY;
@@ -996,39 +1269,119 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
   disneyGroup.add(castleGroup);
 
   const castleBatch = new Batch();
+  // Castle island foundation platform & ceremonial grand stone bridge across the moat
   castleBatch.box(podiumGraniteMat, 0, -0.85, 0, 66, 4.7, 60);
-  castleBatch.box(castleWallMat, 0, 0.4, 44, 14.5, 2.2, 28);
+  castleBatch.box(castleTrimMat, 0, 0.4, 44, 14.5, 2.2, 28);
   for (const side of [-1, 1]) {
-    castleBatch.box(castleWallMat, side * 7.0, cy + 0.55, 43, 0.7, 1.1, 26);
+    castleBatch.box(castleTrimMat, side * 7.0, cy + 0.55, 43, 0.72, 1.1, 26);
     for (let bz = 32; bz <= 54; bz += 7.3) {
-      castleBatch.column(castleWallMat, side * 7.0, cy + 1.4, bz, 0.85, 1.8);
-      castleBatch.box(warmCarnivalMat, side * 7.0, cy + 2.5, bz, 0.46, 0.56, 0.46);
+      castleBatch.column(castleTrimMat, side * 7.0, cy + 1.4, bz, 0.85, 1.8);
+      castleBatch.box(parkGlobeMat, side * 7.0, cy + 2.48, bz, 0.42, 0.48, 0.42);
     }
   }
 
+  // Craggy Stratified Rockwork Moat Cliffs framing the castle island base (signature real_disney.jpg foreground!)
+  const rockGeo = trackGeo(new T.DodecahedronGeometry(1, 1));
+  const rockClusters: Array<[number, number, number, number, number, number, number]> = [
+    [-25, 1.8, 25, 10.5, 5.2, 7.5, 0.4],
+    [-16, 1.4, 27, 8.2, 4.4, 6.2, 1.1],
+    [-34, 1.5, 14, 9.5, 5.0, 9.2, 0.8],
+    [-32, 1.2, -8, 10.0, 4.8, 10.5, 1.8],
+    [25, 1.8, 25, 10.5, 5.2, 7.5, -0.5],
+    [16, 1.4, 27, 8.2, 4.4, 6.2, 0.9],
+    [34, 1.5, 14, 9.5, 5.0, 9.2, -0.7],
+    [32, 1.2, -8, 10.0, 4.8, 10.5, 2.1],
+    [-38, 0.8, 26, 7.5, 3.6, 6.5, 0.3],
+    [38, 0.8, 26, 7.5, 3.6, 6.5, -0.3],
+  ];
+  for (const [rx, ry, rz, sx, sy, sz, rotY] of rockClusters) {
+    const rk = new T.Mesh(rockGeo, rockworkMat);
+    rk.position.set(rx, ry, rz);
+    rk.scale.set(sx, sy, sz);
+    rk.rotation.set(0.15, rotY, 0.08);
+    rk.receiveShadow = true;
+    castleGroup.add(rk);
+  }
+  // Low crenelated perimeter stone turret bastion on left & right rocky outcroppings
+  for (const bs of [-1, 1]) {
+    castleBatch.column(castleWallMat, bs * 31.5, cy + 2.8, 22.5, 6.8, 6.8);
+    castleBatch.column(castleTrimMat, bs * 31.5, cy + 6.4, 22.5, 7.3, 0.65);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      castleBatch.box(castleTrimMat, bs * 31.5 + Math.cos(a) * 3.3, cy + 7.1, 22.5 + Math.sin(a) * 3.3, 0.9, 0.85, 0.9);
+    }
+  }
+
+  // Lower Walk-In Royal Rotunda Perimeter Walls (preserving exact entrance opening & interior!)
   castleBatch.box(castleWallMat, -9.8, cy + 7.5, 13, 9.6, 15, 2.6);
   castleBatch.box(castleWallMat, 9.8, cy + 7.5, 13, 9.6, 15, 2.6);
   castleBatch.box(castleWallMat, 0, cy + 12.2, 13, 10.4, 5.6, 2.8);
-  castleBatch.box(goldFinialMat, 0, cy + 9.6, 14.4, 9.2, 0.75, 0.6);
-
-  const portalArch = new T.Mesh(
-    trackGeo(new T.TorusGeometry(4.3, 0.42, 10, 28, Math.PI)),
-    goldFinialMat
-  );
-  portalArch.position.set(0, cy + 9.4, 14.35);
-  const roseMedallion = new T.Mesh(trackGeo(new T.CircleGeometry(2.3, 24)), royalBlueRoofMat);
-  roseMedallion.position.set(0, cy + 17.5, 7.15);
-  const roseRim = new T.Mesh(trackGeo(new T.TorusGeometry(2.35, 0.22, 8, 28)), goldFinialMat);
-  roseRim.position.set(0, cy + 17.5, 7.2);
-  castleGroup.add(portalArch, roseMedallion, roseRim);
-
-  castleBatch.box(goldFinialMat, 0, cy + 15.1, 13.2, 28.8, 0.55, 2.9);
-  castleBatch.box(goldFinialMat, 0, cy + 26.6, -2, 20.6, 0.55, 18.6);
-  for (const lx of [-9.8, 9.8]) {
-    castleBatch.box(royalBlueRoofMat, lx, cy + 8.6, 14.38, 2.1, 5.2, 0.16);
-    castleBatch.box(goldFinialMat, lx, cy + 11.3, 14.42, 2.4, 0.35, 0.22);
+  // Expanded terracotta-rose lower flanking palace wings (gives real_disney.jpg's wide majestic base!)
+  castleBatch.box(castleWallMat, -19.5, cy + 7.0, 5.5, 11.5, 14.0, 18.5);
+  castleBatch.box(castleWallMat, 19.5, cy + 7.0, 5.5, 11.5, 14.0, 18.5);
+  // Cream limestone horizontal belt courses, stringcourses & crenellation parapets!
+  castleBatch.box(castleTrimMat, 0, cy + 15.1, 13.2, 29.6, 0.75, 3.1);
+  castleBatch.box(castleTrimMat, -19.5, cy + 14.1, 5.5, 12.2, 0.7, 19.2);
+  castleBatch.box(castleTrimMat, 19.5, cy + 14.1, 5.5, 12.2, 0.7, 19.2);
+  castleBatch.box(castleTrimMat, -19.5, cy + 7.4, 5.5, 12.0, 0.55, 19.0);
+  castleBatch.box(castleTrimMat, 19.5, cy + 7.4, 5.5, 12.0, 0.55, 19.0);
+  // Pitched slate-cobalt mansard hipped roofs over the left & right palace wings + golden cresting!
+  for (const ws of [-1, 1]) {
+    const wingRoof = new T.Mesh(trackGeo(new T.CylinderGeometry(3.8, 8.6, 5.8, 4)), royalBlueRoofMat);
+    wingRoof.rotation.y = Math.PI / 4;
+    wingRoof.scale.set(1.05, 1.0, 1.48);
+    wingRoof.position.set(ws * 19.5, cy + 17.3, 5.5);
+    castleGroup.add(wingRoof);
+    castleBatch.box(goldFinialMat, ws * 19.5, cy + 20.3, 5.5, 0.45, 0.55, 8.2);
+    // Decorative dark arched palace windows with cream stone surrounds on the wings
+    for (const wz of [14.9]) {
+      for (const wxOff of [-2.8, 2.8]) {
+        const wx = ws * 19.5 + wxOff;
+        for (const wy of [cy + 4.4, cy + 10.6]) {
+          castleBatch.box(castleTrimMat, wx, wy, wz, 2.35, 3.4, 0.35);
+          castleBatch.box(castleWindowMat, wx, wy, wz + 0.12, 1.75, 2.8, 0.22);
+        }
+      }
+    }
   }
 
+  // Grand Arched Portal + 6 Royal Crimson-and-Gold Hanging Banners + Crenelated Twin Gate Bastions (real_disney.jpg!)
+  castleBatch.box(castleTrimMat, 0, cy + 9.4, 14.4, 9.6, 0.85, 0.8);
+  const portalArch = new T.Mesh(
+    trackGeo(new T.TorusGeometry(4.3, 0.48, 10, 28, Math.PI)),
+    castleTrimMat
+  );
+  portalArch.position.set(0, cy + 9.3, 14.35);
+  castleGroup.add(portalArch);
+  // 6 tall hanging crimson velvet royal banners with gold trim flanking the portal (3 left, 3 right!)
+  for (const bx of [-10.8, -8.2, -5.6, 5.6, 8.2, 10.8]) {
+    const bh = Math.abs(bx) > 9 ? 6.4 : 5.8;
+    castleBatch.box(crimsonBannerMat, bx, cy + 4.1, 14.55, 1.65, bh, 0.16);
+    castleBatch.box(goldFinialMat, bx, cy + 4.1 + bh * 0.5 + 0.12, 14.6, 1.88, 0.24, 0.24);
+    castleBatch.box(goldFinialMat, bx, cy + 4.1 - bh * 0.5 + 0.22, 14.62, 1.65, 0.16, 0.18);
+  }
+  // Crenelated projecting balcony turrets directly above the banners
+  for (const bs of [-1, 1]) {
+    castleBatch.box(castleWallMat, bs * 8.2, cy + 11.4, 14.6, 5.2, 4.4, 2.4);
+    castleBatch.box(castleTrimMat, bs * 8.2, cy + 13.7, 14.6, 5.6, 0.55, 2.7);
+    for (let m = -2; m <= 2; m++) {
+      castleBatch.box(castleTrimMat, bs * 8.2 + m * 1.15, cy + 14.3, 15.7, 0.62, 0.72, 0.52);
+    }
+  }
+
+  // Monumental Neo-Gothic Cream-Stone Central Gabled Frontispiece above the Portal (real_disney.jpg center!)
+  castleBatch.box(castleTrimMat, 0, cy + 18.8, 12.6, 7.6, 9.8, 4.2);
+  castleBatch.box(castleWindowMat, 0, cy + 18.2, 14.72, 3.8, 5.4, 0.2);
+  castleBatch.box(castleTrimMat, 0, cy + 18.2, 14.84, 0.24, 5.5, 0.18);
+  castleBatch.box(castleTrimMat, 0, cy + 18.2, 14.84, 3.9, 0.24, 0.18);
+  const frontGableRoof = new T.Mesh(trackGeo(new T.ConeGeometry(5.6, 7.8, 4)), royalBlueRoofMat);
+  frontGableRoof.rotation.y = Math.PI / 4;
+  frontGableRoof.scale.set(0.86, 1, 0.72);
+  frontGableRoof.position.set(0, cy + 27.5, 12.2);
+  castleGroup.add(frontGableRoof);
+  castleBatch.box(goldFinialMat, 0, cy + 31.8, 12.2, 0.35, 1.8, 0.35);
+
+  // Rear & Side Rotunda Walls (preserving exact walk-in openings & interior!)
   castleBatch.box(castleWallMat, 0, cy + 9.5, -13, 28.6, 19, 2.8);
   for (const sx of [-13, 13]) {
     castleBatch.box(castleWallMat, sx, cy + 7.5, -8.8, 2.6, 15, 9.6);
@@ -1048,47 +1401,186 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
     { minX: cx + 6.4, maxX: cx + 7.6, minZ: cz + 29, maxZ: cz + 57, minY: 0, maxY: 4 }
   );
 
-  castleBatch.box(castleWallMat, 0, cy + 20.5, -2, 20, 12, 18);
-  castleBatch.box(castleWallMat, 0, cy + 29.5, -3, 12.5, 10, 12.5);
+  // Upper Tiered Keep Masses (2F & 3F Story Terraces)
+  castleBatch.box(castleWallMat, 0, cy + 21.5, -1.5, 22.5, 13.5, 19.5);
+  castleBatch.box(castleTrimMat, 0, cy + 28.4, -1.5, 23.4, 0.75, 20.4);
+  castleBatch.box(castleWallMat, 1.5, cy + 33.2, -3.0, 14.5, 10.5, 13.5);
+  castleBatch.box(castleTrimMat, 1.5, cy + 38.6, -3.0, 15.2, 0.65, 14.2);
 
+  // ★ Iconic Sweeping Diagonal Grand Stone Staircase climbing cleanly across the upper central keep behind the front gable (matches real_disney.jpg!) ★
+  castleBatch.beam(
+    castleTrimMat,
+    new T.Vector3(10.2, cy + 23.8, 8.2),
+    new T.Vector3(2.8, cy + 31.8, 8.2),
+    1.85
+  );
+  castleBatch.beam(
+    castleTrimMat,
+    new T.Vector3(10.2, cy + 25.1, 9.1),
+    new T.Vector3(2.8, cy + 33.1, 9.1),
+    0.42
+  );
+
+  // Steep Slate-Cobalt Central-Left Oculus Roof Pavilion (real_disney.jpg!)
+  const oculusRoof = new T.Mesh(trackGeo(new T.CylinderGeometry(2.6, 6.2, 8.8, 4)), royalBlueRoofMat);
+  oculusRoof.rotation.y = Math.PI / 4;
+  oculusRoof.position.set(-2.2, cy + 38.0, 1.2);
+  const oculusRim = new T.Mesh(trackGeo(new T.TorusGeometry(1.45, 0.24, 8, 20)), castleTrimMat);
+  oculusRim.position.set(-2.2, cy + 36.2, 5.35);
+  const oculusGlass = new T.Mesh(trackGeo(new T.CircleGeometry(1.38, 18)), castleWindowMat);
+  oculusGlass.position.set(-2.2, cy + 36.2, 5.32);
+  castleGroup.add(oculusRoof, oculusRim, oculusGlass);
+  // Verdigris teal-copper onion cupola + tall golden finial atop the oculus pavilion!
+  castleBatch.column(castleTrimMat, -2.2, cy + 44.2, 1.2, 3.2, 4.2);
+  const leftCupola = new T.Mesh(trackGeo(new T.ConeGeometry(2.0, 4.8, 12)), castleCopperMat);
+  leftCupola.position.set(-2.2, cy + 48.6, 1.2);
+  castleGroup.add(leftCupola);
+  castleBatch.column(goldFinialMat, -2.2, cy + 53.5, 1.2, 0.24, 5.4);
+
+  // ★ HERO TALLEST CENTRAL-RIGHT CREAM-STONE LANTERN SPIRE + VERDIGRIS TEAL-COPPER CROWN & GOLDEN PEONY FINIAL (Reaches 63m — exact real_disney.jpg peak!) ★
+  castleBatch.column(castleWallMat, 4.8, cy + 36.0, -1.8, 7.6, 12.0);
+  castleBatch.column(castleTrimMat, 4.8, cy + 42.4, -1.8, 8.4, 1.1); // Corbeled stone balcony gallery
+  castleBatch.column(castleTrimMat, 4.8, cy + 47.6, -1.8, 4.6, 9.8); // Slender tall octagonal cream stone lantern shaft
+  castleBatch.column(castleTrimMat, 4.8, cy + 52.8, -1.8, 5.6, 1.0); // Upper ornate gallery crown
+  const heroCopperBase = new T.Mesh(trackGeo(new T.ConeGeometry(2.85, 5.2, 12)), castleCopperMat);
+  heroCopperBase.position.set(4.8, cy + 55.8, -1.8);
+  const heroCopperSpire = new T.Mesh(trackGeo(new T.ConeGeometry(1.45, 7.2, 10)), castleCopperMat);
+  heroCopperSpire.position.set(4.8, cy + 60.8, -1.8);
+  const heroPeonyStem = new T.Mesh(trackGeo(new T.CylinderGeometry(0.1, 0.16, 4.2, 8)), goldFinialMat);
+  heroPeonyStem.position.set(4.8, cy + 66.0, -1.8);
+  const heroPeonyOrb = new T.Mesh(trackGeo(new T.SphereGeometry(0.62, 14, 10)), goldFinialMat);
+  heroPeonyOrb.position.set(4.8, cy + 67.6, -1.8);
+  castleGroup.add(heroCopperBase, heroCopperSpire, heroPeonyStem, heroPeonyOrb);
+
+  // Helper for authentic layered storybook turrets (slate-cobalt OR verdigris-copper roofs, cream corbel collar, dormer accent, golden finial!)
   const addCastleTurret = (
     tx: number,
     tz: number,
     baseY: number,
     radius: number,
     shaftH: number,
-    spireH: number
+    spireH: number,
+    useCopper = false,
+    useCreamShaft = false
   ) => {
-    castleBatch.column(castleWallMat, tx, baseY + shaftH * 0.5, tz, radius * 2, shaftH);
-    castleBatch.column(castleWallMat, tx, baseY + shaftH + 0.45, tz, radius * 2.22, 0.9);
-    const spire = new T.Mesh(trackGeo(new T.ConeGeometry(radius * 1.18, spireH, 16)), royalBlueRoofMat);
+    const shaftMat = useCreamShaft ? castleTrimMat : castleWallMat;
+    const roofMat = useCopper ? castleCopperMat : royalBlueRoofMat;
+    castleBatch.column(shaftMat, tx, baseY + shaftH * 0.5, tz, radius * 2, shaftH);
+    castleBatch.column(castleTrimMat, tx, baseY + shaftH + 0.45, tz, radius * 2.26, 0.92);
+    // Tiny dark gothic turret lancet window facing front (+Z)
+    castleBatch.box(castleWindowMat, tx, baseY + shaftH * 0.62, tz + radius * 0.96, radius * 0.46, Math.min(2.6, shaftH * 0.28), 0.22);
+    const spire = new T.Mesh(trackGeo(new T.ConeGeometry(radius * 1.18, spireH, 16)), roofMat);
     spire.position.set(tx, baseY + shaftH + 0.9 + spireH * 0.5, tz);
     spire.castShadow = true;
     castleGroup.add(spire);
 
-    const finialStem = new T.Mesh(trackGeo(new T.CylinderGeometry(0.08, 0.14, 2.2, 8)), goldFinialMat);
-    finialStem.position.set(tx, baseY + shaftH + 0.9 + spireH + 1.0, tz);
+    // Mini dormer gable jutting out of larger turret roofs
+    if (radius >= 2.4 && !useCopper) {
+      castleBatch.box(castleTrimMat, tx, baseY + shaftH + 2.0, tz + radius * 0.88, radius * 0.62, 1.9, 1.1);
+      const dmRoof = new T.Mesh(trackGeo(new T.ConeGeometry(radius * 0.48, 1.8, 4)), roofMat);
+      dmRoof.rotation.y = Math.PI / 4;
+      dmRoof.position.set(tx, baseY + shaftH + 3.6, tz + radius * 0.88);
+      castleGroup.add(dmRoof);
+    }
+
+    const finialStem = new T.Mesh(trackGeo(new T.CylinderGeometry(0.08, 0.14, 2.4, 8)), goldFinialMat);
+    finialStem.position.set(tx, baseY + shaftH + 0.9 + spireH + 1.1, tz);
     const peonyOrb = new T.Mesh(
-      trackGeo(new T.SphereGeometry(Math.max(0.32, radius * 0.18), 12, 10)),
+      trackGeo(new T.SphereGeometry(Math.max(0.3, radius * 0.16), 12, 10)),
       goldFinialMat
     );
-    peonyOrb.position.set(tx, baseY + shaftH + 0.9 + spireH + 2.1, tz);
+    peonyOrb.position.set(tx, baseY + shaftH + 0.9 + spireH + 2.3, tz);
     castleGroup.add(finialStem, peonyOrb);
   };
 
-  addCastleTurret(0, -4, cy + 33, 4.1, 11.5, 13.0);
-  addCastleTurret(-7.2, 5.5, cy + 22, 2.7, 10.5, 10.2);
-  addCastleTurret(7.4, 4.8, cy + 24, 2.9, 11.5, 11.0);
-  addCastleTurret(-14.2, 13.8, cy, 3.3, 19.5, 9.5);
-  addCastleTurret(14.2, 13.8, cy, 3.3, 19.5, 9.5);
-  addCastleTurret(-14.5, -13.8, cy, 3.5, 22.0, 10.4);
-  addCastleTurret(14.5, -13.8, cy, 3.5, 22.0, 10.4);
-  addCastleTurret(-21.5, 4.0, cy, 2.8, 14.5, 8.2);
-  addCastleTurret(21.5, 4.0, cy, 2.8, 14.5, 8.2);
-  addCastleTurret(-10.2, -7.5, cy + 24, 2.5, 11.0, 9.4);
-  addCastleTurret(10.5, -8.0, cy + 25, 2.6, 12.0, 9.8);
+  // Asymmetric 16-Turret Storybook Skyline Silhouette (closely echoes real_disney.jpg!)
+  addCastleTurret(10.6, -2.5, cy + 28, 2.7, 11.5, 13.5, false, true); // Slender cobalt spire right of main copper peak
+  addCastleTurret(12.2, 2.8, cy + 24, 1.75, 6.2, 7.6, false, false); // Corbeled bartizan mini-turret
+  addCastleTurret(-10.5, 2.0, cy + 20, 2.8, 11.2, 12.6, false, false); // Left-center cobalt tower
+  addCastleTurret(-15.8, -1.5, cy + 16, 2.3, 11.0, 10.2, false, true); // Mid-left slender spire
+  addCastleTurret(-22.8, 12.5, cy, 3.2, 17.5, 9.8, false, false); // Far-left front bastion turret
+  addCastleTurret(-14.2, 14.2, cy, 2.7, 18.2, 9.2, false, false); // Inner-left front turret
+  addCastleTurret(14.2, 14.2, cy, 2.7, 18.2, 9.2, false, false); // Inner-right front turret
+  addCastleTurret(22.8, 12.5, cy, 3.2, 17.5, 9.8, false, false); // Far-right front bastion turret
+  addCastleTurret(21.5, -4.0, cy + 12, 3.1, 13.5, 8.2, true, true); // Far-right iconic verdigris-copper domed tower!
+  addCastleTurret(16.8, 5.5, cy + 14, 1.85, 7.8, 7.5, false, false); // Right wing accent turret
+  addCastleTurret(-14.5, -13.8, cy, 3.4, 21.5, 10.6, false, false); // Rear-left corner tower
+  addCastleTurret(14.5, -13.8, cy, 3.4, 21.5, 10.6, false, false); // Rear-right corner tower
+  addCastleTurret(-9.6, -9.2, cy + 24, 2.4, 11.5, 9.8, false, true); // Rear-left upper spire
+  addCastleTurret(10.2, -9.6, cy + 25, 2.5, 12.0, 10.4, false, true); // Rear-right upper spire
 
   castleBatch.finish(castleGroup, true);
+
+  // ★ 3c-2. Lush Fantasia Gardens Foreground (z = cz + 56 .. cz + 102 — framing the castle photo view just like real_disney.jpg!) ★
+  const gardenBatch = new Batch();
+  const gardenGlobePos: Array<[number, number, number]> = [];
+  const topiaryConeGeo = trackGeo(new T.ConeGeometry(1.25, 4.4, 12));
+  const umbrellaConeGeo = trackGeo(new T.ConeGeometry(2.6, 0.82, 12));
+
+  for (const side of [-1, 1]) {
+    const gx = cx + side * 24;
+    const gz = cz + 68;
+    // Manicured emerald garden parterres with cream stone curbing
+    gardenBatch.box(castleTrimMat, gx, 0.34, gz, 28, 0.42, 24);
+    gardenBatch.box(topiaryMat, gx, 0.58, gz, 26.6, 0.14, 22.6);
+    // Blooming rose-pink & golden flower parterre ribbons
+    gardenBatch.box(gardenBloomPinkMat, gx, 0.72, gz - 6.5, 22, 0.22, 3.4);
+    gardenBatch.box(gardenBloomGoldMat, gx, 0.72, gz + 0.5, 18, 0.22, 2.8);
+    gardenBatch.box(gardenBloomPinkMat, gx, 0.72, gz + 7.2, 22, 0.22, 3.2);
+
+    // Sculpted conical evergreen cypress topiaries (prominent in real_disney.jpg!)
+    for (const [txOff, tzOff, ts] of [
+      [-10.5, -8.5, 1.15],
+      [-5.2, -9.5, 0.92],
+      [6.5, -8.8, 1.08],
+      [11.0, -7.2, 0.85],
+    ] as const) {
+      const topiary = new T.Mesh(topiaryConeGeo, topiaryMat);
+      topiary.position.set(gx + side * txOff, 0.65 + 2.2 * ts, gz + tzOff);
+      topiary.scale.set(ts, ts, ts);
+      disneyGroup.add(topiary);
+    }
+
+    // Crimson terrace parasols along the Fantasia Gardens promenade (visible in real_disney.jpg!)
+    for (const [uxOff, uzOff] of [
+      [-6.5, 4.2],
+      [4.5, 5.6],
+    ] as const) {
+      const ux = gx + side * uxOff;
+      const uz = gz + uzOff;
+      gardenBatch.column(parkIronMat, ux, 1.55, uz, 0.1, 2.8);
+      const umb = new T.Mesh(umbrellaConeGeo, crimsonBannerMat);
+      umb.position.set(ux, 3.05, uz);
+      disneyGroup.add(umb);
+    }
+
+    // Ornate Dark-Green Victorian Multi-Globe Disney Park Lamps along the Castle Bridge Approach!
+    for (const lz of [cz + 56, cz + 72, cz + 88]) {
+      const lx = cx + side * 9.8;
+      gardenBatch.column(parkIronMat, lx, 0.55, lz, 0.52, 0.85);
+      gardenBatch.column(parkIronMat, lx, 2.95, lz, 0.18, 4.4);
+      gardenBatch.box(parkIronMat, lx, 4.65, lz, 1.3, 0.1, 0.1);
+      gardenGlobePos.push([lx, 5.25, lz], [lx - 0.58, 4.92, lz], [lx + 0.58, 4.92, lz]);
+    }
+    // White stone garden fence piers & dark wrought-iron rail along southern garden edge
+    for (let fx = cx + side * 12; side > 0 ? fx <= cx + 38 : fx >= cx - 38; fx += side * 6.5) {
+      gardenBatch.box(castleTrimMat, fx, 0.82, cz + 81, 0.68, 1.38, 0.68);
+    }
+    gardenBatch.box(parkIronMat, gx, 1.05, cz + 81, 27, 0.08, 0.08);
+    gardenBatch.box(parkIronMat, gx, 0.62, cz + 81, 27, 0.08, 0.08);
+  }
+  gardenBatch.finish(disneyGroup, true);
+
+  const gardenGlobeGeo = trackGeo(new T.SphereGeometry(0.24, 12, 10));
+  const gardenGlobeInst = new T.InstancedMesh(gardenGlobeGeo, parkGlobeMat, gardenGlobePos.length);
+  const gDummy = new T.Object3D();
+  gardenGlobePos.forEach(([x, y, z], idx) => {
+    gDummy.position.set(x, y, z);
+    gDummy.updateMatrix();
+    gardenGlobeInst.setMatrixAt(idx, gDummy.matrix);
+  });
+  gardenGlobeInst.instanceMatrix.needsUpdate = true;
+  disneyGroup.add(gardenGlobeInst);
 
   const rotundaFloor = new T.Mesh(
     trackGeo(new T.CylinderGeometry(11.6, 11.6, 0.08, 32)),
@@ -1341,7 +1833,8 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
       jinmaoMat.emissiveIntensity = glow * 1.15;
       silverTowerMat.emissiveIntensity = glow * 1.08;
       warmTowerMat.emissiveIntensity = glow * 1.12;
-      auroraScreenMat.emissiveIntensity = 0.15 + glow * 1.35;
+      auroraScreen.visible = glow > 0.25;
+      auroraScreenMat.emissiveIntensity = Math.max(0, (glow - 0.25) * 1.4);
       globeGlassMat.emissiveIntensity = 0.08 + glow * 0.65;
 
       // 3. Fantasia Carousel
@@ -1352,8 +1845,9 @@ export function buildShanghaiEast(walls: WallBox3D[]): BuiltShanghaiEast {
       warmCarnivalMat.emissiveIntensity = 0.45 + glow * 1.4;
 
       // 4. Enchanted Storybook Castle & Fireworks
-      castleWallMat.emissiveIntensity = glow * 0.24;
-      royalBlueRoofMat.emissiveIntensity = 0.06 + glow * 0.32;
+      disneyNightU.value = glow;
+      castleWindowMat.emissiveIntensity = 0.04 + glow * 0.95;
+      parkGlobeMat.emissiveIntensity = 0.22 + glow * 2.1;
 
       if (glow > 0.22) {
         fireworksPoints.visible = true;

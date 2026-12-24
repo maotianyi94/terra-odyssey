@@ -81,28 +81,28 @@ const INITIAL_AVATAR: AvatarConfig = {
   title: '追光漫游者',
   bodyModel: 'female',
   portrait: 'lin',
-  faceShape: 'heart',
-  eyeSize: 0.12,
-  eyeTilt: 0.05,
-  noseBridge: 0.14,
-  noseWidth: -0.14,
-  cheekWidth: -0.04,
-  jawWidth: -0.10,
-  chinLength: -0.03,
-  lipFullness: 0.06,
-  mouthCorner: 0.14,
+  faceShape: 'natural',
+  eyeSize: 0,
+  eyeTilt: 0,
+  noseBridge: 0,
+  noseWidth: 0,
+  cheekWidth: 0,
+  jawWidth: 0,
+  chinLength: 0,
+  lipFullness: 0,
+  mouthCorner: 0,
   hairCut: 'lob',
   topStyle: 'trench',
   bottomStyle: 'jeans',
   shoeStyle: 'boots',
   skinColor: '#f3cfb6',
   hairStyle: 'natural',
-  hairColor: '#36251d',
+  hairColor: '#2c1f19',
   hatColor: '#9e2a2b',
   outfitStyle: 'parisian',
   primaryColor: '#b89066',
   accentColor: '#efe8dc',
-  accessory: 'camera',
+  accessory: 'none',
 };
 
 const LOCAL_SEED_FOOTPRINTS: FootprintItem[] = [
@@ -246,7 +246,7 @@ function upgradeLegacyDefaultAvatar(saved: Partial<AvatarConfig>): AvatarConfig 
     merged.hairColor = saved.hairColor === '#2c221e' ? '#36251d' : merged.hairColor;
     merged.primaryColor = merged.bodyModel === 'male' ? '#2c3e55' : '#b89066';
     merged.accentColor = '#efe8dc';
-    if (!saved.accessory || saved.accessory === 'none') {
+    if (merged.bodyModel === 'male' && (!saved.accessory || saved.accessory === 'none')) {
       merged.accessory = 'camera';
     }
   }
@@ -1286,6 +1286,7 @@ function Journey() {
     const aspect = width / height;
     // Lazy-init EarthFlightController only when entering Earth flight mode (eliminates 1.7MB of 2K globe textures from initial boot!)
     const worldCtrl = new OpenWorldController(aspect, origin, INITIAL_AVATAR);
+    (window as unknown as { __terraCtrl?: OpenWorldController }).__terraCtrl = worldCtrl;
     let previous = '';
     const remember = () => {
       if (stateRef.current.mode !== 'world' || initialRoomInfo.fromInviteUrl) return;

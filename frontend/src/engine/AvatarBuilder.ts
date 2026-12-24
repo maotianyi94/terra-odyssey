@@ -17,6 +17,7 @@ import {
 import {
   createHumanSkinSSSMaterial,
   createTactileGarmentMaterial,
+  createUnifiedProtagonistMaterial,
   createWetLivingEyeMaterial,
   enhanceHairMaterialWithAnisotropy,
 } from './HumanRealismShader';
@@ -155,7 +156,7 @@ export function loadHumanAsset(modelType: HumanBodyModel, visitor = false): Prom
     const gltf = visitor
       ? await gltfLoader.loadAsync('./models/visitor_' + modelType + '.mo.glb')
       : await gltfLoader.loadAsync(
-          modelType === 'male' ? './models/traveler_male.glb' : './models/traveler_female.glb'
+          modelType === 'male' ? './models/traveler_male.glb' : './models/protagonist_female_v3.glb'
         );
     const clips: Record<string, THREE.AnimationClip> = {};
     for (const clip of gltf.animations) {
@@ -750,6 +751,14 @@ function upgradeCharacterMaterial(
   const std = origMat as THREE.MeshStandardMaterial;
   const mn = (std.name || meshName || '').toLowerCase();
 
+  // 0. Unified 2K Studio Photo-Baked Protagonist (`Protagonist_PBR` in `protagonist_female_v3.glb`)
+  if (mn === 'protagonist_pbr') {
+    return createUnifiedProtagonistMaterial({
+      baseMat: std,
+      topColorHex: topColor,
+    });
+  }
+
   // 1. CC4 Outer Cornea & Lower-Eyelid Wet Tearline Meniscus (premultipliedAlpha preserves 100% clearcoat specular!)
   if (mn.includes('cornea') || mn.includes('tearline')) {
     return new THREE.MeshPhysicalMaterial({
@@ -920,6 +929,10 @@ export function updateRigFaceSculpt(rig: TravelerRig, config: AvatarConfig): voi
 
 function resolveModularPacks(bodyModel: HumanBodyModel, config: AvatarConfig, _visitor: boolean) {
   const female = bodyModel === 'female';
+  // Unified reconstructed female protagonist (`protagonist_female_v3.glb`) already includes sculpted 3D hair, blazer, turtleneck, jeans & Chelsea boots
+  if (female) {
+    return { hairPack: null, topPack: null, botPack: null, shoePack: null };
+  }
   const cut = config.hairCut ?? 'original';
   const top = config.topStyle;
   const bot = config.bottomStyle;
@@ -1104,17 +1117,20 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
               n.includes('occlusion') ||
               n.includes('eyelash')
           );
-          const noFaceSelfShadow = rawNames.some(
-            (n) =>
-              n.includes('skin_head') ||
-              n.includes('std_eye') ||
-              n.includes('cornea') ||
-              n.includes('tearline') ||
-              n.includes('occlusion') ||
-              n.includes('eyelash') ||
-              n.includes('scalp_transparency') ||
-              n.includes('brow_transparency')
-          );
+          const isUnifiedProtagonistMesh = rawNames.some((n) => n === 'protagonist_pbr');
+          const noFaceSelfShadow =
+            isUnifiedProtagonistMesh ||
+            rawNames.some(
+              (n) =>
+                n.includes('skin_head') ||
+                n.includes('std_eye') ||
+                n.includes('cornea') ||
+                n.includes('tearline') ||
+                n.includes('occlusion') ||
+                n.includes('eyelash') ||
+                n.includes('scalp_transparency') ||
+                n.includes('brow_transparency')
+            );
           mesh.castShadow = !visitor && !noShadowAlphaCard;
           mesh.receiveShadow = !noFaceSelfShadow;
           mesh.frustumCulled = false;
@@ -1393,8 +1409,19 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         }
       }
 
-      // Collect & apply 5-region fine-grained facial sculpting (`眉毛 · 眼睛 · 鼻子 · 轮廓 · 嘴巴`)
-      if (!visitor) {
+      // Collect & apply 5-region fine-grained facial sculpting ONLY on modular CC4 rigs (never warp unified reconstructed protagonist!)
+      let hasUnifiedProtagonist = false;
+      cloned.traverse((n) => {
+        if ((n as THREE.Mesh).isMesh) {
+          const mat = Array.isArray((n as THREE.Mesh).material)
+            ? ((n as THREE.Mesh).material as THREE.Material[])[0]
+            : ((n as THREE.Mesh).material as THREE.Material);
+          if ((mat?.name || '').toLowerCase() === 'protagonist_pbr') {
+            hasUnifiedProtagonist = true;
+          }
+        }
+      });
+      if (!visitor && !hasUnifiedProtagonist) {
         rig.faceSculptTargets = collectFaceSculptTargets(cloned);
         for (const t of rig.faceSculptTargets) t.mesh.userData.__clonedGeo = true;
         updateRigFaceSculpt(rig, config);
@@ -1423,6 +1450,7 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         if (
           mats.some(
             (m) =>
+              m === 'protagonist_pbr' ||
               m.includes('high_heels') ||
               m.includes('sport_sneakers') ||
               m.includes('garment_shoe') ||
@@ -1452,8 +1480,12 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
           for (const sm of footwearMeshes) {
             const posAttr = sm.geometry.attributes.position;
             if (!posAttr) continue;
-            const step = Math.max(1, Math.floor(posAttr.count / 360));
+            const isUnified =
+              ((Array.isArray(sm.material) ? sm.material[0] : sm.material)?.name || '').toLowerCase() ===
+              'protagonist_pbr';
+            const step = isUnified ? 2 : Math.max(1, Math.floor(posAttr.count / 360));
             for (let vi = 0; vi < posAttr.count; vi += step) {
+              if (isUnified && posAttr.getY(vi) > 0.14) continue;
               tmpV.fromBufferAttribute(posAttr, vi);
               sm.applyBoneTransform(vi, tmpV);
               tmpV.applyMatrix4(sm.matrixWorld);
@@ -1497,6 +1529,24 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) =>
           (m?.name || '').toLowerCase()
         );
+        if (mats.some((m) => m === 'protagonist_pbr')) {
+          const posAttr = mesh.geometry.attributes.position;
+          if (posAttr) {
+            const p = new THREE.Vector3();
+            for (let vi = 0; vi < posAttr.count; vi += 4) {
+              const bx = posAttr.getX(vi);
+              const by = posAttr.getY(vi);
+              if (by >= 1.44 && Math.abs(bx) < 0.13) {
+                p.fromBufferAttribute(posAttr, vi).applyMatrix4(mesh.matrixWorld);
+                headBox.expandByPoint(p);
+              } else if (by >= 0.80 && by <= 1.42 && Math.abs(bx) < 0.18) {
+                p.fromBufferAttribute(posAttr, vi).applyMatrix4(mesh.matrixWorld);
+                torsoBox.expandByPoint(p);
+              }
+            }
+          }
+          return;
+        }
         if (mats.some((m) => m.includes('skin_head') || mesh.name === 'Wolf3D_Head')) {
           headBox.union(new THREE.Box3().setFromObject(mesh));
         }

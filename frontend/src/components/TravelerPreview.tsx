@@ -35,11 +35,11 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
   host.appendChild(renderer.domElement);
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(27, 1, 0.04, 10);
-  const key = new T.DirectionalLight('#fff2e3', 2.48);
+  const key = new T.DirectionalLight('#fff4e8', 1.68);
   key.position.set(4, 3.7, 4.6);
-  const rim = new T.DirectionalLight('#c6e1ff', 3.35);
+  const rim = new T.DirectionalLight('#c6e1ff', 1.95);
   rim.position.set(-3, 2.4, -2.7);
-  scene.add(key, rim, new T.HemisphereLight('#fff8f2', '#d7e4ff', 1.29));
+  scene.add(key, rim, new T.HemisphereLight('#fff8f2', '#d7e4ff', 1.08));
   let current: ReturnType<typeof buildTravelerRig> | undefined;
   let currentSig = '';
   let pending: typeof current;
@@ -54,22 +54,22 @@ function createStudio(host: HTMLDivElement, status: (message: string) => void) {
     const isClose = zoomMode === 'close';
     const y = isFace
       ? female
-        ? 1.565
+        ? 1.535
         : 1.675
       : isClose
         ? female
-          ? 1.54
+          ? 1.48
           : 1.66
-        : 0.92;
+        : 0.90;
     const distance = isFace
       ? female
-        ? 0.72
+        ? 0.92
         : 0.78
       : isClose
         ? female
-          ? 1.18
+          ? 1.32
           : 1.28
-        : 4.42;
+        : 4.15;
     const minAspectDist = isFace ? 0.44 : isClose ? 0.72 : 1.72;
     camera.aspect = host.clientWidth / host.clientHeight;
     camera.position.set(0, y, Math.max(distance, minAspectDist / camera.aspect));

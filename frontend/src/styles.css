@@ -395,7 +395,7 @@ button {
    ========================================================================= */
 .cultural-floating-wrap.is-compact {
   position: fixed;
-  top: calc(54px + var(--safe-top));
+  top: calc(92px + var(--safe-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 21;
