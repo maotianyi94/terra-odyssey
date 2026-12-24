@@ -470,10 +470,14 @@ export function createUnifiedProtagonistMaterial(params: {
           `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );`,
           `
           float rawNL = dot( normal, directLight.direction );
-          // Detect exposed skin (face/neck or hands) vs matte wool/hair so only skin gets translucent dermal SSS
-          float isFaceOrHandPos = smoothstep( 1.38, 1.43, vProtBindPos.y ) + smoothstep( 0.39, 0.44, abs( vProtBindPos.x ) );
+          // Detect exposed skin (strictly face/neck Y > 1.445m, |X| < 0.070m or hands |X| > 0.39m) vs matte camel wool/hair
+          // so camel blazer lapels (Y = 1.36..1.44m) NEVER get false dermal SSS brightening across the collar!
+          float isFaceSkinPos = smoothstep( 1.445, 1.472, vProtBindPos.y ) * ( 1.0 - smoothstep( 0.056, 0.070, abs( vProtBindPos.x ) ) );
+          float isHandSkinPos = smoothstep( 0.39, 0.44, abs( vProtBindPos.x ) );
+          float isFaceOrHandPos = clamp( isFaceSkinPos + isHandSkinPos, 0.0, 1.0 );
           float skinChroma = smoothstep( 0.05, 0.14, material.diffuseColor.r - material.diffuseColor.b )
-            * smoothstep( 0.18, 0.32, material.diffuseColor.g );
+            * smoothstep( 0.18, 0.32, material.diffuseColor.g )
+            * ( 1.0 - smoothstep( 0.72, 0.85, min( material.diffuseColor.r, min( material.diffuseColor.g, material.diffuseColor.b ) ) ) );
           float skinMask = clamp( isFaceOrHandPos * skinChroma, 0.0, 1.0 );
 
           vec3 clothNL = vec3( saturate( ( rawNL + 0.15 ) / 1.15 ) );

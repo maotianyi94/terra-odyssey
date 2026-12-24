@@ -156,7 +156,7 @@ export function loadHumanAsset(modelType: HumanBodyModel, visitor = false): Prom
     const gltf = visitor
       ? await gltfLoader.loadAsync('./models/visitor_' + modelType + '.mo.glb')
       : await gltfLoader.loadAsync(
-          modelType === 'male' ? './models/traveler_male.glb' : './models/protagonist_female_v3.glb'
+          modelType === 'male' ? './models/traveler_male.glb' : './models/protagonist_female_v5.glb'
         );
     const clips: Record<string, THREE.AnimationClip> = {};
     for (const clip of gltf.animations) {
