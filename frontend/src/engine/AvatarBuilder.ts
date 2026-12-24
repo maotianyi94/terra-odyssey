@@ -1,3 +1,4 @@
+import { disposeObjectTree } from './disposeUtils';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as THREE from 'three';
@@ -67,6 +68,7 @@ export interface TravelerRig {
   appliedExtra?: number;
   jumpBlend: number;
   ready: boolean;
+  releaseGallery?: () => void;
   disposed?: boolean;
   failed?: boolean;
   labelSprite?: THREE.Sprite;
@@ -74,7 +76,22 @@ export interface TravelerRig {
   chatText?: string;
 }
 
+export type GalleryTier = 'base' | 'near';
+const galleryCache = new Map<string, Promise<LoadedHumanAsset>>();
+let galleryUsers = 0;
+function releaseGallery() {
+  if (--galleryUsers !== 0) return;
+  for (const pending of galleryCache.values()) {
+    void pending.then(asset => {
+      // The emergency player fallback belongs to the player's shared cache.
+      if (asset.galleryOwned) disposeObjectTree(asset.scene);
+    }, () => {});
+  }
+  galleryCache.clear();
+}
+
 interface LoadedHumanAsset {
+  galleryOwned?: boolean;
   scene: THREE.Group;
   clips: Record<string, THREE.AnimationClip>;
   naturalWalkSpeed: number;
@@ -151,14 +168,20 @@ export function getContactShadowTexture(): THREE.CanvasTexture {
 /**
  * Loads human assets:
  * - `visitor === true` is reserved for `MonaCrowd.ts`'s instanced gallery audience UV atlases (`visitor_*.mo.glb`).
- * - Player, online peers, 3D Wardrobe Studio, and walking NPCs load our Character Creator 4 photorealistic `traveler_female.glb` / `traveler_male.glb`.
+ * - Gallery tiers share skeletons and clips with the full wardrobe assets but load independently.
  */
 export function loadHumanAsset(
   modelType: HumanBodyModel,
   visitor = false,
-  useCleanFemaleCranium = false
+  useCleanFemaleCranium = false,
+  gallery?: GalleryTier,
+  bun = false
 ): Promise<LoadedHumanAsset> {
-  if (visitor) {
+  const id = 'gallery-' + (bun ? 'bun' : modelType) + '-' + gallery;
+  if (gallery) {
+    const loading = galleryCache.get(id);
+    if (loading) return loading;
+  } else if (visitor) {
     if (visitorCache[modelType]) return visitorCache[modelType]!;
   } else {
     const key: HumanAssetKey =
@@ -170,7 +193,9 @@ export function loadHumanAsset(
     modelType === 'male' ? 'male' : useCleanFemaleCranium ? 'female_base' : 'female';
 
   const promise = (async (): Promise<LoadedHumanAsset> => {
-    const gltf = visitor
+    const gltf = gallery
+      ? await gltfLoader.loadAsync('./models/' + id + '.glb')
+      : visitor
       ? await gltfLoader.loadAsync('./models/visitor_' + modelType + '.mo.glb')
       : await gltfLoader.loadAsync(
           modelType === 'male'
@@ -214,6 +239,7 @@ export function loadHumanAsset(
     }
 
     return {
+      galleryOwned: !!gallery,
       scene: gltf.scene,
       clips,
       naturalWalkSpeed: 1.38,
@@ -221,6 +247,16 @@ export function loadHumanAsset(
     };
   })();
 
+  if (gallery) {
+    // Stay on the base rig if the optional close view is unavailable.
+    const request = promise.catch((error) => {
+      if (galleryCache.get(id) === request) galleryCache.delete(id);
+      if (gallery === 'near') throw error;
+      return loadHumanAsset(modelType, false);
+    });
+    galleryCache.set(id, request);
+    return request;
+  }
   if (visitor) return (visitorCache[modelType] = promise.catch(() => loadHumanAsset(modelType, false)));
   assetCache[assetKey] = promise;
   promise.catch(() => {
@@ -383,7 +419,8 @@ function attachBoneAccessories(
   rig: TravelerRig,
   config: AvatarConfig,
   headBox: THREE.Box3,
-  torsoBox: THREE.Box3
+  torsoBox: THREE.Box3,
+  gallery = false
 ): void {
   rig.headAccessoryGroup.clear();
   rig.accessoryGroup.clear();
@@ -669,14 +706,17 @@ function attachBoneAccessories(
       strapMesh.scale.z = 0.72;
       rig.accessoryGroup.add(strapMesh);
     } else if (config.accessory === 'backpack') {
-      const packZ = backZ - 0.048;
+      // The baked gallery outfits have fixed profiles, independent of the
+      // wardrobe style. Fit the straps to the coat and shirt cross-sections.
+      const packZ = gallery ? (female ? -0.127 : -0.181) : backZ - 0.048;
+      const drop = gallery && female ? 0.067 : 0;
       const canvasMat = new THREE.MeshStandardMaterial({
         color: '#6b4c35',
         roughness: 0.78,
         metalness: 0.03,
       });
       const packGroup = new THREE.Group();
-      packGroup.position.set(0, -0.04, packZ);
+      packGroup.position.set(0, -0.04 - drop, packZ);
 
       const mainBag = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.31, 0.115), canvasMat);
       mainBag.castShadow = true;
@@ -706,7 +746,16 @@ function attachBoneAccessories(
       rig.accessoryGroup.add(packGroup);
 
       for (const s of [-1, 1]) {
-        const shCurve = new THREE.CatmullRomCurve3([
+        const shCurve = new THREE.CatmullRomCurve3(gallery ? [
+          new THREE.Vector3(s * 0.085, 0.09 - drop, packZ + 0.05),
+          new THREE.Vector3(s * 0.106, female ? 0.075 : 0.151, female ? -0.04 : -0.064),
+          new THREE.Vector3(s * 0.111, female ? 0.067 : 0.111, 0.012),
+          new THREE.Vector3(s * 0.109, female ? 0.051 : 0.04, female ? 0.099 : 0.076),
+          new THREE.Vector3(s * 0.107, -0.047, female ? 0.134 : 0.113),
+          new THREE.Vector3(s * 0.145, -0.132, 0.069),
+          new THREE.Vector3(s * 0.14, -0.145 - drop, -0.039),
+          new THREE.Vector3(s * 0.102, -0.16 - drop, packZ + 0.05),
+        ] : [
           new THREE.Vector3(s * 0.085, 0.09, packZ + 0.05),
           new THREE.Vector3(s * 0.112, 0.155, 0.01),
           new THREE.Vector3(s * 0.128, 0.05, frontZ + 0.012),
@@ -1021,7 +1070,7 @@ function resolveModularPacks(bodyModel: HumanBodyModel, config: AvatarConfig, vi
   return { hairPack, topPack, botPack, shoePack };
 }
 
-export function buildTravelerRig(config: AvatarConfig, showLabel = false, visitor = false): TravelerRig {
+export function buildTravelerRig(config: AvatarConfig, showLabel = false, visitor = false, gallery?: GalleryTier): TravelerRig {
   const root = new THREE.Group();
   const bodyModel: HumanBodyModel = config.bodyModel === 'male' ? 'male' : 'female';
 
@@ -1079,13 +1128,19 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
     root.add(rig.labelSprite);
   }
 
-  const modReq = resolveModularPacks(bodyModel, config, visitor);
+  if (gallery) {
+    galleryUsers++;
+    rig.releaseGallery = releaseGallery;
+  }
+  const modReq = gallery
+    ? { hairPack: null, topPack: null, botPack: null, shoePack: null }
+    : resolveModularPacks(bodyModel, config, visitor);
   const packIds = [modReq.hairPack, modReq.topPack, modReq.botPack, modReq.shoePack].filter(
     Boolean
   ) as string[];
 
   Promise.all([
-    loadHumanAsset(bodyModel, false, bodyModel === 'female' && Boolean(modReq.hairPack)),
+    loadHumanAsset(bodyModel, false, bodyModel === 'female' && Boolean(modReq.hairPack), gallery, bodyModel === 'female' && config.hairCut === 'bun'),
     ...packIds.map((pid) => loadWardrobePack(pid).then((scene) => [pid, scene] as const).catch(() => null)),
   ])
     .then(([asset, ...loadedPacks]) => {
@@ -1243,6 +1298,73 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
           }
         }
       });
+
+      if (gallery) {
+        cloned.name = 'Gallery ' + gallery + ' ' + (config.hairCut === 'bun' && bodyModel === 'female' ? 'bun' : bodyModel);
+        cloned.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          const mat = obj.material as THREE.MeshStandardMaterial;
+          if (mat.name === 'Hair_Transparency') {
+            mat.alphaTest = .16;
+            mat.alphaToCoverage = false;
+          }
+          if (/^Std_Eye_[LR]$/.test(mat.name)) {
+            mat.color.multiplyScalar(.70);
+            mat.roughness = .16;
+            mat.envMapIntensity = .5;
+          }
+          if (mat.name === 'Std_Skin_Head') {
+            const compile = mat.onBeforeCompile;
+            mat.customProgramCacheKey = () => 'gallery-temples-2';
+            mat.onBeforeCompile = (shader, renderer) => {
+              compile.call(mat,shader,renderer);
+              shader.uniforms.uRoots = {value:new THREE.Color(hairColor)};
+              shader.uniforms.uBeard = {value:config.facialHair === 'full' ? .52 : .08};
+              shader.fragmentShader = 'uniform vec3 uRoots; uniform float uBeard;\n'+shader.fragmentShader.replace(
+                '#include <roughnessmap_fragment>',`
+                #include <roughnessmap_fragment>
+                vec3 pSkin = vSkinBindPos;
+                float temples = smoothstep(.047,.079,abs(pSkin.x));
+                float crown = 1.665 + .105*smoothstep(-.08,.045,pSkin.z) - .048*temples;
+                float rootMask = smoothstep(crown-.01,crown+.014,pSkin.y);
+                float chin = (1.-smoothstep(1.587,1.64,pSkin.y)) * smoothstep(.008,.053,pSkin.z);
+                float sideburn = temples*smoothstep(1.614,1.66,pSkin.y)*(1.-smoothstep(-.018,.017,pSkin.z));
+                float hairMask=max(rootMask,.76*sideburn);
+                vec3 speck = fract(floor(pSkin*882.)*vec3(.1327,.1163,.1431));
+                float pore = fract(dot(speck, speck.yzx+7.31))-.5;
+                float nearMix = 1.-smoothstep(.0008,.0035,length(fwidth(pSkin)));
+                float stubble = uBeard*chin*(1.+.65*pore*nearMix);
+                roughnessFactor = clamp(roughnessFactor+.10*hairMask+.084*nearMix*pore,.34,.68);
+                diffuseColor.rgb = mix(diffuseColor.rgb, uRoots*(.66+.23*pore*nearMix), max(stubble,.96*hairMask));
+              `);
+            };
+          }
+          if (mat.name === 'Protagonist_PBR') {
+            mat.normalScale.setScalar(gallery === 'near' ? .32 : .22);
+            if (mat.map) mat.map.anisotropy = 4;
+            const compile = mat.onBeforeCompile;
+            mat.defines = {...mat.defines, GALLERY_WOOL: 1};
+            mat.customProgramCacheKey = () => 'gallery-wool-1';
+            mat.onBeforeCompile = (shader, renderer) => {
+              compile.call(mat, shader, renderer);
+              shader.uniforms.uComplexion = { value: skinTint };
+              shader.fragmentShader = 'uniform vec3 uComplexion;\n' + shader.fragmentShader
+                .replace(
+                '#include <roughnessmap_fragment>', `
+                #include <roughnessmap_fragment>
+                float face = smoothstep(1.435,1.48,vProtBindPos.y)*smoothstep(.025,.07,vProtBindPos.z);
+                float exposed = face * smoothstep(.08,.24,diffuseColor.r);
+                diffuseColor.rgb *= mix(vec3(1.),uComplexion,exposed);
+                float jacket = smoothstep(.80,.86,vProtBindPos.y)*(1.-smoothstep(1.35,1.43,vProtBindPos.y));
+                vec2 twill = vec2(vProtBindPos.x+vProtBindPos.z,vProtBindPos.y)*1460.;
+                float micro = sin(twill.x+twill.y)*sin(twill.y-twill.x)*(1.-smoothstep(.7,2.6,length(fwidth(twill))));
+                roughnessFactor = clamp(roughnessFactor + jacket*(.055+.07*micro),.18,1.);
+                diffuseColor.rgb *= 1.+.045*jacket*micro;
+              `);
+            };
+          }
+        });
+      }
 
       // Locate reference SkinnedMesh & Skeleton for modular 3D hair/garment binding (supports both CC4 `CC_Base_*` & unified 22-bone `Head`/`Spine2`!)
       let refSkinnedMesh: THREE.SkinnedMesh | null = null;
@@ -1410,6 +1532,7 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         const mn = (mat?.name || '').toLowerCase();
 
         if (mn.includes('hair_transparency') || mn.includes('scalp_transparency')) {
+          if (gallery && (mn.includes('scalp') || bodyModel === 'female')) return;
           const hasHat = config.hairStyle === 'beret' || config.hairStyle === 'explorerHat';
           applyAnalyticalHairVariant(mesh, landmarks, bodyModel === 'female', hairCut, hasHat);
         } else if (mn === 'jacket_material' || mn === 'fit_shirts' || mn === 'garment_outer') {
@@ -1467,7 +1590,7 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
         }
       }
 
-      // Collect & apply 5-region fine-grained facial sculpting ONLY on modular CC4 rigs (never warp unified reconstructed protagonist!)
+      // Gallery bodies retain their metric bind coordinates, including the unified mesh.
       let hasUnifiedProtagonist = false;
       cloned.traverse((n) => {
         if ((n as THREE.Mesh).isMesh) {
@@ -1479,10 +1602,15 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
           }
         }
       });
-      if (!visitor && !hasUnifiedProtagonist) {
+      if ((!visitor && !hasUnifiedProtagonist) || gallery) {
         rig.faceSculptTargets = collectFaceSculptTargets(cloned);
         for (const t of rig.faceSculptTargets) t.mesh.userData.__clonedGeo = true;
-        updateRigFaceSculpt(rig, config);
+        if (gallery) {
+          // Preserve the artist's split normals and tangents. Rebuilding them
+          // in quantized storage erases small face triangles.
+          applyFaceSculptTargets(rig.faceSculptTargets, landmarks, config, true);
+          rig.faceSculptTargets = undefined;
+        } else updateRigFaceSculpt(rig, config);
       }
 
       const mixer = new THREE.AnimationMixer(cloned);
@@ -1555,11 +1683,11 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
       };
 
       // Measure exact minimum sole Y for idle, walk, and run (CC4 walk/run hips sit lower than idle)
-      const idleMinY = measureClipSoleY('idle', 1);
+      const idleMinY = gallery ? null : measureClipSoleY('idle', 1);
       const idleBaseY = idleMinY !== null ? -idleMinY + 0.006 : 0;
       rig.clipBaseY.idle = idleBaseY;
       for (const k of ['walk', 'run'] as const) {
-        const minY = measureClipSoleY(k, 16);
+        const minY = gallery ? null : measureClipSoleY(k, 16);
         rig.clipBaseY[k] = minY !== null ? -minY + 0.008 : idleBaseY;
       }
       rig.baseY = idleBaseY;
@@ -1626,8 +1754,11 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
       const spineBone = rig.bones['Spine2'] || rig.bones['Spine1'];
       if (spineBone) spineBone.add(rig.accessoryGroup);
 
-      attachBoneAccessories(rig, config, headBox, torsoBox);
+      attachBoneAccessories(rig, config, headBox, torsoBox, !!gallery);
 
+      if (gallery && bodyModel === 'male') {
+        rig.naturalWalkSpeed = 1.10;
+      }
       if (visitor) {
         cloned.traverse((n) => {
           n.castShadow = false;
@@ -1640,6 +1771,10 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
     })
     .catch((err) => {
       rig.failed = true;
+      if (gallery === 'near') {
+        console.warn('Gallery retained base rig', err);
+        return;
+      }
       console.error('[AvatarBuilder] failed to load CC4 traveler GLB:', err);
     });
 
@@ -1649,6 +1784,7 @@ export function buildTravelerRig(config: AvatarConfig, showLabel = false, visito
 export function disposeTravelerRig(rig: TravelerRig) {
   if (rig.disposed) return;
   rig.disposed = true;
+  rig.releaseGallery?.();
   rig.root.removeFromParent();
   rig.mixer?.stopAllAction();
   setRigChatBubble(rig, null);

@@ -231,7 +231,7 @@ export function louvreRoutes(): NpcWaypoint[][] {
   // Keep both guided sightlines open and the through lane at z=71 clear.
   for (const [x,z] of [[136.55,73.5],[137.48,75.05],[138.17,75.3],
     [140.26,75.19],[141.4,73.8],[142.27,72.65]]) {
-    routes.push([{x,z,y:0,lookAt:[139,73],pauseSec:18,pose:'idle'}]);
+    routes.push([{x,z,y:0,lookAt:[139,73],pauseSec:12+Math.abs(x-139)*3,pose:x===137.48||x===141.4?'photo':'idle'}]);
   }
   room('0F',139,73,[[135,75,134,79],[142.7,74.5,145,75]]);
   return routes;

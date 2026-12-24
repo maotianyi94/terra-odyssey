@@ -1,3 +1,4 @@
+import { beginMilo, discardMilo } from './MiloLoad';
 import type { ArtworkDetail, CulturalHotspot } from '../types';
 import { displayBases } from '../data/louvreDisplays';
 import { denon, escalator } from './NapoleonHall';
@@ -245,17 +246,24 @@ export function buildGalleries(root: T.Group, sharedNoise?: T.Texture) {
   ] as const){
     zone(id,level,[rect[0],rect[1],rect[2],rect[3]],range,(_,g)=>{
       let pending=false, done=false, retry=0, attempts=0;
-      zones.push(()=>{
+      zones.push((x,z,height)=>{
         if(!g.visible || done || pending || lifetime.signal.aborted || attempts>=3 || performance.now()<retry)return;
         pending=true;
         attempts++;
+        const entry = id === '345' && Math.abs(height) < 4 &&
+          x >= 129 && x <= 149 && z >= 58 && z <= 85 && (x-139)**2+(z-73)**2 < 196
+          ? beginMilo(g,lifetime.signal) : undefined;
         import('./MuseumRooms').then(({furnish})=>{
           if(!lifetime.signal.aborted && g.visible){
-            const guide=furnish(id,g,lifetime.signal,noise,masonry);
+            const guide=furnish(id,g,lifetime.signal,noise,masonry,entry);
             if(guide)studies.push(guide);
             done=true;
-          }else attempts--;
+          } else {
+            discardMilo(entry);
+            attempts--;
+          }
         }).catch(error=>{
+          discardMilo(entry);
           retry=performance.now()+2500;
           console.warn('Gallery unavailable',id,error);
         }).finally(()=>{pending=false});

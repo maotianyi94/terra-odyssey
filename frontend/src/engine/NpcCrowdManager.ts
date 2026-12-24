@@ -1,3 +1,5 @@
+import { GalleryVisitor } from './GalleryVisitor';
+import { RenderBudget } from './RenderBudget';
 import { beyondWall } from './PalaceSight';
 import * as THREE from 'three';
 import { AvatarConfig, BottomStyle, DestinationConfig, HairCut, ShoeStyle, TopStyle, TravelerPose } from '../types';
@@ -23,6 +25,7 @@ export interface NpcWaypoint {
 
 interface NpcAgent {
   rig: TravelerRig;
+  gallery?: GalleryVisitor;
   x: number;
   y: number;
   z: number;
@@ -276,10 +279,16 @@ export class NpcCrowdManager {
   private nextCheck = 0;
   private centre = new THREE.Vector3(Infinity, 0, 0);
   private capacity = 14;
+  private closeViews = new Set<NpcAgent>();
+  private nextDetail = 0;
+  private animationFrame = 0;
+  private high = false;
 
   public rebuildForDestination(dest: DestinationConfig, biome: BuiltWorldBiome): void {
     this.clear();
     this.museum = dest.biomeType === 'parisian_plaza';
+    this.high = this.museum && typeof window !== 'undefined' && typeof navigator !== 'undefined' &&
+      new RenderBudget(window.innerWidth,navigator).tier === 2;
     this.routes = buildBiomeRoutes(dest.biomeType);
     this.capacity = this.museum
       ? typeof window !== 'undefined' && window.innerWidth < 820
@@ -328,13 +337,29 @@ export class NpcCrowdManager {
         config.hairStyle = 'natural';
       }
     }
-    const rig = buildTravelerRig(config, false, true);
+    if (this.museum) {
+      config.eyeSpacing = ((idx * 3) % 7 - 3) * .14;
+      config.noseWidth = ((idx * 5) % 9 - 4) * .14;
+      config.mouthWidth = ((idx * 7) % 11 - 5) * .10;
+      config.trouserColor = ['#484238','#273247','#323237','#353732'][idx % 4];
+      if (idx%5===3) config.hairColor='#958c7f';
+      if (this.high && config.bodyModel==='female' && idx%4===2) {
+        config.hairCut='bun';
+      }
+      if (config.accessory==='scarf')config.accessory='none';
+      if (config.bodyModel==='male') {
+        if (idx%5===0) config.topStyle='stripe';
+        if (idx%7===0) config.topStyle='varsity';
+      }
+    }
+    const rig = buildTravelerRig(config, false, true, this.museum ? 'base' : undefined);
     rig.root.scale.setScalar(
       this.museum ? 0.93 + ((idx * 37) % 13) * 0.01 : 0.96 + ((idx * 37) % 9) * 0.01
     );
     this.group.add(rig.root);
     const agent: NpcAgent = {
       rig,
+      gallery: this.museum ? new GalleryVisitor(rig,config) : undefined,
       x: 0,
       y: 0,
       z: 0,
@@ -409,7 +434,9 @@ export class NpcCrowdManager {
       } else ag.rig.root.visible = true;
     }
     // One new skeleton at most per frame, even if both assets are cached.
-    let created = false;
+    // Multiple users of a pending GLB would all clone it in the same
+    // microtask. Limit outstanding rigs, without blocking reuse or retries.
+    let created = this.agents.filter(a => !a.rig.ready && !a.rig.failed).length >= 2;
     for (const route of wanted) {
       const ag = free.pop();
       if (ag) this.assign(ag, route, biome);
@@ -472,11 +499,24 @@ export class NpcCrowdManager {
     _economy = false
   ): void {
     if (this.museum) {
+      this.animationFrame++;
       this.populate(playerPos, biome, dt);
+      if (this.high && camera && (this.nextDetail-=dt)<=0) {
+        this.nextDetail=.35;
+        const distance=(a:NpcAgent)=> (a.x-camera.position.x)**2+(a.z-camera.position.z)**2;
+        const close=this.agents.filter(a=>a.rig.ready && a.rig.root.visible && a.rig.root.parent &&
+          distance(a)<(this.closeViews.has(a)?23:12.25) && !a.rig.chatSprite);
+        // Give an already displayed model a small advantage around a tie.
+        const rank=(a:NpcAgent)=>distance(a)-(this.closeViews.has(a)?1.5:0);
+        close.sort((a,b)=>rank(a)-rank(b));
+        this.closeViews=new Set(close.slice(0,_economy?1:3));
+      }
     }
     for (let i = 0; i < this.agents.length; i++) {
       const ag = this.agents[i];
 
+      const previous = ag.rig;
+      if (ag.gallery) ag.rig=ag.gallery.update(ag.rig.root.visible && this.closeViews.has(ag),dt);
       if (!ag.rig.root.visible) continue;
       const seat = ag.waypoints.length===1 && ag.waypoints[0].pose==='sit';
       if (seat) {
@@ -604,6 +644,7 @@ export class NpcCrowdManager {
             ag.y = gy;
             // If blocked by corner, advance waypoint cleanly
             if (moved < step * 0.15 && ag.speed > 0.6) {
+              if(this.museum)ag.speed=0;
               ag.wpIndex = (ag.wpIndex + 1) % ag.waypoints.length;
             }
           } else {
@@ -632,6 +673,7 @@ export class NpcCrowdManager {
       ag.y = biome.getGroundHeight(ag.x, ag.z, ag.y);
       ag.rig.root.position.set(ag.x, ag.y, ag.z);
       ag.rig.root.rotation.y = ag.heading;
+      const fresh = previous !== rig || !rig.root.parent;
       if (this.museum && camera) {
         const dx = ag.x - camera.position.x,
           dz = ag.z - camera.position.z;
@@ -642,7 +684,11 @@ export class NpcCrowdManager {
           forward > 0 &&
           d2 > 0.42 &&
           Math.abs(lateral) < extent &&
-          (forward > 2.6 || Math.abs(lateral) > 0.57) &&
+          // Only hide obstructions between the player and a following camera.
+          // An eye-level visitor must survive a close inspection in first person.
+          (forward > 2.6 || Math.abs(lateral) > .57 ||
+            forward > -(playerPos.x-camera.position.x)*camera.matrixWorld.elements[8]
+                      -(playerPos.z-camera.position.z)*camera.matrixWorld.elements[10]+.25) &&
           (Math.abs(ag.y - playerPos.y) > 0.5 ||
             !beyondWall(camera.position.x, ag.y, camera.position.z, ag.x, ag.z, 0.42));
         // Detach invisible skeletons so Three also skips matrix propagation to their bones.
@@ -654,9 +700,17 @@ export class NpcCrowdManager {
         if (!visible) continue;
       }
       ag.animationTime += dt;
-      const animStep = d2 < 900 ? 0 : d2 < 3600 ? 0.055 : 0.11;
-      if (ag.animationTime >= animStep) {
-        animateTravelerRig(rig, ag.pose, ag.speed, ag.animationTime, elapsed, 0);
+      // Phase-offset the pose work. World transforms still advance every
+      // frame. Never throttle a new rig, a nearby gesture or a close walker.
+      const moving = ag.speed > .12 || ag.pose === 'wave' || ag.pose === 'photo';
+      const stride = d2 < 12.25 || (d2 < 49 && moving) ? 1
+        : d2 < 49 || (moving && d2 < 121) ? 2 : d2 < 225 ? 3 : 5;
+      const due = this.museum
+        ? fresh || (this.animationFrame + i) % stride === 0 || ag.animationTime >= (d2 < 49 ? .048 : .09)
+        : ag.animationTime >= (d2 < 900 ? 0 : d2 < 3600 ? .055 : .11);
+      if (due) {
+        if(ag.gallery) ag.gallery.animate(ag.pose,ag.speed,ag.animationTime,elapsed,d2);
+        else animateTravelerRig(rig, ag.pose, ag.speed, ag.animationTime, elapsed, 0);
         ag.animationTime = 0;
       }
     }
@@ -688,7 +742,9 @@ export class NpcCrowdManager {
   }
 
   public clear(): void {
-    for (const { rig } of this.agents) disposeTravelerRig(rig);
+    for (const { rig, gallery } of this.agents) gallery ? gallery.clear() : disposeTravelerRig(rig);
+    this.closeViews.clear();
+    this.nextDetail=0;
     this.routes = [];
     this.group.clear();
     this.agents = [];

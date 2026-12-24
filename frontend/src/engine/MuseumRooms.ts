@@ -1,3 +1,4 @@
+import { installMilo, type MiloLoad } from './MiloLoad';
 import type {CulturalHotspot} from '../types';
 import {pyramidStair} from './PyramidStair';
 import {displayBases} from '../data/louvreDisplays';
@@ -185,7 +186,30 @@ function statue(
 }
 
 function miloExhibits(g: T.Group, b: Batch, signal: AbortSignal) {
-  const metal = stone('#595755', 0.37, 0.56);
+  const metal = stone('#605f5d', 0.36, 0.68);
+  metal.customProgramCacheKey = () => '345-satin-steel';
+  metal.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 worldP = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz;
+      float lines = worldP.y*1740.;
+      float grain = sin(lines)*(1.-smoothstep(.6,3.,fwidth(lines)));
+      float edge = pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),2.);
+      outgoingLight += vec3(.074,.077,.082)*(.35+.65*edge)*(1.+.18*grain);
+      #include <opaque_fragment>
+    `);
+  };
+  const vitrine = displayGlass();
+  const pane = vitrine.onBeforeCompile;
+  vitrine.customProgramCacheKey = () => '345-glass';
+  vitrine.onBeforeCompile = (shader, renderer) => {
+    pane.call(vitrine,shader,renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 wp = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz;
+      float haze = sin(wp.z*42.+sin(wp.y*64.))*sin(wp.y*29.+wp.z*13.);
+      diffuseColor.a *= .84+.085*haze;
+      #include <opaque_fragment>
+    `);
+  };
   for (const side of [-1, 1]) {
     b.box(metal,139,.694,73+side*1.39,3.13,.035,.04);
     b.box(metal,139+side*1.54,.694,73,.04,.035,2.78);
@@ -201,7 +225,7 @@ function miloExhibits(g: T.Group, b: Batch, signal: AbortSignal) {
   b.box(cream,132,.632,69.5,.64,1.064,1.34);
   b.box(metal,132,1.166,69.5,.644,.022,1.348);
   b.box(cream,132,1.194,69.5,.64,.037,1.34);
-  b.box(displayGlass(),132,1.486,69.5,.636,.548,1.336);
+  b.box(vitrine,132,1.486,69.5,.636,.548,1.336);
   for (const side of [-1,1]) {
     const z=69.5+side*.305;
     const hand=side>0;
@@ -218,8 +242,11 @@ function miloExhibits(g: T.Group, b: Batch, signal: AbortSignal) {
   }
 }
 
-function antiques(g: T.Group, b: Batch, noise: T.Texture, signal: AbortSignal, guide?: CulturalHotspot) {
+function antiques(g: T.Group, b: Batch, noise: T.Texture, signal: AbortSignal, guide?: CulturalHotspot, entry?: MiloLoad) {
   miloExhibits(g,b,signal);
+  const proxy = new T.Group();
+  const shell = new Batch();
+  const aisles = new Relief();
   const red = breccia(),
     stonework = new Relief(),
     edge = stone('#b8aa99'),
@@ -228,20 +255,20 @@ function antiques(g: T.Group, b: Batch, noise: T.Texture, signal: AbortSignal, g
   const glass = windowLight();
   const x = 139,
     z = 84.78;
-  b.box(red, x, .003, 73, 7.698, .006, 7.698);
-  b.box(red, x, 0.44, 73, 1.24, 0.88, 1.24);
-  b.box(red, x, 2.15, z, 8.7, 4.3, 0.1);
+  shell.box(red, x, .003, 73, 7.698, .006, 7.698);
+  shell.box(red, x, 0.44, 73, 1.24, 0.88, 1.24);
+  shell.box(red, x, 2.15, z, 8.7, 4.3, 0.1);
   const end = new T.CircleGeometry(1, 48, 0, pi);
-  b.place(end, red, x, 4.3, z - 0.05, 4.35, 3.06, 1, pi);
+  shell.place(end, red, x, 4.3, z - 0.05, 4.35, 3.06, 1, pi);
   red.side = T.DoubleSide;
   archStrip(stonework, pale, x, 4.3, 84.8, 4.35, 3.06, 26.6);
   for (const sign of [-1, 1]) {
     const cx = x + sign * 7;
-    b.box(red, cx, 2.14, 84.67, 5.31, 4.28, 0.24);
+    b.box(dark, cx, 2.14, 84.67, 5.31, 4.28, 0.24);
     // Side piers stand forward of a recessed display bay.
-    for (const dx of [-1, 1]) b.box(red, cx + dx * 1.75, 2.13, 84.29, 1.81, 4.26, 0.58);
-    b.box(red, cx, 0.45, 84.29, 1.7, 0.9, 0.58);
-    b.box(red, cx, 3.87, 84.29, 1.7, 0.8, 0.58);
+    for (const dx of [-1, 1]) shell.box(red, cx + dx * 1.75, 2.13, 84.29, 1.81, 4.26, 0.58);
+    shell.box(red, cx, 0.45, 84.29, 1.7, 0.9, 0.58);
+    shell.box(red, cx, 3.87, 84.29, 1.7, 0.8, 0.58);
     const cove=stone('#887362');
     b.box(cove, cx, 2.18, 84.51, 1.72, 2.65, 0.07);
     for (let k=0;k<12;k++){
@@ -264,15 +291,15 @@ function antiques(g: T.Group, b: Batch, noise: T.Texture, signal: AbortSignal, g
       [4.4, 5.58, 0.08, 0.86],
       [4.53, 5.57, 0.13, 0.95],
     ]) {
-      b.box(edge, cx, y, 84.38, w, t, d);
+      shell.box(edge, cx, y, 84.38, w, t, d);
     }
-    for (let j = -24; j <= 24; j++) b.box(edge, cx + j * 0.108, 4.355, 83.95, 0.069, 0.101, 0.13);
+    for (let j = -24; j <= 24; j++) shell.box(edge, cx + j * 0.108, 4.355, 83.95, 0.069, 0.101, 0.13);
     b.box(warm, cx, 4.6, 84.34, 5.42, 0.052, 0.6);
     b.box(edge, cx, 5.9, 84.69, 5.4, 3, 0.23);
     for (let k=-15;k<=15;k++) {
-      b.box(edge,cx+k*.172,4.18,83.98,.126,.147,.145,pi/4);
+      shell.box(edge,cx+k*.172,4.18,83.98,.126,.147,.145,pi/4);
     }
-    archStrip(stonework, 0xd6b28a, cx, 4.57, 84.52, 2.68, 2.8, 26.2, 0.93);
+    archStrip(aisles, 0xd6b28a, cx, 4.57, 84.52, 2.68, 2.8, 26.2, 0.93);
     const sx = x + sign * 9.61;
     for (const [mid, length] of sign > 0
       ? [
@@ -283,7 +310,7 @@ function antiques(g: T.Group, b: Batch, noise: T.Texture, signal: AbortSignal, g
           [65, 13.5],
           [81, 5.8],
         ]) {
-      b.box(red, sx, 2.16, mid, 0.37, 4.32, length);
+      shell.box(red, sx, 2.16, mid, 0.37, 4.32, length);
       b.box(edge, sx, 4.4, mid, 0.57, 0.21, length);
       b.box(dark, sx, 0.28, mid, 0.53, 0.56, length);
       b.box(warm, sx, 4.55, mid, 0.65, 0.065, length);
@@ -298,13 +325,39 @@ function antiques(g: T.Group, b: Batch, noise: T.Texture, signal: AbortSignal, g
 
     // Leave the front approach open.
     for (const j of [0, 1]) {
-      b.box(red, x + sign * (3.92 + 0.31 * j), 0.006, 73, 0.15 + 0.09 * j, 0.009, 8.65);
-      b.box(red, x, 0.006, 73 + sign * (3.92 + 0.31 * j), 7.8, 0.009, 0.15 + 0.09 * j);
+      shell.box(red, x + sign * (3.92 + 0.31 * j), 0.006, 73, 0.15 + 0.09 * j, 0.009, 8.65);
+      shell.box(red, x, 0.006, 73 + sign * (3.92 + 0.31 * j), 7.8, 0.009, 0.15 + 0.09 * j);
     }
   }
   for (const z of [58.3, 65, 77.95, 83.96])
     archStrip(stonework, 0xd7c8ad, x, 4.3, z, 4.32, 3.015, 0.23, 0.87);
-  mount(g, stonework, 'Milo barrel vault', noise);
+  mount(g, aisles, 'Milo side vaults', noise);
+  const vault = mount(proxy, stonework, 'Milo barrel vault', noise);
+  shell.finish(proxy, false);
+  proxy.name = 'Milo proxy';
+  g.add(proxy);
+  // On direct arrival the download is already in flight. From an adjacent
+  // passage, wait for the vault to be visible and close before doing any work.
+  let pending = false, retry = 0, attempts = 0;
+  function install(load?: MiloLoad) {
+    pending = true;
+    attempts++;
+    installMilo(g, proxy, signal, load).then((loaded) => {
+      if (!loaded) { attempts--; pending = false; }
+    }).catch(err => {
+      if (signal.aborted) return;
+      console.warn('Room 345 retained the base mesh', err);
+      retry = performance.now() + 15000;
+      pending = false;
+    });
+  }
+  if (entry) install(entry);
+  vault.onBeforeRender = (_, _scene, camera) => {
+    if (pending || signal.aborted || attempts >= 2 || performance.now() < retry) return;
+    const { x, y, z } = camera.position;
+    if (Math.abs(y) > 5 || (x - 139) ** 2 + (z - 73) ** 2 > 14 ** 2) return;
+    install();
+  };
 }
 
 function tribune(g: T.Group, b: Batch, signal: AbortSignal, noise: T.Texture) {
@@ -746,13 +799,14 @@ export function furnish(
   signal: AbortSignal,
   noise: T.Texture,
   masonry: T.MeshStandardMaterial,
+  entry?: MiloLoad,
 ) {
   const b = new Batch();
   const guide = scans[id]? sculptureStudy(id,g,b,signal) :
     id==='345'? studyGuide('cf5d9dd9',132,0,84.13) : undefined;
   if(id==='102'||id==='403')sculptureBays(b,id==='102');
   if (id === '635') oldKingdom(g,b,noise);
-  if (id === '345') antiques(g, b, noise, signal, guide);
+  if (id === '345') antiques(g, b, noise, signal, guide, entry);
   if (id === '348') tribune(g, b, signal, noise);
   if (id === '410') augustus(g, b, signal, noise);
   if (id === 'pyramid') atrium(g, b);

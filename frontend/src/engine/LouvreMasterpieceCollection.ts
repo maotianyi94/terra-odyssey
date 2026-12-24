@@ -46,12 +46,19 @@ const marble: THREE.MeshStandardMaterial['onBeforeCompile'] = (s) => {
   s.fragmentShader='varying vec3 vMarble;\n'+s.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     // Model-space grain stays fixed when the inspection turntable rotates.
-    vec3 cell=fract(floor(vMarble*197.)*vec3(.1031,.11369,.13787));
+    #ifdef PARIAN_MARBLE
+      const float grainScale=893., grainPower=.085, mottling=.027;
+      const vec2 grainRange=vec2(.0007,.003);
+    #else
+      const float grainScale=197., grainPower=.154, mottling=.052;
+      const vec2 grainRange=vec2(.002,.012);
+    #endif
+    vec3 cell=fract(floor(vMarble*grainScale)*vec3(.1031,.11369,.13787));
     cell+=dot(cell,cell.yzx+19.19);
     float grain=fract((cell.x+cell.y)*cell.z)-.5;
-    float fade=1.-smoothstep(.002,.012,length(fwidth(vMarble)));
+    float fade=1.-smoothstep(grainRange.x,grainRange.y,length(fwidth(vMarble)));
     float stain=sin(dot(vMarble,vec3(14.,21.,-31.))+sin(vMarble.z*63.+vMarble.y*27.)*1.7);
-    diffuseColor.rgb*=vec3(1.,.963,.91)*(1.+.154*grain*fade-.052*stain);
+    diffuseColor.rgb*=vec3(1.,.963,.91)*(1.+grainPower*grain*fade-mottling*stain);
     // Warm stone in the recesses, cool daylight over the shoulder facing
     // the windows. Baked scan occlusion keeps the drapery legible.
     float cavity=1.-smoothstep(.05,.81,diffuseColor.g);
@@ -61,13 +68,38 @@ const marble: THREE.MeshStandardMaterial['onBeforeCompile'] = (s) => {
   `);
 };
 
+// Broad left-hand window and warm stone fill for the Parian marble.
+// Reuse the scan's baked crevice shading in both LODs, no extra light pass.
+const parian: THREE.MeshStandardMaterial['onBeforeCompile'] = (s, renderer) => {
+  marble(s, renderer);
+  // Small polished facets catch cooler window light, while recessed stone
+  // keeps its warmer tint. Model-space grain stays fixed on the turntable.
+  s.fragmentShader = '#define PARIAN_MARBLE\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', `
+    #include <roughnessmap_fragment>
+    float crystal = fract(dot(cell,vec3(.7,.13,.793))*13.)-.5;
+    float polish = smoothstep(.12,.85,diffuseColor.g);
+    roughnessFactor = clamp(.56-.16*polish+.055*stain+.18*crystal*fade,.32,.73);
+    diffuseColor.rgb *= 1.+.075*crystal*fade;
+  `);
+  s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+    float wrap = smoothstep(-.57,.83,sideNormal.x-.35*sideNormal.z);
+    float grazing = pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),3.);
+    float scatter = smoothstep(-.95,.12,sideNormal.x)*grazing*polish;
+    outgoingLight *= vec3(.96,.954,.95);
+    outgoingLight += diffuseColor.rgb*(vec3(.097,.075,.057)+vec3(.115,.192,.29)*wrap);
+    outgoingLight += vec3(.15,.108,.072)*scatter;
+    #include <opaque_fragment>
+  `);
+};
+
 // The museum assets carry baked vertex colours and occlusion. A clone
 // shares immutable geometry and materials across the gallery and close-up.
 export async function exhibitModel(asset: string, far = false) {
   const source = await loadCachedSculptureGroup(sculptureUrl(asset, far));
   source.traverse((node) => {
     if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
-      if (asset === 'tanis') node.material.onBeforeCompile = granite;
+      if (asset === 'milo') node.material.onBeforeCompile = parian;
+      else if (asset === 'tanis') node.material.onBeforeCompile = granite;
       else if (asset !== 'stele' && asset !== 'scribe') node.material.onBeforeCompile = marble;
       node.material.metalness = 0;
       node.material.roughness =

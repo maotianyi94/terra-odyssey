@@ -497,11 +497,23 @@ export function createUnifiedProtagonistMaterial(params: {
           }
           if ( uCoatMix > 0.01 ) {
             // Restrict optional coat recoloring strictly to camel wool blazer region (excluding face, hair, hands & cream inner turtleneck)
+            #ifdef GALLERY_WOOL
+            // The lightweight atlas loses chroma at the collar. Follow the
+            // lapel in bind space to preserve the cream sweater underneath.
+            float inCoatY = smoothstep(.78,.82,vProtBindPos.y)*(1.-smoothstep(1.46,1.48,vProtBindPos.y));
+            float notHands = 1.-smoothstep(.41,.46,abs(vProtBindPos.x));
+            float lapel = abs(vProtBindPos.x)-.062*smoothstep(1.23,1.46,vProtBindPos.y);
+            float scarf = smoothstep(-.004,.005,lapel)+(1.-smoothstep(1.21,1.28,vProtBindPos.y));
+            float front = smoothstep(.02,.085,vProtBindPos.z);
+            float mask = inCoatY*notHands*mix(1.,clamp(scarf,0.,1.),front)*uCoatMix;
+            mask *= smoothstep(.016,.095,diffuseColor.r);
+            #else
             float inCoatY = smoothstep( 0.78, 0.82, vProtBindPos.y ) * ( 1.0 - smoothstep( 1.385, 1.425, vProtBindPos.y ) );
             float notHands = 1.0 - smoothstep( 0.41, 0.46, abs( vProtBindPos.x ) );
             float cMin = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) );
             float camelMask = smoothstep( 0.06, 0.16, diffuseColor.r - diffuseColor.b ) * ( 1.0 - smoothstep( 0.68, 0.82, cMin ) );
             float mask = clamp( inCoatY * notHands * camelMask * uCoatMix, 0.0, 1.0 );
+            #endif
             float lum = dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
             vec3 tinted = clamp( uTargetCoat * ( lum / 0.40 ), 0.0, 1.0 );
             diffuseColor.rgb = mix( diffuseColor.rgb, tinted, mask );

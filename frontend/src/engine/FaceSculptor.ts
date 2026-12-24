@@ -229,7 +229,8 @@ const clampSlider = (v: number | undefined): number =>
 export function applyFaceSculptTargets(
   targets: FaceSculptTarget[],
   lm: FacialLandmarks,
-  config: AvatarConfig
+  config: AvatarConfig,
+  preserveNormals = false
 ): void {
   if (!targets.length) return;
 
@@ -284,7 +285,7 @@ export function applyFaceSculptTargets(
     if (isIdentity) {
       arr.set(orig);
       posAttr.needsUpdate = true;
-      if (t.isSkinHead) t.mesh.geometry.computeVertexNormals();
+      if (!preserveNormals && t.isSkinHead) t.mesh.geometry.computeVertexNormals();
       continue;
     }
 
@@ -442,7 +443,7 @@ export function applyFaceSculptTargets(
     }
 
     posAttr.needsUpdate = true;
-    if (t.isSkinHead) {
+    if (!preserveNormals && t.isSkinHead) {
       t.mesh.geometry.computeVertexNormals();
     }
   }
