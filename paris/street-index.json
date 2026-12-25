@@ -1,0 +1,499 @@
+{
+  "license": "ODbL-1.0",
+  "credit": "OpenStreetMap contributors via OpenFreeMap 20261214",
+  "zones": {
+    "champs": {
+      "walls": [
+        {
+          "id": "george-nw",
+          "edge": [
+            -2805.3,
+            -272.1,
+            -2928.2,
+            -282.4
+          ],
+          "key": "-9,-2",
+          "v": 1996,
+          "bays": 0
+        },
+        {
+          "id": "george-ne",
+          "edge": [
+            -2702.2,
+            -262,
+            -2789.5,
+            -271.4
+          ],
+          "key": "-9,-2",
+          "v": 833,
+          "bays": 0
+        },
+        {
+          "id": "bassano",
+          "edge": [
+            -2945.7,
+            -213.1,
+            -2873.7,
+            -205.9
+          ],
+          "key": "-10,-1",
+          "v": 1228,
+          "bays": 0
+        },
+        {
+          "id": "vuitton",
+          "edge": [
+            -2857.6,
+            -203,
+            -2844.5,
+            -203
+          ],
+          "key": "-9,-1",
+          "v": 0,
+          "bays": 0
+        },
+        {
+          "id": "vuitton-corner",
+          "edge": [
+            -2844.5,
+            -203,
+            -2837.7,
+            -198.6
+          ],
+          "key": "-9,-1",
+          "v": 4,
+          "bays": 0
+        },
+        {
+          "id": "fouquets",
+          "edge": [
+            -2790.8,
+            -204.1,
+            -2773.6,
+            -202.4
+          ],
+          "key": "-9,-1",
+          "v": 45,
+          "bays": 0
+        },
+        {
+          "id": "george-se",
+          "edge": [
+            -2772.2,
+            -197.2,
+            -2703.1,
+            -188.9
+          ],
+          "key": "-9,-1",
+          "v": 53,
+          "bays": 0
+        }
+      ],
+      "storefronts": {
+        "george-nw-passage": {
+          "name": "",
+          "kind": "passage",
+          "wall": "george-nw",
+          "width": 23,
+          "world": [
+            -2916.74,
+            -281.44
+          ],
+          "trim": "343739"
+        },
+        "george-nw-quick": {
+          "name": "Quick",
+          "kind": "food",
+          "wall": "george-nw",
+          "width": 10,
+          "world": [
+            -2900.298,
+            -280.062
+          ],
+          "trim": "92272c"
+        },
+        "george-nw-cafe": {
+          "name": "CAFÉ GEORGE V",
+          "kind": "food",
+          "wall": "george-nw",
+          "width": 11,
+          "world": [
+            -2889.834,
+            -279.185
+          ],
+          "trim": "304336"
+        },
+        "george-nw-panerai": {
+          "name": "PANERAI",
+          "kind": "watch",
+          "wall": "george-nw",
+          "width": 10,
+          "world": [
+            -2879.371,
+            -278.308
+          ],
+          "trim": "182537"
+        },
+        "george-nw-jd": {
+          "name": "JD SPORTS",
+          "kind": "fashion",
+          "wall": "george-nw",
+          "width": 13,
+          "world": [
+            -2867.911,
+            -277.347
+          ],
+          "trim": "17191c"
+        },
+        "george-nw-lido": {
+          "name": "LIDO  2  PARIS",
+          "kind": "theatre",
+          "wall": "george-nw",
+          "width": 10,
+          "world": [
+            -2856.452,
+            -276.387
+          ],
+          "trim": "132666"
+        },
+        "george-nw-massimo": {
+          "name": "Massimo Dutti",
+          "kind": "fashion",
+          "wall": "george-nw",
+          "width": 13,
+          "world": [
+            -2844.992,
+            -275.426
+          ],
+          "trim": "44382e"
+        },
+        "george-nw-bateau": {
+          "name": "Petit Bateau",
+          "kind": "fashion",
+          "wall": "george-nw",
+          "width": 8,
+          "world": [
+            -2834.528,
+            -274.55
+          ],
+          "trim": "1d3447"
+        },
+        "george-nw-apple": {
+          "name": "Apple",
+          "kind": "tech",
+          "wall": "george-nw",
+          "width": 25.331,
+          "world": [
+            -2817.921,
+            -273.158
+          ],
+          "trim": "9d886b"
+        },
+        "george-ne-swatch": {
+          "name": "swatch",
+          "kind": "watch",
+          "wall": "george-ne",
+          "width": 9,
+          "world": [
+            -2785.026,
+            -270.918
+          ],
+          "trim": "b8232b"
+        },
+        "george-ne-tag": {
+          "name": "TAG HEUER",
+          "kind": "watch",
+          "wall": "george-ne",
+          "width": 12,
+          "world": [
+            -2774.586,
+            -269.794
+          ],
+          "trim": "15312a"
+        },
+        "george-ne-optique": {
+          "name": "ALAIN AFFLELOU",
+          "kind": "watch",
+          "wall": "george-ne",
+          "width": 17,
+          "world": [
+            -2760.17,
+            -268.242
+          ],
+          "trim": "272b39"
+        },
+        "george-ne-passage": {
+          "name": "",
+          "kind": "passage",
+          "wall": "george-ne",
+          "width": 9,
+          "world": [
+            -2747.244,
+            -266.85
+          ],
+          "trim": "654d42"
+        },
+        "george-ne-yves": {
+          "name": "YVES ROCHER",
+          "kind": "perfume",
+          "wall": "george-ne",
+          "width": 13,
+          "world": [
+            -2736.307,
+            -265.673
+          ],
+          "trim": "384d34"
+        },
+        "george-ne-jeff": {
+          "name": "Jeff de Bruges",
+          "kind": "food",
+          "wall": "george-ne",
+          "width": 11,
+          "world": [
+            -2724.376,
+            -264.388
+          ],
+          "trim": "35332b"
+        },
+        "george-ne-east": {
+          "name": "",
+          "kind": "passage",
+          "wall": "george-ne",
+          "width": 16.805,
+          "world": [
+            -2710.554,
+            -262.9
+          ],
+          "trim": "3c3025"
+        },
+        "bassano-ccf": {
+          "name": "CCF",
+          "kind": "office",
+          "wall": "bassano",
+          "width": 10,
+          "world": [
+            -2878.675,
+            -206.398
+          ],
+          "trim": "242628"
+        },
+        "bassano-works": {
+          "name": "",
+          "kind": "screen",
+          "wall": "bassano",
+          "width": 62.359,
+          "world": [
+            -2914.675,
+            -209.998
+          ],
+          "trim": "928e83"
+        },
+        "vuitton-maison": {
+          "name": "LOUIS VUITTON",
+          "kind": "leather",
+          "wall": "vuitton",
+          "width": 13.1,
+          "world": [
+            -2851.05,
+            -203.0
+          ],
+          "trim": "4e3c28"
+        },
+        "vuitton-corner-corner": {
+          "name": "LOUIS VUITTON",
+          "kind": "leather",
+          "wall": "vuitton-corner",
+          "width": 8.099,
+          "world": [
+            -2841.1,
+            -200.8
+          ],
+          "trim": "4e3c28"
+        },
+        "fouquets-brasserie": {
+          "name": "Fouquet’s",
+          "kind": "food",
+          "wall": "fouquets",
+          "width": 17.284,
+          "world": [
+            -2782.2,
+            -203.25
+          ],
+          "trim": "a81b20"
+        },
+        "george-se-sg": {
+          "name": "SOCIÉTÉ GÉNÉRALE",
+          "kind": "office",
+          "wall": "george-se",
+          "width": 12,
+          "world": [
+            -2709.057,
+            -189.616
+          ],
+          "trim": "403537"
+        },
+        "george-se-bompard": {
+          "name": "ERIC BOMPARD",
+          "kind": "fashion",
+          "wall": "george-se",
+          "width": 9,
+          "world": [
+            -2719.482,
+            -190.868
+          ],
+          "trim": "9d856c"
+        },
+        "george-se-omega": {
+          "name": "Ω  OMEGA",
+          "kind": "watch",
+          "wall": "george-se",
+          "width": 12,
+          "world": [
+            -2729.907,
+            -192.12
+          ],
+          "trim": "721828"
+        },
+        "george-se-kooples": {
+          "name": "THE KOOPLES",
+          "kind": "fashion",
+          "wall": "george-se",
+          "width": 19,
+          "world": [
+            -2745.297,
+            -193.968
+          ],
+          "trim": "19191a"
+        },
+        "george-se-parfum": {
+          "name": "AL-JAZEERA PERFUMES",
+          "kind": "perfume",
+          "wall": "george-se",
+          "width": 17.597,
+          "world": [
+            -2763.464,
+            -196.151
+          ],
+          "trim": "322920"
+        }
+      }
+    },
+    "rivoli": {
+      "walls": [
+        {
+          "id": "rivoli-arcade",
+          "edge": [
+            -596.3,
+            -222,
+            -742.9,
+            -236
+          ],
+          "key": "-3,-1",
+          "v": 246,
+          "bays": 31
+        }
+      ],
+      "storefronts": {
+        "rivoli-arcade-gifts": {
+          "name": "JADE ET JULIE",
+          "kind": "leather",
+          "wall": "rivoli-arcade",
+          "width": 17,
+          "world": [
+            -734.438,
+            -235.192
+          ],
+          "trim": "363327"
+        },
+        "rivoli-arcade-namani": {
+          "name": "FRANCK NAMANI",
+          "kind": "fashion",
+          "wall": "rivoli-arcade",
+          "width": 12,
+          "world": [
+            -720.004,
+            -233.813
+          ],
+          "trim": "40332a"
+        },
+        "rivoli-arcade-meurice": {
+          "name": "LE MEURICE",
+          "kind": "hotel",
+          "wall": "rivoli-arcade",
+          "width": 37,
+          "world": [
+            -695.615,
+            -231.484
+          ],
+          "trim": "294638"
+        },
+        "rivoli-arcade-angelina": {
+          "name": "Angelina",
+          "kind": "food",
+          "wall": "rivoli-arcade",
+          "width": 13,
+          "world": [
+            -670.728,
+            -229.108
+          ],
+          "trim": "644333"
+        },
+        "rivoli-arcade-galignani": {
+          "name": "GALIGNANI",
+          "kind": "books",
+          "wall": "rivoli-arcade",
+          "width": 10,
+          "world": [
+            -659.28,
+            -228.015
+          ],
+          "trim": "263b33"
+        },
+        "rivoli-arcade-atelier": {
+          "name": "L’ATELIER PARFUM",
+          "kind": "perfume",
+          "wall": "rivoli-arcade",
+          "width": 8,
+          "world": [
+            -650.321,
+            -227.159
+          ],
+          "trim": "584536"
+        },
+        "rivoli-arcade-deloche": {
+          "name": "MARC DELOCHE",
+          "kind": "watch",
+          "wall": "rivoli-arcade",
+          "width": 9,
+          "world": [
+            -641.86,
+            -226.351
+          ],
+          "trim": "303439"
+        },
+        "rivoli-arcade-brighton": {
+          "name": "HÔTEL BRIGHTON",
+          "kind": "hotel",
+          "wall": "rivoli-arcade",
+          "width": 22,
+          "world": [
+            -626.43,
+            -224.877
+          ],
+          "trim": "41472b"
+        },
+        "rivoli-arcade-cristal": {
+          "name": "CRISTAL CONCORDE",
+          "kind": "perfume",
+          "wall": "rivoli-arcade",
+          "width": 19.267,
+          "world": [
+            -605.89,
+            -222.916
+          ],
+          "trim": "2f383c"
+        }
+      }
+    }
+  }
+}

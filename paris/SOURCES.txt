@@ -13,3 +13,12 @@ x = 8295..8296, y = 5635..5636. T3b tracks and stops derived from
 transportation/tram and poi/tram_stop. Independent train simulation, no live data.
 The derived database is included in west-v1.bin (PCV2, UTF-8 JSON starting at
 byte 8 with little-endian uint32 byte length at offset 4, field "tram").
+
+Street kit (George V and Rue de Rivoli)
+Facade anchors and shop placement derived from the same OpenStreetMap / OpenFreeMap
+snapshot under ODbL 1.0. The derived shop database is distributed as street-index.json.
+Shop widths, signs, furniture and interiors are artist interpretations. Date and tenant
+accuracy are not guaranteed. Brand names belong to their respective owners.
+Reference only: Panoramax (https://panoramax.fr), IGN address search
+(https://data.geopf.fr/geocodage/). No street photographs embedded.
+Stone PBR from ambientCG Marble024, CC0 https://ambientcg.com/view?id=Marble024
