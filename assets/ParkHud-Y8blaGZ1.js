@@ -1,0 +1,26 @@
+import{c as d,r as y,j as e,P as C,X as M,C as w}from"./index-CFJDeFxV.js";import"./three-CIuG7Qp0.js";/**
+ * @license lucide-react v0.460.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const z=d("ChevronLeft",[["path",{d:"m15 18-6-6 6-6",key:"1wnfg3"}]]);/**
+ * @license lucide-react v0.460.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const P=d("ChevronRight",[["path",{d:"m9 18 6-6-6-6",key:"mthhwq"}]]);/**
+ * @license lucide-react v0.460.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const E=d("Pause",[["rect",{x:"14",y:"4",width:"4",height:"16",rx:"1",key:"zuxfzm"}],["rect",{x:"6",y:"4",width:"4",height:"16",rx:"1",key:"1okwgv"}]]);/**
+ * @license lucide-react v0.460.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const N=d("ScanEye",[["path",{d:"M3 7V5a2 2 0 0 1 2-2h2",key:"aa7l1z"}],["path",{d:"M17 3h2a2 2 0 0 1 2 2v2",key:"4qcy5o"}],["path",{d:"M21 17v2a2 2 0 0 1-2 2h-2",key:"6vwrx8"}],["path",{d:"M7 21H5a2 2 0 0 1-2-2v-2",key:"ioqczr"}],["circle",{cx:"12",cy:"12",r:"1",key:"41hilf"}],["path",{d:"M18.944 12.33a1 1 0 0 0 0-.66 7.5 7.5 0 0 0-13.888 0 1 1 0 0 0 0 .66 7.5 7.5 0 0 0 13.888 0",key:"11ak4c"}]]);/**
+ * @license lucide-react v0.460.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const L=d("Ticket",[["path",{d:"M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z",key:"qn84l0"}],["path",{d:"M13 5v2",key:"dyzc3o"}],["path",{d:"M13 17v2",key:"1ont0d"}],["path",{d:"M13 11v2",key:"1wjjxi"}]]);function F({ctrl:a}){var k,m,f;const[,r]=y.useReducer(s=>s+1,0),n=(k=a.park)==null?void 0:k.run,h=(m=a.park)==null?void 0:m.near;y.useEffect(()=>{const s=window.setInterval(r,n?80:350);function i(){var v;const o=(v=a.park)==null?void 0:v.run;(o==null?void 0:o.phase)==="running"&&(o.input(0),o.paused=!0)}return window.addEventListener("blur",i),()=>{clearInterval(s),window.removeEventListener("blur",i)}},[a,n]);function b(){document.pointerLockElement&&document.exitPointerLock(),a.vehicleMode!=="none"&&a.setVehicleMode("none"),a.joinRide(),r()}if(!n)return a.parkError?e.jsx("div",{className:"park-prompt",children:e.jsx("button",{onClick:()=>a.retryPark(),children:"重新加载游乐设施"})}):a.park?h?e.jsx("div",{className:"park-prompt",children:e.jsxs("button",{onClick:b,children:[e.jsx(L,{size:20}),"排队体验 · ",h.r.name,e.jsx("kbd",{children:"F"})]})}):null:e.jsx("div",{className:"park-prompt",role:"status",children:"正在铺设乐园轨道…"});const{ride:t,phase:c}=n,u=t.id==="jets",l=t.id==="carousel",g=t.id==="raft",x=s=>u?s>0?"升高":"降低":g?s>0?"向右划":"向左划":s>0?"右倾":"左倾",p=()=>{a.exitRide(),r()},j=s=>e.jsxs("button",{className:n.axis===s?"pressed":"",onPointerDown:i=>{i.currentTarget.setPointerCapture(i.pointerId),n.input(s),r()},onLostPointerCapture:()=>{n.axis===s&&n.input(0)},onContextMenu:i=>i.preventDefault(),children:[s<0?e.jsx(z,{}):e.jsx(P,{}),x(s)," ",e.jsx("kbd",{children:s>0?"D":"A"})]},s);return e.jsxs("section",{className:"park-active","aria-label":t.name,children:[e.jsxs("header",{children:[e.jsxs("div",{children:[e.jsx("small",{children:t.land}),e.jsx("strong",{children:t.name})]}),c==="running"&&e.jsxs(e.Fragment,{children:[e.jsxs("button",{"aria-label":"切换乘坐视角",onClick:()=>{n.chase=!n.chase,r()},children:[e.jsx(N,{size:18}),n.chase?"第一视角":"跟拍"]}),e.jsx("button",{"aria-label":n.paused?"继续":"暂停",onClick:()=>{n.input(0),n.paused=!n.paused,r()},children:n.paused?e.jsx(C,{size:18}):e.jsx(E,{size:18})})]}),e.jsx("button",{onClick:p,"aria-label":"离开项目",children:e.jsx(M,{size:19})})]}),c==="running"&&!n.paused?e.jsxs(e.Fragment,{children:[e.jsxs("div",{className:"park-metric",children:[e.jsx("span",{children:u?(1.5+n.height).toFixed(1)+" m":Math.round(n.speed*3.6)+" km/h"}),e.jsx("progress",{max:1,value:n.progress}),e.jsxs("span",{children:["命中 ",n.hits," / ",n.count]})]}),e.jsxs("footer",{children:[e.jsx("div",{className:"park-goal","aria-label":"距离下个目标",children:e.jsx("i",{style:{transform:"scaleX("+Math.max(0,Math.min(1,1-((((f=n.next)==null?void 0:f.at)??1)-n.progress)*n.count))+")"}})}),e.jsxs("div",{className:"park-action",children:[l?null:j(-1),e.jsx("strong",{children:n.flash>0?n.feedback:n.next?l?n.cameraReady?"现在拍！":"等待高点":x(n.next.goal):"返回站台"}),l?e.jsxs("button",{onClick:()=>{n.input(1),n.input(0),r()},children:[e.jsx(w,{}),"快门",e.jsx("kbd",{children:"空格"})]}):j(1)]})]})]}):e.jsx("footer",{children:e.jsxs("div",{className:"park-ticket",children:[e.jsx("small",{children:c==="finish"?"本次体验完成":t.land+"  /  "+t.name}),e.jsx("strong",{children:c==="finish"?n.score+" 分 · 命中 "+n.hits+" / "+n.count:n.paused?"已暂停":t.detail}),c==="queue"?e.jsxs("span",{children:["正在排队 · 约 ",Math.ceil(n.queueTime)," 秒"]}):c==="finish"?e.jsx("button",{onClick:p,children:"下车返回园区"}):e.jsxs("button",{onClick:()=>{n.paused?n.paused=!1:n.board(),r()},children:[n.paused?"继续体验":"上车出发"," ",e.jsx("kbd",{children:"空格"})]})]})})]})}export{F as default};
