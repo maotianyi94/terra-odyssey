@@ -1,0 +1,58 @@
+import{b as m}from"./three-iUMWxve8.js";import{x as h,y as g,h as c}from"./index-BXHfJ4nl.js";function v(l,n,r){const e=l.material;if(!e.isMeshStandardMaterial||!e.map||!e.roughnessMap||!e.normalMap||!l.geometry.attributes.color)throw Error("Incomplete 345 surface");for(const t of[e.map,e.normalMap,e.roughnessMap])n.add(t);e.map.anisotropy=r?4:e.name==="Dallage"?2:1;const s=e.name==="Calcaire",a=e.name==="Dallage";e.color.setScalar(a?.94:e.name==="Breche"?1.2:1.08),e.envMapIntensity=a?.38:.56,l.receiveShadow=!1;const o=r&&["Dallage","Rouge","Breche"].includes(e.name);e.customProgramCacheKey=()=>"milo-"+e.name+(o?"-detail":""),e.onBeforeCompile=t=>{t.vertexShader=`varying vec3 vHall;
+`+t.vertexShader.replace("#include <project_vertex>",`
+      vHall=(modelMatrix*vec4(transformed,1.)).xyz-vec3(139.,0.,73.);
+      #include <project_vertex>
+    `),o&&(t.fragmentShader=t.fragmentShader.replace("#include <roughnessmap_fragment>",`
+        #include <roughnessmap_fragment>
+        float closeWeight = 1.-smoothstep(2.,6.,length(vViewPosition));
+        vec2 fineUV = vMapUv * ${a?"13.":"19."};
+        float pits = texture2D(roughnessMap,fineUV).g-.68;
+        float tooth = (texture2D(normalMap,fineUV).g-.5);
+        roughnessFactor = clamp(roughnessFactor+closeWeight*(pits*.27+tooth*.17),.18,.9);
+        diffuseColor.rgb *= 1.+closeWeight*(pits*.09+tooth*.12);
+      `));const i=a?`
+      // Approximate the soft window return in the polished paving.
+      vec3 up = inverseTransformDirection(normal,viewMatrix);
+      vec3 r = reflect(normalize(vHall+vec3(139.,0.,73.)-cameraPosition),normalize(mix(vec3(0.,1.,0.),up,.26)));
+      float reach=(9.4-sign(r.x)*vHall.x)/max(abs(r.x),.001);
+      vec3 hit=vHall+reach*r;
+      float lit=smoothstep(.6,1.7,hit.y)*(1.-smoothstep(3.6,5.4,hit.y));
+      float panel=1.-smoothstep(.22,.48,abs(fract(hit.z/4.7)-.5));
+      float base=length(max(abs(vHall.xz)-.62,vec2(0.)));
+      vec2 tile = abs(fract(vHall.xz/.962+.5)-.5);
+      vec2 width = fwidth(vHall.xz/.962);
+      vec2 lip = 1.-smoothstep(vec2(.001),.004+width,tile);
+      float worn = smoothstep(.7,1.9,base)*(1.-smoothstep(2.4,3.3,base));
+      outgoingLight *= (.68+.32*smoothstep(0.,.29,base))*(1.-.13*max(lip.x,lip.y));
+      outgoingLight+=vec3(.074,.094,.13)*lit*panel*smoothstep(.0,.55,base)*(1.-roughnessFactor)*(1.+.25*worn);
+    `:s?`
+      float cove=smoothstep(3.35,4.3,abs(vHall.x))*exp(-2.8*max(vHall.y-4.3,0.));
+      vec2 st=vec2(atan(vHall.y-4.3,vHall.x)*4.,vHall.z);
+      st.y+=.65*mod(floor(st.x*1.75),2.);
+      vec2 joints=abs(fract(st*vec2(1.75,.76))-.5);
+      float grout=1.-smoothstep(.002,.006+fwidth(st.x),min(joints.x,joints.y));
+      outgoingLight+=diffuseColor.rgb*vec3(.41,.395,.35);
+      outgoingLight*=1.-.06*grout;
+      outgoingLight*=mix(vec3(.89,.84,.80),vec3(1.),smoothstep(3.8,7.4,vHall.y));
+      outgoingLight+=vec3(1.62,.70,.13)*cove;
+    `:e.name==="Frise"?`
+      outgoingLight+=diffuseColor.rgb*.46;
+    `:e.name==="Breche"?`
+      float rim=max(max(abs(vHall.x),abs(vHall.z)),vHall.y-.26);
+      float bevel=smoothstep(.614,.62,rim)*(1.-abs(dot(normal,geometryViewDir)));
+      outgoingLight+=vec3(.07,.074,.085)*bevel;
+      float occlusion = 1. - smoothstep(.02,.35,length(max(abs(vHall.xz)-vec2(.26,.19),vec2(0.))));
+      outgoingLight *= (1.-.36*occlusion*smoothstep(.855,.878,vHall.y))*(.52+.48*smoothstep(0.,.24,vHall.y));
+    `:`
+      float reveal = smoothstep(0.,.88,vHall.y)*(1.-.42*smoothstep(3.75,4.28,vHall.y)*(1.-smoothstep(4.28,4.8,vHall.y)));
+      outgoingLight+=diffuseColor.rgb*vec3(.38,.41,.5);
+      outgoingLight*=.57+.43*reveal;
+      float seam=abs(fract(vHall.y/1.075+.5)-.5);
+      float joint=abs(fract(vHall.x/1.74)-.5);
+      float panelEdge=(1.-smoothstep(.0,.002+fwidth(vHall.x),joint))*step(11.6,vHall.z)*(1.-step(4.3,vHall.y));
+      outgoingLight*=(.82+.18*smoothstep(.0,.002+fwidth(vHall.y),seam))*(1.-.18*panelEdge);
+      float corner=abs(abs(vHall.x)-4.35);
+      outgoingLight*=.85+.15*smoothstep(.0,.44,corner);
+    `;t.fragmentShader=`varying vec3 vHall;
+`+t.fragmentShader.replace("#include <opaque_fragment>",i+`
+#include <opaque_fragment>`)}}async function u(l){const{data:n,tier:r}=l,e=(await new h().setMeshoptDecoder(g).parseAsync(n,"")).scene,s=new Set;try{if(e.traverse(o=>{o instanceof m&&v(o,s,r==="full")}),!s.size)throw Error("Empty 345 mesh");for(const o of s)o.addEventListener("dispose",()=>{var t,i;return(i=(t=o.image)==null?void 0:t.close)==null?void 0:i.call(t)});e.position.set(139,0,73),e.name="Milo atelier";let a=!1;return(o,t)=>a?!1:(a=!0,!(o!=null&&o.visible)||!t||t.parent!==o?(c(e),!1):(o.add(e),o.remove(t),c(t),!0))}catch(a){throw c(e),a}}export{u as prepare};
