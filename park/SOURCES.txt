@@ -43,3 +43,5 @@ ride canopies, show stage and bridge dimensions are design approximations.
 OpenFreeMap ground polygons were clipped for play. Height estimates use footprint area.
 Albedo value, normal and roughness atlas includes derived CC0 Boulder 01 and
 Weathered Planks samples credited above. No reference photos are shipped.
+
+Treasure Cove eastern shore · OSM relation 6061526 with island holes, 2026-12-31. The south viewing deck and landing clearance are gameplay modifications. Pier reference way 494773277.
